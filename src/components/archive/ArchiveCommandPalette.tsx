@@ -18,10 +18,10 @@ export function ArchiveCommandPalette() {
   const router = useRouter();
 
   useEffect(() => {
+    if (!isCommandPaletteOpen) return;
     const down = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setCommandPaletteOpen(!isCommandPaletteOpen);
+      if (e.key === 'Escape') {
+        setCommandPaletteOpen(false);
       }
     };
 

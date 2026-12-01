@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useArchiveStore } from '@/store/useArchiveStore';
 import { useSecurityPinStatus, useSetupSecurityPin, useVerifyPin, useVerifySecurityAnswer } from '@/hooks/useSecurityQueries';
@@ -11,6 +11,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import {
+  PIN_VERIFY_TIMEOUT_MS,
+  resolveArchiveLockTransition,
+  withPinVerifyTimeout,
+  type PinPadMode,
+} from '@/lib/archiveLockState';
 
 const PRESET_QUESTIONS = [
   "졸업한 초등학교 이름은?",
@@ -20,63 +26,118 @@ const PRESET_QUESTIONS = [
   "CUSTOM"
 ];
 
+// 중첩 오버레이(예: 아카이브 위 환경설정 모달) 시 최상단 인스턴스만 키보드 입력을 처리하기 위한 스택
+const activePinPadStack: symbol[] = [];
+
 // Simple hash function for client side before sending to server
 async function hashText(text: string) {
+  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+    throw new Error('CRYPTO_UNAVAILABLE');
+  }
   const encoder = new TextEncoder();
   const data = encoder.encode(text);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function PinPadOverlay({ children }: { children: React.ReactNode }) {
-  const { isPinLocked, setPinLocked, hasInitializedLock, setHasInitializedLock } = useArchiveStore();
-  const { data: status, isLoading: isStatusLoading } = useSecurityPinStatus();
-  
+  const lockPhase = useArchiveStore(s => s.lockPhase);
+  const setLockPhase = useArchiveStore(s => s.setLockPhase);
+  const hasInitializedLock = useArchiveStore(s => s.hasInitializedLock);
+  const setHasInitializedLock = useArchiveStore(s => s.setHasInitializedLock);
+
+  const {
+    data: status,
+    isLoading: isStatusLoading,
+    isError: isStatusError,
+    isFetching: isStatusFetching,
+    refetch: refetchStatus,
+  } = useSecurityPinStatus();
+
   const setupMutation = useSetupSecurityPin();
   const verifyPinMutation = useVerifyPin();
   const verifyAnswerMutation = useVerifySecurityAnswer();
 
-  // 30분 방치 자동 잠금: PIN이 설정된 사용자만 활성화
-  const isAutoLockEnabled = !isStatusLoading && !!status?.isSetup;
+  // 30분 방치 자동 잠금: PIN 설정이 정상 확인된 사용자만 활성화
+  const isAutoLockEnabled = !isStatusLoading && !isStatusError && !!status?.isSetup;
   useAutoLock(isAutoLockEnabled);
 
-  type Mode = 'loading' | 'setup_pin' | 'setup_confirm' | 'setup_security' | 'locked' | 'reset';
-  const [mode, setMode] = useState<Mode>('loading');
-  
+  const [mode, setMode] = useState<PinPadMode>('loading');
+
   const [pin, setPin] = useState('');
   const [firstPin, setFirstPin] = useState('');
-  
+
   const [error, setError] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [lockoutTime, setLockoutTime] = useState(0);
-  
+
   const [questionType, setQuestionType] = useState<string>('');
   const [customQuestion, setCustomQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // 초기 접속 잠금 + 모드 초기화
-  useEffect(() => {
-    if (isStatusLoading) return;
-    
-    // ✅ 초기 접속 잠금: 처음 로드 시 PIN이 설정되어 있으면 무조건 잠금
-    if (!hasInitializedLock) {
-      if (status?.isSetup) {
-        setPinLocked(true);
-      }
-      setHasInitializedLock(true);
-    }
+  const overlayIdRef = useRef<symbol | null>(null);
+  if (overlayIdRef.current === null) {
+    overlayIdRef.current = Symbol('PinPadOverlay');
+  }
+  const isMountedRef = useRef(true);
+  const isProcessingRef = useRef(false);
+  const verifySeqRef = useRef(0);
+  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // 모드 결정
-    if (isPinLocked) {
-      if (status?.isSetup) {
-        setMode('locked');
-      } else {
-        setMode('setup_pin');
-      }
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+      if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
+    };
+  }, []);
+
+  const isOverlayOpen = lockPhase !== 'unlocked';
+
+  useEffect(() => {
+    const overlayId = overlayIdRef.current!;
+    if (!isOverlayOpen) return;
+    activePinPadStack.push(overlayId);
+    return () => {
+      const idx = activePinPadStack.lastIndexOf(overlayId);
+      if (idx !== -1) activePinPadStack.splice(idx, 1);
+    };
+  }, [isOverlayOpen]);
+
+  // 초기 접속 잠금 + fail-closed 상태/모드 동기화
+  useEffect(() => {
+    const next = resolveArchiveLockTransition({
+      lockPhase,
+      mode,
+      hasInitializedLock,
+      isStatusLoading,
+      isStatusError,
+      status,
+    });
+
+    if (next.hasInitializedLock !== hasInitializedLock) {
+      setHasInitializedLock(next.hasInitializedLock);
     }
-  }, [isStatusLoading, status, isPinLocked, setPinLocked, hasInitializedLock, setHasInitializedLock]);
+    if (next.lockPhase !== lockPhase) {
+      setLockPhase(next.lockPhase);
+    }
+    if (next.mode !== mode) {
+      setMode(next.mode);
+    }
+  }, [
+    lockPhase,
+    mode,
+    hasInitializedLock,
+    isStatusLoading,
+    isStatusError,
+    status,
+    setLockPhase,
+    setHasInitializedLock,
+  ]);
 
   // Lockout countdown timer
   useEffect(() => {
@@ -86,65 +147,97 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
     }
   }, [lockoutTime]);
 
-  const triggerError = () => {
+  const triggerError = useCallback(() => {
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
     setError(true);
-    setTimeout(() => {
+    errorTimerRef.current = setTimeout(() => {
+      if (!isMountedRef.current) return;
       setPin('');
       setError(false);
     }, 500);
-  }
+  }, []);
 
-  const handleVerifyPin = async (inputPin: string) => {
-    if (lockoutTime > 0) return;
+  const handleVerifyPin = useCallback(async (inputPin: string) => {
+    if (lockoutTime > 0 || isProcessingRef.current) return;
+    isProcessingRef.current = true;
     setIsProcessing(true);
-    
-    const hashedPin = await hashText(inputPin);
-    const result = await verifyPinMutation.mutateAsync(hashedPin);
-    
-    if (result.success) {
-      setPinLocked(false);
-      setPin('');
-      setAttempts(0);
-    } else {
-      const newAttempts = attempts + 1;
-      setAttempts(newAttempts);
-      
-      if (newAttempts >= 5) {
-        setLockoutTime(30); // 30 seconds lockout
-        setAttempts(0);
-      }
-      triggerError();
-    }
-    setIsProcessing(false);
-  };
+    const seq = ++verifySeqRef.current;
 
-  const handleKeyPress = (num: string) => {
+    try {
+      const hashedPin = await hashText(inputPin);
+      const result = await withPinVerifyTimeout(
+        verifyPinMutation.mutateAsync(hashedPin),
+        PIN_VERIFY_TIMEOUT_MS,
+      );
+
+      if (!isMountedRef.current || verifySeqRef.current !== seq) return;
+
+      if (result.success) {
+        setLockPhase('unlocked');
+        setPin('');
+        setAttempts(0);
+      } else if (result.error) {
+        toast.error('보안 확인 중 오류가 발생했습니다. 다시 입력해 주세요.');
+        setPin('');
+      } else {
+        const newAttempts = attempts + 1;
+        setAttempts(newAttempts);
+
+        if (newAttempts >= 5) {
+          setLockoutTime(30); // 30 seconds lockout
+          setAttempts(0);
+        }
+        triggerError();
+      }
+    } catch (err) {
+      if (!isMountedRef.current || verifySeqRef.current !== seq) return;
+      console.error('handleVerifyPin error:', err);
+      const message =
+        err instanceof Error && err.message === 'PIN_VERIFY_TIMEOUT'
+          ? '응답 시간이 초과되었습니다. 다시 입력해 주세요.'
+          : '확인 중 연결이 끊겼습니다. 다시 입력해 주세요.';
+      toast.error(message);
+      setPin('');
+    } finally {
+      isProcessingRef.current = false;
+      if (isMountedRef.current) {
+        setIsProcessing(false);
+      }
+    }
+  }, [lockoutTime, verifyPinMutation, setLockPhase, attempts, triggerError]);
+
+  const handleKeyPress = useCallback((num: string) => {
     // Add haptic feedback for mobile devices
     if (typeof window !== 'undefined' && window.navigator && window.navigator.vibrate) {
       window.navigator.vibrate(30);
     }
-    
-    if (pin.length < 4 && lockoutTime === 0 && !isProcessing) {
+
+    if (pin.length < 4 && lockoutTime === 0 && !isProcessing && !isProcessingRef.current) {
       const newPin = pin + num;
       setPin(newPin);
-      
+
       if (newPin.length === 4) {
         if (mode === 'locked') {
-          handleVerifyPin(newPin);
+          void handleVerifyPin(newPin);
         } else if (mode === 'setup_pin') {
-          setTimeout(() => {
+          if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
+          stepTimerRef.current = setTimeout(() => {
+            if (!isMountedRef.current) return;
             setFirstPin(newPin);
             setPin('');
             setMode('setup_confirm');
           }, 300);
         } else if (mode === 'setup_confirm') {
-          setTimeout(() => {
+          if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
+          stepTimerRef.current = setTimeout(() => {
+            if (!isMountedRef.current) return;
             if (newPin === firstPin) {
               setPin('');
               setMode('setup_security');
             } else {
               triggerError();
-              setTimeout(() => {
+              stepTimerRef.current = setTimeout(() => {
+                if (!isMountedRef.current) return;
                 setFirstPin('');
                 setMode('setup_pin');
               }, 800);
@@ -153,20 +246,23 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
         }
       }
     }
-  };
+  }, [pin, lockoutTime, isProcessing, mode, firstPin, handleVerifyPin, triggerError]);
 
-  const handleDelete = () => {
+  const handleDelete = useCallback(() => {
     if (typeof window !== 'undefined' && window.navigator && window.navigator.vibrate) {
       window.navigator.vibrate(20);
     }
-    if (!isProcessing) {
+    if (!isProcessing && !isProcessingRef.current) {
       setPin(prev => prev.slice(0, -1));
     }
-  };
+  }, [isProcessing]);
 
-  // Add global keyboard support for desktop responsiveness
+  // Add global keyboard support for desktop responsiveness (잠금 상태이고 최상단 오버레이일 때만)
   useEffect(() => {
+    if (lockPhase !== 'locked') return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (activePinPadStack[activePinPadStack.length - 1] !== overlayIdRef.current) return;
       // Only handle if we're in a PIN input mode and not focused on an input field (like during setup_security)
       if (['locked', 'setup_pin', 'setup_confirm'].includes(mode) && document.activeElement?.tagName !== 'INPUT') {
         if (/^[0-9]$/.test(e.key)) {
@@ -178,48 +274,68 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pin, mode, lockoutTime, isProcessing, firstPin]);
+  }, [lockPhase, mode, handleKeyPress, handleDelete]);
 
   const handleSetupSecurity = async () => {
-    if (!answer.trim()) return;
+    if (!answer.trim() || isProcessingRef.current) return;
     const finalQuestion = questionType === 'CUSTOM' ? customQuestion : questionType;
     if (!finalQuestion.trim()) return;
 
+    isProcessingRef.current = true;
     setIsProcessing(true);
-    
+
     try {
       const hashedPin = await hashText(firstPin);
       const hashedAnswer = await hashText(answer.trim());
-      
-      const result = await setupMutation.mutateAsync({
-        pin: hashedPin,
-        question: finalQuestion,
-        answer: hashedAnswer
-      });
-      
+
+      const result = await withPinVerifyTimeout(
+        setupMutation.mutateAsync({
+          pin: hashedPin,
+          question: finalQuestion,
+          answer: hashedAnswer,
+        }),
+        PIN_VERIFY_TIMEOUT_MS,
+      );
+
+      if (!isMountedRef.current) return;
+
       if (result.success) {
-        setPinLocked(false);
+        setPin('');
+        setFirstPin('');
+        setAnswer('');
+        setQuestionType('');
+        setCustomQuestion('');
         setMode('locked');
+        setLockPhase('unlocked');
         toast.success('보안 질문 및 2차 비밀번호가 성공적으로 설정되었습니다.');
       } else {
         toast.error(result.error || '보안 설정에 실패했습니다. 다시 시도해주세요.');
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('handleSetupSecurity error:', err);
       toast.error('보안 설정 중 오류가 발생했습니다. 다시 시도해주세요.');
     } finally {
-      setIsProcessing(false);
+      isProcessingRef.current = false;
+      if (isMountedRef.current) {
+        setIsProcessing(false);
+      }
     }
   };
 
   const handleResetVerify = async () => {
-    if (!answer.trim()) return;
+    if (!answer.trim() || isProcessingRef.current) return;
+    isProcessingRef.current = true;
     setIsProcessing(true);
-    
+
     try {
       const hashedAnswer = await hashText(answer.trim());
-      const result = await verifyAnswerMutation.mutateAsync(hashedAnswer);
-      
+      const result = await withPinVerifyTimeout(
+        verifyAnswerMutation.mutateAsync(hashedAnswer),
+        PIN_VERIFY_TIMEOUT_MS,
+      );
+
+      if (!isMountedRef.current) return;
+
       if (result.success) {
         setFirstPin('');
         setPin('');
@@ -230,19 +346,25 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
       } else {
         toast.error('답변이 일치하지 않습니다.');
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('handleResetVerify error:', err);
       toast.error('인증 중 오류가 발생했습니다. 다시 시도해주세요.');
     } finally {
-      setIsProcessing(false);
+      isProcessingRef.current = false;
+      if (isMountedRef.current) {
+        setIsProcessing(false);
+      }
     }
-  }
+  };
 
   let title = "아카이브 잠김";
   let subtitle = "2차 비밀번호를 입력하세요";
   if (mode === 'loading') {
     title = "보안 확인 중";
     subtitle = "잠시만 기다려주세요...";
+  } else if (mode === 'error') {
+    title = "보안 상태 확인 실패";
+    subtitle = "연결 상태를 확인한 뒤 다시 시도해 주세요.";
   } else if (mode === 'setup_pin') {
     title = "2차 비밀번호 설정";
     subtitle = "새로운 4자리 PIN을 입력하세요";
@@ -259,22 +381,22 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="relative w-full flex-1 flex flex-col min-h-0 overflow-hidden">
-      {/* Underlying Content */}
-      <div className={cn("w-full flex-1 flex flex-col min-h-0 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]", isPinLocked ? "blur-xl pointer-events-none select-none scale-[0.98] opacity-50" : "blur-0 scale-100 opacity-100")}>
-        {children}
+      {/* Underlying Content — 잠금 또는 확인 중에는 본문을 마운트하지 않아 사전 조회·노출 차단 */}
+      <div className={cn("w-full flex-1 flex flex-col min-h-0 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]", isOverlayOpen ? "blur-xl pointer-events-none select-none scale-[0.98] opacity-50" : "blur-0 scale-100 opacity-100")}>
+        {lockPhase === 'unlocked' ? children : <div className="w-full flex-1 min-h-0" aria-hidden="true" />}
       </div>
 
       {/* Pin Pad Overlay */}
       <AnimatePresence>
-        {isPinLocked && (
-          <motion.div 
+        {isOverlayOpen && (
+          <motion.div
             initial={{ opacity: 0, backdropFilter: "blur(0px)" }}
             animate={{ opacity: 1, backdropFilter: "blur(24px)" }}
             exit={{ opacity: 0, backdropFilter: "blur(0px)" }}
             transition={{ duration: 0.5 }}
             className="absolute inset-0 z-50 flex items-center justify-center bg-card/40"
           >
-            <motion.div 
+            <motion.div
               initial={{ scale: 0.9, y: 30, opacity: 0 }}
               animate={{ scale: 1, y: 0, opacity: 1 }}
               exit={{ scale: 0.95, y: -20, opacity: 0 }}
@@ -282,25 +404,36 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
               className="bg-card/80 p-6 sm:p-8 rounded-3xl shadow-2xl backdrop-blur-3xl border border-transparent flex flex-col items-center w-[90%] max-w-[360px]"
             >
               <div className="w-14 h-14 bg-gradient-to-tr from-slate-800 to-slate-900 text-white rounded-2xl flex items-center justify-center mb-6 shadow-xl shadow-slate-900/20">
-                {mode === 'loading' ? <Loader2 className="w-7 h-7 animate-spin" /> : mode.startsWith('setup') ? <ShieldAlert className="w-7 h-7" /> : <Lock className="w-7 h-7" />}
+                {mode === 'loading' ? <Loader2 className="w-7 h-7 animate-spin" /> : mode === 'error' || mode.startsWith('setup') ? <ShieldAlert className="w-7 h-7" /> : <Lock className="w-7 h-7" />}
               </div>
               <h2 className="text-xl font-bold text-foreground mb-2">{title}</h2>
               <p className="text-sm text-muted-foreground mb-8 font-medium text-center px-4">
-                {lockoutTime > 0 
+                {lockoutTime > 0
                   ? <span className="text-rose-500 font-bold">{lockoutTime}초 후 다시 시도하세요</span>
                   : subtitle}
               </p>
 
+              {mode === 'error' && (
+                <Button
+                  onClick={() => void refetchStatus()}
+                  disabled={isStatusFetching}
+                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-5 font-bold"
+                >
+                  {isStatusFetching ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                  다시 시도
+                </Button>
+              )}
+
               {(mode === 'locked' || mode === 'setup_pin' || mode === 'setup_confirm') && (
                 <>
                   {/* PIN Dots */}
-                  <motion.div 
+                  <motion.div
                     animate={error ? { x: [-10, 10, -10, 10, 0] } : {}}
                     transition={{ duration: 0.4 }}
                     className="flex items-center space-x-4 mb-8"
                   >
                     {[0, 1, 2, 3].map((i) => (
-                      <div 
+                      <div
                         key={i}
                         className={cn(
                           "w-3.5 h-3.5 rounded-full transition-all duration-300",
@@ -338,9 +471,9 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                       <Delete className="w-6 h-6" />
                     </button>
                   </div>
-                  
+
                   {mode === 'locked' && (
-                    <button 
+                    <button
                       onClick={() => {
                         setAnswer('');
                         setMode('reset');
@@ -370,11 +503,11 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                       ))}
                     </select>
                   </div>
-                  
+
                   {questionType === 'CUSTOM' && (
                     <div className="space-y-2">
                       <Label className="text-foreground">질문 직접 입력</Label>
-                      <Input 
+                      <Input
                         value={customQuestion}
                         onChange={(e) => setCustomQuestion(e.target.value)}
                         placeholder="자신만의 질문을 입력하세요"
@@ -385,7 +518,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
 
                   <div className="space-y-2 pt-2">
                     <Label className="text-foreground">답변 입력</Label>
-                    <Input 
+                    <Input
                       value={answer}
                       onChange={(e) => setAnswer(e.target.value)}
                       placeholder="답변을 입력하세요"
@@ -393,8 +526,8 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                     />
                   </div>
 
-                  <Button 
-                    onClick={handleSetupSecurity} 
+                  <Button
+                    onClick={handleSetupSecurity}
                     disabled={isProcessing || !questionType || (questionType === 'CUSTOM' && !customQuestion.trim()) || !answer.trim()}
                     className="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-xl py-6 mt-4 font-bold shadow-lg shadow-slate-900/20 transition-all hover:scale-[1.02]"
                   >
@@ -411,10 +544,10 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                       Q. {status?.question || "보안 질문이 설정되지 않았습니다."}
                     </p>
                   </div>
-                  
+
                   <div className="space-y-2">
                     <Label className="text-foreground">답변 입력</Label>
-                    <Input 
+                    <Input
                       value={answer}
                       onChange={(e) => setAnswer(e.target.value)}
                       placeholder="설정했던 답변을 입력하세요"
@@ -424,15 +557,15 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                   </div>
 
                   <div className="flex gap-2 mt-4">
-                    <Button 
+                    <Button
                       variant="ghost"
                       onClick={() => setMode('locked')}
                       className="flex-1 text-muted-foreground hover:bg-muted rounded-xl"
                     >
                       취소
                     </Button>
-                    <Button 
-                      onClick={handleResetVerify} 
+                    <Button
+                      onClick={handleResetVerify}
                       disabled={isProcessing || !answer.trim()}
                       className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-600/20"
                     >

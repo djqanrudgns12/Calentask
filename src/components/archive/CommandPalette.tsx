@@ -10,10 +10,10 @@ export function CommandPalette() {
   const { isCommandPaletteOpen, setCommandPaletteOpen, tabs, setActiveTabId } = useArchiveStore();
 
   useEffect(() => {
+    if (!isCommandPaletteOpen) return;
     const down = (e: KeyboardEvent) => {
-      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setCommandPaletteOpen(!isCommandPaletteOpen);
+      if (e.key === 'Escape') {
+        setCommandPaletteOpen(false);
       }
     };
 

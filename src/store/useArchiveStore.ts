@@ -6,6 +6,7 @@ import {
   getArchiveNotes, createArchiveNote, updateArchiveNote, deleteArchiveNote 
 } from '@/app/actions/archive';
 import { fetchTabsDirect, fetchNotesDirect, fetchAllNotesDirect } from '@/lib/archive-queries';
+import type { ArchiveLockPhase } from '@/lib/archiveLockState';
 
 // Debounce timers for updateItem and updateTab to avoid flooding the server during typing
 const updateTimers: Record<string, ReturnType<typeof setTimeout>> = {};
@@ -45,6 +46,8 @@ export type EditorViewMode = 'page' | 'wide';
 
 interface ArchiveState {
   // Security
+  lockPhase: ArchiveLockPhase;
+  setLockPhase: (phase: ArchiveLockPhase) => void;
   isPinLocked: boolean;
   setPinLocked: (locked: boolean) => void;
   hasInitializedLock: boolean;
@@ -129,8 +132,10 @@ function hasPendingUpdatesForBoard(boardId: string): boolean {
 export const useArchiveStore = create<ArchiveState>()(
   persist(
     (set, get) => ({
-  isPinLocked: false, // Secure by default
-  setPinLocked: (locked) => set({ isPinLocked: locked }),
+  lockPhase: 'checking',
+  setLockPhase: (phase) => set({ lockPhase: phase, isPinLocked: phase !== 'unlocked' }),
+  isPinLocked: true, // Secure by default (fail-closed)
+  setPinLocked: (locked) => set({ isPinLocked: locked, lockPhase: locked ? 'locked' : 'unlocked' }),
   hasInitializedLock: false,
   setHasInitializedLock: (initialized) => set({ hasInitializedLock: initialized }),
 

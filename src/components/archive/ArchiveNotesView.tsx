@@ -216,7 +216,15 @@ function DraggableTab({
 }
 
 export function ArchiveNotesView() {
-  const { tabs, activeTabId, setActiveTabId, setCommandPaletteOpen, fetchTabs, fetchItems, updateTab, deleteTab, reorderTabs, isPrefetched, loadError, itemLoadErrors, items, focusModeTabId, flushPendingUpdates } = useArchiveStore();
+  return (
+    <PinPadOverlay>
+      <ArchiveNotesViewContent />
+    </PinPadOverlay>
+  );
+}
+
+function ArchiveNotesViewContent() {
+  const { tabs, activeTabId, setActiveTabId, fetchTabs, fetchItems, updateTab, deleteTab, reorderTabs, isPrefetched, loadError, itemLoadErrors, items, focusModeTabId, flushPendingUpdates } = useArchiveStore();
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isSynapseOpen, setIsSynapseOpen] = useState(false);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
@@ -262,8 +270,7 @@ export function ArchiveNotesView() {
     setIsAddDialogOpen(true);
   };
 
-  // Global Hotkeys
-  useHotkeys('mod+k', (e) => { e.preventDefault(); setCommandPaletteOpen(true); }, { enableOnFormTags: true });
+  // Global Hotkeys (Cmd+K는 전역 CommandPaletteProvider 단일 처리)
   useHotkeys('mod+n', (e) => { e.preventDefault(); handleAddNewTab(); }, { enableOnFormTags: true });
 
   const getIconForType = (type: string) => {
@@ -281,7 +288,7 @@ export function ArchiveNotesView() {
   };
 
   return (
-    <PinPadOverlay>
+    <>
       <div className="flex flex-col flex-1 min-h-0 bg-background">
         {/* Header & Tabs — 집중 모드 시 전체 숨김 */}
         {!isFocusMode && (
@@ -444,6 +451,6 @@ export function ArchiveNotesView() {
 
       <AddNoteDialog isOpen={isAddDialogOpen} onClose={() => setIsAddDialogOpen(false)} />
       <CommandPalette />
-    </PinPadOverlay>
+    </>
   );
 }
