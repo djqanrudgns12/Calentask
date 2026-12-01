@@ -1513,7 +1513,7 @@ export async function watchGoogleCalendar(userId: string, options?: { force?: bo
     const calendarIdsToWatch = new Set(scope.readCalendarIds)
 
     const calendar = google.calendar({ version: 'v3', auth })
-    const RENEW_THRESHOLD = 60 * 60 * 1000 // 만료 1시간 이내면 갱신
+    const RENEW_THRESHOLD = 36 * 60 * 60 * 1000 // N1: 만료 36시간 이내면 조기 갱신(일 1회 크론 호환)
     const isChannelValid = (ch?: WatchChannel) =>
       !!ch && !!ch.expiration && new Date(ch.expiration).getTime() > Date.now() + RENEW_THRESHOLD
 
@@ -1778,7 +1778,7 @@ async function runGoogleCalendarSync(userId: string, supabase: any) {
     if (settings.direction === 'EXPORT_ONLY') return
 
     const strategy: ConflictStrategy = settings.conflictStrategy || 'LATEST_WINS'
-    if (strategy === 'CALENTASK_WINS') return
+    // 2.D-1: CALENTASK_WINS에서도 Google 신규 일정 수입은 허용(동일 일정 충돌 시에만 Calentask 유지)
 
     const auth = buildOAuthClient(user.google_refresh_token)
     const calendar = google.calendar({ version: 'v3', auth })
@@ -1898,9 +1898,12 @@ async function runGoogleCalendarSync(userId: string, supabase: any) {
       })
       .eq('id', userId)
 
-    // 3) 로컬이 더 최신이라 구글 변경을 물리친 일정은 반대로 밀어 올려 수렴시킨다.
+    // 3) 로컬이 더 최신이거나 CALENTASK_WINS 정책으로 구글 변경을 물리친 일정은 청크로 밀어 올려 수렴시킨다.
     if (pushBackIds.size > 0 && settings.direction !== 'IMPORT_ONLY') {
-      await pushBackToGoogle(userId, supabase, [...pushBackIds].slice(0, 25))
+      const ids = [...pushBackIds]
+      for (let i = 0; i < ids.length; i += 25) {
+        await pushBackToGoogle(userId, supabase, ids.slice(i, i + 25))
+      }
     }
   } catch (error) {
     console.error('Error in handleGoogleCalendarSync:', error)
@@ -2107,6 +2110,11 @@ async function applyDelta(
           if (needsLinkRepair(match, event, calendarId)) {
             stageRow(buildLinkRepairRow(match, event, calendarId), event.id, googleMtime)
           }
+          continue
+        }
+
+        if (strategy === 'CALENTASK_WINS') {
+          pushBackIds.push(match.id)
           continue
         }
 

@@ -2,7 +2,15 @@
 
 import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
-import { Trash2, RefreshCcw, Loader2, AlertCircle, Calendar, CheckSquare, FileText, Heart, Filter } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Trash2, RefreshCcw, Loader2, AlertCircle, Calendar, CheckSquare, FileText, Heart, Filter, Repeat } from 'lucide-react'
 import { useDataHub, type TrashItem, type TrashItemType } from '@/hooks/useDataHub'
 import { formatDistanceToNow } from 'date-fns'
 import { ko } from 'date-fns/locale'
@@ -28,6 +36,9 @@ export function TrashView() {
   } = useDataHub()
 
   const [activeFilter, setActiveFilter] = useState<TrashItemType | 'all'>('all')
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<TrashItem | null>(null)
+  const [confirmEmptyOpen, setConfirmEmptyOpen] = useState(false)
+  const [renderNowMs] = useState(() => Date.now())
 
   // 앱 진입 시 30일 초과 항목 자동 정리
   useEffect(() => {
@@ -48,7 +59,7 @@ export function TrashView() {
   const getDaysRemaining = (deletedAt: string) => {
     const deletedDate = new Date(deletedAt)
     const expiryDate = new Date(deletedDate.getTime() + 30 * 24 * 60 * 60 * 1000)
-    const remaining = Math.ceil((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+    const remaining = Math.ceil((expiryDate.getTime() - renderNowMs) / (1000 * 60 * 60 * 24))
     return Math.max(0, remaining)
   }
 
@@ -81,7 +92,7 @@ export function TrashView() {
                 {trashItems.length > 0 && (
                   <Button 
                     variant="outline" 
-                    onClick={handleEmptyTrash}
+                    onClick={() => setConfirmEmptyOpen(true)}
                     disabled={isEmptyingTrash}
                     className="text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 rounded-xl"
                   >
@@ -159,10 +170,15 @@ export function TrashView() {
                           </div>
                           
                           <div className="flex flex-col overflow-hidden flex-1">
-                            <div className="flex items-center gap-2 mb-0.5">
+                            <div className="flex items-center flex-wrap gap-1.5 mb-0.5">
                               <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${config.bgColor} ${config.color}`}>
                                 {config.label}
                               </span>
+                              {Boolean(item.meta?.hasRecurrence) && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                  <Repeat className="w-2.5 h-2.5" /> 반복 마스터
+                                </span>
+                              )}
                               <span className="text-[10px] text-muted-foreground font-medium">
                                 {daysRemaining}일 후 영구 삭제
                               </span>
@@ -191,7 +207,7 @@ export function TrashView() {
                           </Button>
                           <Button 
                             variant="outline" 
-                            onClick={() => handleHardDelete(item)}
+                            onClick={() => setConfirmDeleteItem(item)}
                             disabled={isHardDeleting}
                             className="flex-1 sm:flex-none h-10 px-4 text-rose-600 border-rose-200 hover:bg-rose-50 rounded-lg font-semibold"
                           >
@@ -208,6 +224,71 @@ export function TrashView() {
           </section>
         </div>
       </div>
+
+      {/* 단건 영구 삭제 확인 Dialog */}
+      <Dialog
+        open={confirmDeleteItem !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeleteItem(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>영구 삭제 확인</DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm pt-1 leading-relaxed">
+              &lsquo;{confirmDeleteItem?.title}&rsquo; 항목을 휴지통에서 완전히 삭제합니다.
+              {confirmDeleteItem?.type === 'calendar' && (
+                <span className="block mt-1.5 font-semibold text-rose-700">
+                  연동된 외부 캘린더(Google/Naver)에서도 함께 삭제됩니다.
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirmDeleteItem(null)}>
+              취소
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (confirmDeleteItem) handleHardDelete(confirmDeleteItem, true)
+                setConfirmDeleteItem(null)
+              }}
+            >
+              영구 삭제
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 휴지통 전체 비우기 확인 Dialog */}
+      <Dialog open={confirmEmptyOpen} onOpenChange={setConfirmEmptyOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>휴지통 비우기</DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm pt-1 leading-relaxed">
+              휴지통에 있는 모든 항목({trashItems.length}건)을 영구 삭제합니다.
+              <span className="block mt-1.5 font-semibold text-rose-700">
+                연동된 외부 캘린더(Google/Naver)에서도 함께 삭제됩니다.
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirmEmptyOpen(false)}>
+              취소
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                handleEmptyTrash(true)
+                setConfirmEmptyOpen(false)
+              }}
+            >
+              모두 영구 삭제
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

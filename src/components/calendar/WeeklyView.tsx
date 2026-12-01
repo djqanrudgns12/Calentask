@@ -4,7 +4,7 @@ import { format, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, differenc
 import { Activity } from '@/app/actions/calendar'
 import { isEventOnDay, isMultiDayEvent } from '@/lib/calendarUtils'
 import { getEventPrimaryColor, getEventBarGradient, getEventBgColor } from '@/lib/eventColor'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2, Lock } from 'lucide-react'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useSpecialDays } from '@/hooks/useSpecialDays'
 import { getCalendarFontClasses } from '@/lib/calendarFontSize'
@@ -316,8 +316,11 @@ export const WeeklyView = React.memo(function WeeklyView({ currentDate, events }
                           <div className="text-[10px] font-bold opacity-80 mb-0.5" style={{ color: primaryColor }}>
                             {format(startDate, 'HH:mm')} - {format(endDate, 'HH:mm')}
                           </div>
-                          <div className="text-xs font-semibold leading-tight truncate pr-10" style={{ color: primaryColor }}>
-                            {event.title}
+                          <div className="text-xs font-semibold leading-tight truncate pr-10 flex items-center gap-1" style={{ color: primaryColor }}>
+                            {event.isReadOnly && event.calendar_source !== 'academic' && (
+                              <Lock className="w-2.5 h-2.5 shrink-0 opacity-65" aria-label="읽기 전용" />
+                            )}
+                            <span className="truncate">{event.title}</span>
                           </div>
                         </div>
 

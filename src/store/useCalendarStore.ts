@@ -3,7 +3,13 @@ import { persist } from 'zustand/middleware'
 import { Activity, Category } from '@/app/actions/calendar'
 import type { CalendarFontSize } from '@/lib/calendarFontSize'
 
-export type ViewMode = 'home' | 'monthly' | 'weekly' | 'list' | 'semester' | 'nice_import' | 'anniversary' | 'google_sync' | 'school_meals' | 'school_schedule' | 'academic_data' | 'insights' | 'archive_notes' | 'archive_agenda' | 'tags' | 'trash' | 'template_center' | 'tidy_stats' | 'shookshok_stats'
+export type ViewMode = 'home' | 'monthly' | 'weekly' | 'list' | 'semester' | 'nice_import' | 'anniversary' | 'integrations' | 'google_sync' | 'school_meals' | 'school_schedule' | 'academic_data' | 'insights' | 'archive_notes' | 'archive_agenda' | 'tags' | 'trash' | 'template_center' | 'tidy_stats' | 'shookshok_stats'
+
+function normalizeViewMode(mode: unknown): ViewMode {
+  if (mode === 'link_lounge') return 'home'
+  if (mode === 'google_sync') return 'integrations'
+  return (mode as ViewMode) || 'home'
+}
 
 
 interface CalendarState {
@@ -94,7 +100,7 @@ export const useCalendarStore = create<CalendarState>()(
       selectedEventDetail: null,
       isCategoryBarExpanded: false,  // 기본 접힘
       setCurrentDate: (date) => set({ currentDate: date }),
-      setViewMode: (mode) => set({ viewMode: mode }),
+      setViewMode: (mode) => set({ viewMode: normalizeViewMode(mode) }),
       setActiveCategories: (categories) => set({ activeCategories: categories, activePresetId: null, activePresetName: null }),
       setActivePreset: (id, name) => set({ activePresetId: id, activePresetName: name }),
       setSemesterYear: (year) => set({ semesterYear: year }),
@@ -190,8 +196,8 @@ export const useCalendarStore = create<CalendarState>()(
           ...currentState,
           ...state,
           currentDate: currentState.currentDate,
-          // 이전 버전에 저장된 폐지 탭은 홈으로 복귀한다.
-          viewMode: (state.viewMode as string) === 'link_lounge' ? 'home' : (state.viewMode ?? currentState.viewMode),
+          // 이전 버전에 저장된 google_sync -> integrations 자동 마이그레이션, 폐지 탭은 홈 복귀
+          viewMode: normalizeViewMode(state.viewMode ?? currentState.viewMode),
         }
       },
     }

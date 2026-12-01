@@ -1,0 +1,445 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { ProjectedSeries } from './projection'
+import {
+  buildSyncApplyPlan,
+  type LocalCategoryInfo,
+  type RichLocalSeries,
+  type SyncHistoryEntryInput,
+} from './hubCore'
+import type { MatchableLink } from './merge'
+import {
+  redactHref,
+  toOccKey,
+  type CalendarCursorState,
+  type ConnectionRow,
+  type LinkState,
+  type ProviderId,
+  type PullBatch,
+} from './types'
+
+export {
+  buildSyncApplyPlan,
+  isRoutePrivateForCategories,
+  pickDestinationForActivity,
+  reverseMapCategoryIds,
+  type HubMergePlanResult,
+  type LocalCategoryInfo,
+  type RichLocalSeries,
+  type SyncApplyOp,
+  type SyncHistoryEntryInput,
+} from './hubCore'
+
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size))
+  return out
+}
+
+export async function loadConnectionSyncSnapshot(
+  admin: SupabaseClient,
+  connection: ConnectionRow
+): Promise<{
+  calendars: CalendarCursorState[]
+  localSeriesMap: Map<string, RichLocalSeries>
+  allUserLinks: MatchableLink[]
+  categories: LocalCategoryInfo[]
+}> {
+  const [calRes, actRes, exRes, linkRes, catRes] = await Promise.all([
+    admin
+      .from('calendar_calendars')
+      .select('remote_key, sync_role, is_default_write, is_writable, sync_token, ctag, full_resync_required')
+      .eq('connection_id', connection.id)
+      .is('removed_at', null),
+    admin
+      .from('activities')
+      .select(
+        `id, user_id, title, memo, start_time, end_time, is_all_day, recurrence_rule, reminders,
+         type, deleted_at, parent_activity_id, original_start_time, content_updated_at, updated_at,
+         activity_category_map(category_id)`
+      )
+      .eq('user_id', connection.user_id),
+    admin
+      .from('activity_exdates')
+      .select('activity_id, original_start_time')
+      .eq('user_id', connection.user_id),
+    admin
+      .from('calendar_event_links')
+      .select(
+        `id, connection_id, activity_id, remote_calendar_key, remote_event_id, ical_uid,
+         etag, remote_updated_at, base_snapshot, component_hashes, preserved_recurrence,
+         raw_payload, is_origin, read_only, sync_state, legacy_synced_at,
+         remote_apply_count, remote_apply_window_at,
+         calendar_connections!inner(provider)`
+      )
+      .eq('user_id', connection.user_id),
+    admin.from('categories').select('id, name').eq('user_id', connection.user_id),
+  ])
+
+  if (calRes.error) throw new Error(calRes.error.message)
+  if (actRes.error) throw new Error(actRes.error.message)
+  if (linkRes.error) throw new Error(linkRes.error.message)
+
+  const calendars: CalendarCursorState[] = (calRes.data || []).map((c) => ({
+    remoteKey: c.remote_key,
+    syncRole: c.sync_role as CalendarCursorState['syncRole'],
+    isDefaultWrite: c.is_default_write,
+    isWritable: c.is_writable,
+    syncToken: c.sync_token,
+    ctag: c.ctag,
+    fullResyncRequired: c.full_resync_required,
+  }))
+
+  const calWritableMap = new Map(calendars.map((c) => [c.remoteKey, c.isWritable]))
+
+  const linksByActivity = new Map<string, RichLocalSeries['linksByConn']>()
+  const applyCountByAct = new Map<string, Record<string, number>>()
+  const applyWindowByAct = new Map<string, Record<string, string | null>>()
+  const allUserLinks: MatchableLink[] = []
+
+  for (const l of (linkRes.data || []) as Array<Record<string, unknown>>) {
+    const connJoin = l.calendar_connections as { provider?: ProviderId } | undefined
+    const lProvider = connJoin?.provider || connection.provider
+    const actId = String(l.activity_id)
+    const connId = String(l.connection_id)
+    const rCalKey = (l.remote_calendar_key as string | null) ?? null
+
+    allUserLinks.push({
+      id: String(l.id),
+      connectionId: connId,
+      provider: lProvider,
+      activityId: actId,
+      remoteCalendarKey: rCalKey,
+      remoteEventId: String(l.remote_event_id),
+      icalUid: (l.ical_uid as string | null) ?? null,
+      isOrigin: Boolean(l.is_origin),
+      readOnly: Boolean(l.read_only),
+      syncState: String(l.sync_state),
+      writableCalendar: connId === connection.id && rCalKey ? calWritableMap.get(rCalKey) : undefined,
+    })
+
+    const mapForAct = linksByActivity.get(actId) ?? {}
+    mapForAct[connId] = {
+      baseSnapshot: (l.base_snapshot as ProjectedSeries | null) ?? null,
+      etag: (l.etag as string | null) ?? null,
+      remoteUpdatedAt: (l.remote_updated_at as string | null) ?? null,
+      legacySyncedAt: (l.legacy_synced_at as string | null) ?? null,
+      remoteCalendarKey: rCalKey,
+      remoteEventId: String(l.remote_event_id),
+      icalUid: (l.ical_uid as string | null) ?? null,
+      componentHashes: (l.component_hashes as Record<string, { hash: string; googleInstanceId?: string }>) ?? {},
+      preservedRecurrence: (l.preserved_recurrence as string[]) ?? [],
+      rawPayload: (l.raw_payload as string | null) ?? null,
+      readOnly: Boolean(l.read_only),
+      syncState: String(l.sync_state),
+      isOrigin: Boolean(l.is_origin),
+    }
+    linksByActivity.set(actId, mapForAct)
+
+    const cntMap = applyCountByAct.get(actId) ?? {}
+    cntMap[connId] = Number(l.remote_apply_count ?? 0)
+    applyCountByAct.set(actId, cntMap)
+
+    const winMap = applyWindowByAct.get(actId) ?? {}
+    winMap[connId] = (l.remote_apply_window_at as string | null) ?? null
+    applyWindowByAct.set(actId, winMap)
+  }
+
+  const localSeriesMap = new Map<string, RichLocalSeries>()
+  const childRows: Array<Record<string, unknown>> = []
+
+  for (const row of (actRes.data || []) as Array<Record<string, unknown>>) {
+    if (row.type && row.type !== 'EVENT') continue
+    if (row.parent_activity_id) {
+      childRows.push(row)
+      continue
+    }
+
+    const catMaps = (row.activity_category_map as Array<{ category_id: string }> | undefined) || []
+    const actId = String(row.id)
+    localSeriesMap.set(actId, {
+      activityId: actId,
+      userId: String(row.user_id),
+      categoryIds: catMaps.map((m) => m.category_id),
+      contentUpdatedAt: String(row.content_updated_at || row.updated_at),
+      deletedAt: (row.deleted_at as string | null) ?? null,
+      master: {
+        title: String(row.title || ''),
+        description: String(row.memo || ''),
+        startTime: String(row.start_time),
+        endTime: String(row.end_time),
+        isAllDay: Boolean(row.is_all_day),
+        rrule: (row.recurrence_rule as string | null) ?? null,
+        reminders: Array.isArray(row.reminders) ? row.reminders : [],
+      },
+      overrides: [],
+      exdates: [],
+      linksByConn: linksByActivity.get(actId),
+      remoteApplyCountByConn: applyCountByAct.get(actId),
+      remoteApplyWindowAtByConn: applyWindowByAct.get(actId),
+    })
+  }
+
+  // EXDATE 테이블 적재
+  for (const ex of (exRes.data || []) as Array<{ activity_id: string; original_start_time: string }>) {
+    const master = localSeriesMap.get(ex.activity_id)
+    if (!master) continue
+    master.exdates.push({
+      occKey: toOccKey(ex.original_start_time, master.master.isAllDay),
+      originalStartTime: ex.original_start_time,
+    })
+  }
+
+  // 자식 override 및 레거시 삭제 마커(합집합) 적재
+  for (const ch of childRows) {
+    const masterId = String(ch.parent_activity_id)
+    const master = localSeriesMap.get(masterId)
+    if (!master || !ch.original_start_time) continue
+    const occIso = String(ch.original_start_time)
+    const occKey = toOccKey(occIso, master.master.isAllDay)
+
+    if (ch.deleted_at) {
+      if (!master.exdates.some((e) => e.occKey === occKey)) {
+        master.exdates.push({ occKey, originalStartTime: occIso })
+      }
+      continue
+    }
+
+    master.overrides.push({
+      activityId: String(ch.id),
+      occKey,
+      originalStartTime: occIso,
+      component: {
+        title: String(ch.title || ''),
+        description: String(ch.memo || ''),
+        startTime: String(ch.start_time),
+        endTime: String(ch.end_time),
+        isAllDay: Boolean(ch.is_all_day),
+        rrule: null,
+        reminders: Array.isArray(ch.reminders) ? ch.reminders : [],
+      },
+    })
+  }
+
+  return {
+    calendars,
+    localSeriesMap,
+    allUserLinks,
+    categories: (catRes.data || []) as LocalCategoryInfo[],
+  }
+}
+
+export async function loadSingleLocalSeriesForPush(
+  admin: SupabaseClient,
+  connectionId: string,
+  userId: string,
+  activityId: string
+): Promise<{
+  series: RichLocalSeries | null
+  link: LinkState | null
+}> {
+  const [masterRes, childRes, exRes, linkRes] = await Promise.all([
+    admin
+      .from('activities')
+      .select(
+        `id, user_id, title, memo, start_time, end_time, is_all_day, recurrence_rule, reminders,
+         type, deleted_at, content_updated_at, updated_at,
+         activity_category_map(category_id)`
+      )
+      .eq('id', activityId)
+      .eq('user_id', userId)
+      .maybeSingle(),
+    admin
+      .from('activities')
+      .select('id, title, memo, start_time, end_time, is_all_day, reminders, deleted_at, original_start_time')
+      .eq('parent_activity_id', activityId)
+      .eq('user_id', userId),
+    admin
+      .from('activity_exdates')
+      .select('original_start_time')
+      .eq('activity_id', activityId)
+      .eq('user_id', userId),
+    admin
+      .from('calendar_event_links')
+      .select('*')
+      .eq('connection_id', connectionId)
+      .eq('activity_id', activityId)
+      .maybeSingle(),
+  ])
+
+  const lRow = linkRes.data
+  const link: LinkState | null = lRow
+    ? {
+        id: lRow.id,
+        connectionId: lRow.connection_id,
+        activityId: lRow.activity_id,
+        remoteCalendarKey: lRow.remote_calendar_key,
+        remoteEventId: lRow.remote_event_id,
+        icalUid: lRow.ical_uid,
+        etag: lRow.etag,
+        remoteUpdatedAt: lRow.remote_updated_at,
+        baseSnapshot: lRow.base_snapshot,
+        baseHash: lRow.base_hash,
+        componentHashes: lRow.component_hashes || {},
+        rawPayload: lRow.raw_payload,
+        preservedRecurrence: lRow.preserved_recurrence || [],
+        isOrigin: lRow.is_origin,
+        readOnly: lRow.read_only,
+        syncState: lRow.sync_state as LinkState['syncState'],
+        legacySyncedAt: lRow.legacy_synced_at,
+      }
+    : null
+
+  const m = masterRes.data as Record<string, unknown> | null
+  if (!m || m.deleted_at || (m.type && m.type !== 'EVENT')) {
+    return { series: null, link }
+  }
+
+  const isAllDay = Boolean(m.is_all_day)
+  const exdates = ((exRes.data || []) as Array<{ original_start_time: string }>).map((e) => ({
+    occKey: toOccKey(e.original_start_time, isAllDay),
+    originalStartTime: e.original_start_time,
+  }))
+
+  const overrides: RichLocalSeries['overrides'] = []
+  for (const ch of (childRes.data || []) as Array<Record<string, unknown>>) {
+    if (!ch.original_start_time) continue
+    const occIso = String(ch.original_start_time)
+    const occKey = toOccKey(occIso, isAllDay)
+    if (ch.deleted_at) {
+      if (!exdates.some((e) => e.occKey === occKey)) {
+        exdates.push({ occKey, originalStartTime: occIso })
+      }
+      continue
+    }
+    overrides.push({
+      activityId: String(ch.id),
+      occKey,
+      originalStartTime: occIso,
+      component: {
+        title: String(ch.title || ''),
+        description: String(ch.memo || ''),
+        startTime: String(ch.start_time),
+        endTime: String(ch.end_time),
+        isAllDay: Boolean(ch.is_all_day),
+        rrule: null,
+        reminders: Array.isArray(ch.reminders) ? ch.reminders : [],
+      },
+    })
+  }
+
+  const catMaps = (m.activity_category_map as Array<{ category_id: string }> | undefined) || []
+  const series: RichLocalSeries = {
+    activityId: String(m.id),
+    userId: String(m.user_id),
+    categoryIds: catMaps.map((c) => c.category_id),
+    contentUpdatedAt: String(m.content_updated_at || m.updated_at),
+    deletedAt: null,
+    master: {
+      title: String(m.title || ''),
+      description: String(m.memo || ''),
+      startTime: String(m.start_time),
+      endTime: String(m.end_time),
+      isAllDay,
+      rrule: (m.recurrence_rule as string | null) ?? null,
+      reminders: Array.isArray(m.reminders) ? m.reminders : [],
+    },
+    overrides,
+    exdates,
+  }
+
+  return { series, link }
+}
+
+export async function applyPullBatchToHub(params: {
+  admin: SupabaseClient
+  connection: ConnectionRow
+  owner: string
+  generation: number
+  batch: PullBatch
+  pulledAllActiveCalendars: boolean
+  localSeriesMap: Map<string, RichLocalSeries>
+  allUserLinks: MatchableLink[]
+  categories: LocalCategoryInfo[]
+}): Promise<{ needFullConnectionPull: boolean; appliedCount: number; changedActivityIds: string[] }> {
+  const { admin, connection, owner, generation, batch } = params
+
+  const plan = buildSyncApplyPlan({
+    connectionId: connection.id,
+    provider: connection.provider,
+    settings: connection.settings,
+    includeReminders: connection.capabilities?.reminders === true,
+    batch,
+    pulledAllActiveCalendars: params.pulledAllActiveCalendars,
+    localSeriesMap: params.localSeriesMap,
+    allUserLinks: params.allUserLinks,
+    categories: params.categories,
+    importWindowSinceIso: new Date().toISOString(),
+  })
+
+  if (plan.needFullConnectionPull) {
+    return { needFullConnectionPull: true, appliedCount: 0, changedActivityIds: [] }
+  }
+
+  let appliedCount = 0
+  for (const part of chunk(plan.ops, 50)) {
+    const { data, error } = await admin.rpc('sync_apply_remote', {
+      p_conn: connection.id,
+      p_owner: owner,
+      p_gen: generation,
+      p_ops: part,
+    })
+    if (error) throw new Error(`sync_apply_remote 실패: ${error.message}`)
+    appliedCount += Number((data as { applied?: number } | null)?.applied || 0)
+  }
+
+  if (plan.cursorsToCommit.length > 0) {
+    const { error: curErr } = await admin.rpc('sync_commit_cursors', {
+      p_conn: connection.id,
+      p_owner: owner,
+      p_gen: generation,
+      p_cursors: plan.cursorsToCommit,
+    })
+    if (curErr) throw new Error(`sync_commit_cursors 실패: ${curErr.message}`)
+  }
+
+  await writeSyncHistoryEntries(admin, connection, plan.historyEntries)
+
+  return {
+    needFullConnectionPull: false,
+    appliedCount,
+    changedActivityIds: plan.changedActivityIds,
+  }
+}
+
+export async function writeSyncHistoryEntries(
+  admin: SupabaseClient,
+  connection: Pick<ConnectionRow, 'id' | 'user_id' | 'provider'>,
+  entries: SyncHistoryEntryInput[]
+): Promise<void> {
+  if (entries.length === 0) return
+  const rows = entries.map((e) => ({
+    user_id: connection.user_id,
+    connection_id: connection.id,
+    provider: connection.provider,
+    activity_id: e.activityId ?? null,
+    calendar_id:
+      connection.provider === 'naver_caldav'
+        ? redactHref(e.calendarId) || 'ALL'
+        : e.calendarId || 'ALL',
+    calendar_name: e.calendarName ?? null,
+    action: e.action,
+    status: e.status,
+    activity_title: e.activityTitle ?? null,
+    activity_start_time: e.activityStartTime ?? null,
+    error_message: e.errorMessage ?? null,
+    metadata: e.metadata ?? {},
+  }))
+
+  for (const part of chunk(rows, 100)) {
+    const { error } = await admin.from('sync_history').insert(part)
+    if (error) {
+      console.warn('[sync_history] insert skipped:', error.message)
+    }
+  }
+}

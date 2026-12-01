@@ -394,7 +394,9 @@ export async function getAcademicEvents(fromYmd: string, toYmd: string): Promise
       recurrence_rule: null,
       parent_activity_id: null,
       original_start_time: null,
-      google_event_id: 'ACADEMIC_SHEET',
+      google_event_id: null,
+      calendar_source: 'academic',
+      isReadOnly: true,
     } as Activity
   })
 }

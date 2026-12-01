@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { 
   useDeletedActivities, useRestoreActivity, useHardDeleteActivity, useEmptyTrash 
 } from '@/hooks/useCalendarQueries'
@@ -101,7 +102,7 @@ export function useDataHub() {
       title: a.title,
       subtitle: `${new Date(a.start_time).toLocaleDateString('ko-KR')} ${a.is_all_day ? '종일' : new Date(a.start_time).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`,
       deletedAt: a.deleted_at!,
-      meta: { type: a.type },
+      meta: { type: a.type, hasRecurrence: Boolean(a.recurrence_rule) },
       originalData: a,
     })),
     ...deletedAgendaTasks.map((t: AgendaTask) => ({
@@ -210,60 +211,80 @@ export function useDataHub() {
   // ─── 통합 핸들러 ───
 
   const handleRestore = (item: TrashItem) => {
+    const onRestoreSuccess = () => {
+      toast.success(`'${item.title}' 항목을 복구했습니다.`)
+    }
     switch (item.type) {
       case 'calendar':
-        restoreActivityMutation.mutate(item.id)
+        restoreActivityMutation.mutate(item.id, { onSuccess: onRestoreSuccess })
         break
       case 'agenda':
-        restoreAgendaMutation.mutate(item.id)
+        restoreAgendaMutation.mutate(item.id, { onSuccess: onRestoreSuccess })
         break
       case 'archive':
-        restoreArchiveMutation.mutate(item.id)
+        restoreArchiveMutation.mutate(item.id, { onSuccess: onRestoreSuccess })
         break
       case 'anniversary':
-        restoreAnniversaryMutation.mutate(item.id)
+        restoreAnniversaryMutation.mutate(item.id, { onSuccess: onRestoreSuccess })
         break
     }
   }
 
-  const handleHardDelete = (item: TrashItem) => {
-    if (confirm('이 항목을 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.')) {
-      switch (item.type) {
-        case 'calendar':
-          hardDeleteActivityMutation.mutate(item.id)
-          break
-        case 'agenda':
-          hardDeleteAgendaMutation.mutate(item.id)
-          break
-        case 'archive':
-          hardDeleteArchiveMutation.mutate(item.id)
-          break
-        case 'anniversary':
-          hardDeleteAnniversaryMutation.mutate(item.id)
-          break
-      }
+  const handleHardDelete = (item: TrashItem, skipConfirm = false) => {
+    if (
+      !skipConfirm &&
+      typeof window !== 'undefined' &&
+      !window.confirm('이 항목을 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.')
+    ) {
+      return
+    }
+    const onDeleteSuccess = () => {
+      toast.success(`'${item.title}' 항목을 영구 삭제했습니다.`)
+    }
+    switch (item.type) {
+      case 'calendar':
+        hardDeleteActivityMutation.mutate(item.id, { onSuccess: onDeleteSuccess })
+        break
+      case 'agenda':
+        hardDeleteAgendaMutation.mutate(item.id, { onSuccess: onDeleteSuccess })
+        break
+      case 'archive':
+        hardDeleteArchiveMutation.mutate(item.id, { onSuccess: onDeleteSuccess })
+        break
+      case 'anniversary':
+        hardDeleteAnniversaryMutation.mutate(item.id, { onSuccess: onDeleteSuccess })
+        break
     }
   }
 
-  const handleEmptyTrash = () => {
-    if (confirm('휴지통을 비우시겠습니까? 모든 항목이 영구 삭제됩니다.')) {
-      emptyTrashMutation.mutate()
-      emptyArchiveTrash().then(() => {
-        queryClient.invalidateQueries({ queryKey: ['deleted_archive_tabs'] })
-      })
-      // 아젠다 전체 영구 삭제
-      deletedAgendaTasks.forEach(t => hardDeleteAgendaMutation.mutate(t.id))
-      // 기념일 전체 영구 삭제
-      deletedAnniversaries.forEach((a: any) => hardDeleteAnniversaryMutation.mutate(a.id))
+  const handleEmptyTrash = (skipConfirm = false) => {
+    if (
+      !skipConfirm &&
+      typeof window !== 'undefined' &&
+      !window.confirm('휴지통을 비우시겠습니까? 모든 항목이 영구 삭제됩니다.')
+    ) {
+      return
     }
+    emptyTrashMutation.mutate(undefined, {
+      onSuccess: () => {
+        toast.success('휴지통을 모두 비웠습니다.')
+      },
+    })
+    emptyArchiveTrash().then(() => {
+      queryClient.invalidateQueries({ queryKey: ['deleted_archive_tabs'] })
+    })
+    deletedAgendaTasks.forEach((t) => hardDeleteAgendaMutation.mutate(t.id))
+    deletedAnniversaries.forEach((a: any) => hardDeleteAnniversaryMutation.mutate(a.id))
   }
 
-  // 30일 초과 항목 자동 정리
+  // 30일 초과 항목 자동 정리 (D1: EXDATE 마커 이중 가드 — 루트 일정만 만료 삭제 대상)
   const cleanupExpiredItems = async (days: number = 30) => {
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
     
-    // 캘린더
-    const expiredActivities = deletedActivities.filter((a: Activity) => a.deleted_at && a.deleted_at < cutoff)
+    // 캘린더 (부모 없는 루트만)
+    const expiredActivities = deletedActivities.filter(
+      (a: Activity) => !a.parent_activity_id && a.deleted_at && a.deleted_at < cutoff
+    )
     for (const a of expiredActivities) {
       hardDeleteActivityMutation.mutate(a.id)
     }

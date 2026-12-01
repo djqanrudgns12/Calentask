@@ -4,16 +4,19 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
-import { useSyncJobStore, isJobInFlight } from '@/store/useSyncJobStore'
-import type { SyncJob } from '@/lib/google/exportJob'
+import {
+  useSyncJobStore,
+  isJobInFlight,
+  jobSlotKey,
+  type UnifiedSyncJob,
+} from '@/store/useSyncJobStore'
+import type { ProviderId } from '@/lib/sync/types'
 import { scheduleIdleTask } from '@/lib/scheduleIdleTask'
 
-/** heartbeat가 이보다 오래 멈춰 있으면 실행 인스턴스가 죽은 것으로 보고 이어받는다. */
 const STALE_HEARTBEAT_MS = 90_000
-/** Realtime이 막힌 환경(프록시/확장 프로그램 등)을 위한 폴백 폴링 간격. */
 const POLL_INTERVAL_MS = 4000
 
-async function postJob(body: Record<string, unknown>): Promise<SyncJob | null> {
+async function postJob(body: Record<string, unknown>): Promise<UnifiedSyncJob | null> {
   const res = await fetch('/api/calendar/sync/job', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -24,182 +27,271 @@ async function postJob(body: Record<string, unknown>): Promise<SyncJob | null> {
     throw new Error(detail.error || '동기화 요청에 실패했습니다.')
   }
   const data = await res.json()
-  return data.job ?? null
+  return (data.job as UnifiedSyncJob) ?? null
 }
 
-async function fetchJob(): Promise<SyncJob | null> {
+async function fetchJobsSnapshot(): Promise<UnifiedSyncJob[]> {
   const res = await fetch('/api/calendar/sync/job')
-  if (!res.ok) return null
+  if (!res.ok) return []
   const data = await res.json()
-  return data.job ?? null
+  const list: UnifiedSyncJob[] = []
+  if (Array.isArray(data.jobs)) {
+    for (const row of data.jobs) {
+      const connMeta = row.calendar_connections as { provider?: ProviderId; account_display?: string | null } | undefined
+      list.push({
+        ...row,
+        provider: row.provider || connMeta?.provider || 'google',
+        account_display: row.account_display ?? connMeta?.account_display ?? null,
+      })
+    }
+  }
+  if (list.length === 0 && data.job) {
+    list.push({
+      ...data.job,
+      provider: data.job.provider || 'google',
+    })
+  }
+  return list
 }
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback
 }
 
-function isStalled(job: SyncJob): boolean {
+function isStalled(job: UnifiedSyncJob): boolean {
   if (job.status === 'PAUSED') return true
   if (job.status !== 'RUNNING') return false
   return Date.now() - new Date(job.heartbeat_at).getTime() > STALE_HEARTBEAT_MS
 }
 
+function providerLabel(provider?: ProviderId): string {
+  return provider === 'naver_caldav' ? '네이버 캘린더' : 'Google 캘린더'
+}
+
 /**
- * 구글 캘린더 내보내기 작업을 구독하고 제어한다.
- *
- * 작업은 서버(`/api/calendar/sync/job` → after())가 끝까지 진행하므로,
- * 이 훅은 진행 상황을 따라 읽고 멈춘 작업을 다시 밀어주는 역할만 한다.
- * 앱 셸에서 한 번만 호출한다(중복 구독 방지).
+ * 구글 v1 + 하이브리드 v2(calendar_sync_jobs) 동기화 작업을 실시간 구독하고 제어한다.
  */
 export function useSyncJobSubscription() {
   const queryClient = useQueryClient()
-  const setJob = useSyncJobStore((s) => s.setJob)
+  const setJobs = useSyncJobStore((s) => s.setJobs)
+  const upsertJob = useSyncJobStore((s) => s.upsertJob)
   const markNotified = useSyncJobStore((s) => s.markNotified)
-  const resumingRef = useRef(false)
+  const resumingSlotsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     const supabase = createClient()
     let cancelled = false
     let pollTimer: ReturnType<typeof setInterval> | null = null
 
-    const apply = (next: SyncJob | null) => {
-      if (cancelled || !next) return
+    const processJob = (next: UnifiedSyncJob | null, replaceAllList?: UnifiedSyncJob[]) => {
+      if (cancelled) return
 
-      const { job: prev, notifiedJobId } = useSyncJobStore.getState()
-      setJob(next)
+      const state = useSyncJobStore.getState()
+      const prevMap = state.jobsByConnection
 
-      // 작업이 방금 끝났다면 한 번만 알린다.
-      const justFinished = isJobInFlight(prev?.status) && !isJobInFlight(next.status)
-      if (justFinished && notifiedJobId !== next.id) {
-        markNotified(next.id)
-        // 구글 연결 정보(google_event_id 등)가 갱신됐으므로 목록을 새로 읽는다.
-        queryClient.invalidateQueries({ queryKey: ['activities'] })
-        queryClient.invalidateQueries({ queryKey: ['userProfile'] })
-
-        if (next.status === 'SUCCEEDED') {
-          const parts = [`${next.synced}건 반영`]
-          if (next.skipped > 0) parts.push(`${next.skipped}건 최신`)
-          if (next.failed > 0) parts.push(`${next.failed}건 실패`)
-          toast.success(`구글 캘린더 동기화 완료 — ${parts.join(', ')}`)
-        } else if (next.status === 'FAILED') {
-          toast.error(`동기화 실패: ${next.error_message || '알 수 없는 오류'}`)
-        }
+      if (replaceAllList) {
+        setJobs(replaceAllList)
+      } else if (next) {
+        upsertJob(next)
       }
 
-      // 서버리스 실행 한도로 멈춰 있으면(PAUSED) 또는 실행 인스턴스가 죽었으면 이어받는다.
-      // 이 덕분에 사용자는 화면에 머물 필요 없이, 앱이 열려 있기만 하면 남은 분량이 이어진다.
-      if (isStalled(next) && !resumingRef.current) {
-        resumingRef.current = true
-        postJob({ action: 'start' })
-          .catch((err) => console.warn('동기화 이어하기 실패:', err))
-          .finally(() => {
-            resumingRef.current = false
+      const targets = replaceAllList ?? (next ? [next] : [])
+      for (const item of targets) {
+        const slot = jobSlotKey(item)
+        const prev = prevMap[slot]
+        const justFinished = isJobInFlight(prev?.status) && !isJobInFlight(item.status)
+
+        if (justFinished && !state.notifiedJobIds[item.id]) {
+          markNotified(item.id)
+          queryClient.invalidateQueries({ queryKey: ['activities'] })
+          queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
+          queryClient.invalidateQueries({ queryKey: ['pendingActivities'] })
+          queryClient.invalidateQueries({ queryKey: ['userProfile'] })
+          queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
+          queryClient.invalidateQueries({ queryKey: ['syncHistory'] })
+
+          const label = providerLabel(item.provider)
+          if (item.status === 'SUCCEEDED') {
+            const parts = [`${item.synced}건 반영`]
+            if (item.skipped > 0) parts.push(`${item.skipped}건 최신`)
+            if (item.failed > 0) parts.push(`${item.failed}건 실패`)
+            toast.success(`${label} 동기화 완료 — ${parts.join(', ')}`)
+          } else if (item.status === 'FAILED') {
+            toast.error(`${label} 동기화 실패: ${item.error_message || '알 수 없는 오류'}`)
+          }
+        }
+
+        if (isStalled(item) && !resumingSlotsRef.current.has(slot)) {
+          resumingSlotsRef.current.add(slot)
+          postJob({
+            action: item.connection_id ? 'resume' : 'start',
+            ...(item.connection_id ? { connectionId: item.connection_id } : {}),
           })
+            .catch((err) => console.warn('동기화 이어하기 실패:', err))
+            .finally(() => {
+              resumingSlotsRef.current.delete(slot)
+            })
+        }
       }
     }
 
-    // 1) 초기 상태
-
-    // 2) Realtime 구독 (RLS가 본인 행만 내려보낸다)
-    const channel = supabase
+    const legacyChannel = supabase
       .channel('google_sync_job')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'google_sync_jobs' },
-        (payload) => apply(payload.new as SyncJob)
+        (payload) => processJob({ ...(payload.new as UnifiedSyncJob), provider: 'google' })
       )
+
+    const v2Channel = supabase
+      .channel('calendar_sync_jobs_v2')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'calendar_sync_jobs' },
+        (payload) => {
+          const row = payload.new as UnifiedSyncJob | undefined
+          if (!row?.id) return
+          const existing = useSyncJobStore.getState().jobsByConnection[jobSlotKey(row)]
+          processJob({
+            ...row,
+            provider: existing?.provider || 'google',
+            account_display: existing?.account_display ?? null,
+          })
+        }
+      )
+
     const cancelScheduledInit = scheduleIdleTask(() => {
-      void fetchJob().then(apply)
-      channel.subscribe()
+      void fetchJobsSnapshot().then((list) => {
+        if (list.length > 0) processJob(null, list)
+      })
+      legacyChannel.subscribe()
+      v2Channel.subscribe()
       pollTimer = setInterval(() => {
-        const status = useSyncJobStore.getState().job?.status
-        if (!isJobInFlight(status)) return
-        void fetchJob().then(apply)
+        const all = Object.values(useSyncJobStore.getState().jobsByConnection)
+        if (!all.some((j) => isJobInFlight(j.status))) return
+        void fetchJobsSnapshot().then((list) => {
+          if (list.length > 0) processJob(null, list)
+        })
       }, POLL_INTERVAL_MS)
     })
 
-    // 3) Realtime이 막힌 환경을 위한 폴백. 진행 중일 때만 돈다.
     return () => {
       cancelled = true
       cancelScheduledInit()
       if (pollTimer) clearInterval(pollTimer)
-      void supabase.removeChannel(channel)
+      void supabase.removeChannel(legacyChannel)
+      void supabase.removeChannel(v2Channel)
     }
-  }, [queryClient, setJob, markNotified])
+  }, [queryClient, setJobs, upsertJob, markNotified])
 }
 
-/** 진행 상황 창과 플로팅 표시가 공유하는 제어 함수들. */
 export function useSyncJobControls() {
-  const setJob = useSyncJobStore((s) => s.setJob)
+  const upsertJob = useSyncJobStore((s) => s.upsertJob)
+  const setJobs = useSyncJobStore((s) => s.setJobs)
   const setSubmitting = useSyncJobStore((s) => s.setSubmitting)
   const openPanel = useSyncJobStore((s) => s.openPanel)
 
   const start = useCallback(
-    async (options: { restart?: boolean } = {}) => {
+    async (options: { restart?: boolean; connectionId?: string; mode?: string } = {}) => {
       setSubmitting(true)
-      openPanel()
+      openPanel(options.connectionId ?? null)
       try {
-        const job = await postJob({ action: 'start', restart: options.restart === true })
-        setJob(job)
+        const job = await postJob({
+          action: 'start',
+          restart: options.restart === true,
+          ...(options.connectionId ? { connectionId: options.connectionId } : {}),
+          ...(options.mode ? { mode: options.mode } : {}),
+        })
+        if (job) upsertJob(job)
       } catch (err) {
         toast.error(errorMessage(err, '동기화를 시작하지 못했습니다.'))
       } finally {
         setSubmitting(false)
       }
     },
-    [setJob, setSubmitting, openPanel]
+    [upsertJob, setSubmitting, openPanel]
   )
 
-  /**
-   * 미러 세이프 재전송. 내용이 그대로여도 전부 다시 보낸다.
-   *
-   * 네이버 캘린더는 구글을 주기적으로 당겨 가는 단방향 미러라, 이벤트의 `updated`가
-   * 바뀌어야만 다시 가져간다. 평소 동기화는 "바뀐 게 없다"며 건너뛰기 때문에
-   * 네이버가 한 번 놓친 일정은 스스로 돌아오지 못한다. 이 버튼이 그 상태를 푼다.
-   */
-  const forceResend = useCallback(async () => {
-    setSubmitting(true)
-    openPanel()
-    try {
-      const job = await postJob({ action: 'start', mode: 'FORCE', restart: true })
-      setJob(job)
-    } catch (err) {
-      toast.error(errorMessage(err, '재전송을 시작하지 못했습니다.'))
-    } finally {
-      setSubmitting(false)
-    }
-  }, [setJob, setSubmitting, openPanel])
+  const forceResend = useCallback(
+    async (options?: { connectionId?: string }) => {
+      setSubmitting(true)
+      openPanel(options?.connectionId ?? null)
+      try {
+        const job = await postJob({
+          action: 'start',
+          mode: 'FORCE',
+          restart: true,
+          ...(options?.connectionId ? { connectionId: options.connectionId } : {}),
+        })
+        if (job) upsertJob(job)
+      } catch (err) {
+        toast.error(errorMessage(err, '재전송을 시작하지 못했습니다.'))
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [upsertJob, setSubmitting, openPanel]
+  )
 
   const retryFailed = useCallback(
-    async (activityIds: string[]) => {
+    async (activityIds: string[], connectionId?: string) => {
       if (activityIds.length === 0) return
       setSubmitting(true)
       try {
-        const job = await postJob({ action: 'start', mode: 'RETRY', activityIds, restart: true })
-        setJob(job)
+        const job = await postJob({
+          action: 'start',
+          mode: 'RETRY',
+          activityIds,
+          restart: true,
+          ...(connectionId ? { connectionId } : {}),
+        })
+        if (job) upsertJob(job)
       } catch (err) {
         toast.error(errorMessage(err, '재시도를 시작하지 못했습니다.'))
       } finally {
         setSubmitting(false)
       }
     },
-    [setJob, setSubmitting]
+    [upsertJob, setSubmitting]
+  )
+
+  const resume = useCallback(
+    async (connectionId?: string) => {
+      setSubmitting(true)
+      try {
+        const job = await postJob({
+          action: connectionId ? 'resume' : 'start',
+          ...(connectionId ? { connectionId } : {}),
+        })
+        if (job) upsertJob(job)
+      } catch (err) {
+        toast.error(errorMessage(err, '이어하기에 실패했습니다.'))
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [upsertJob, setSubmitting]
   )
 
   const cancel = useCallback(
-    async (jobId: string) => {
+    async (jobId: string, connectionId?: string) => {
       setSubmitting(true)
       try {
-        await postJob({ action: 'cancel', jobId })
-        setJob(await fetchJob())
+        await postJob({
+          action: 'cancel',
+          jobId,
+          ...(connectionId ? { connectionId } : {}),
+        })
+        const refreshed = await fetchJobsSnapshot()
+        setJobs(refreshed)
       } catch (err) {
         toast.error(errorMessage(err, '중단하지 못했습니다.'))
       } finally {
         setSubmitting(false)
       }
     },
-    [setJob, setSubmitting]
+    [setJobs, setSubmitting]
   )
 
-  return { start, forceResend, retryFailed, cancel }
+  return { start, forceResend, retryFailed, resume, cancel }
 }

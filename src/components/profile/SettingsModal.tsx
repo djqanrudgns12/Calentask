@@ -7,6 +7,7 @@ import { ProfileTab } from './ProfileTab'
 import { CalendarSettingsTab } from './CalendarSettingsTab'
 import { DisplayTab } from './DisplayTab'
 import { PinPadOverlay } from '@/components/archive/PinPadOverlay'
+import { useCalendarStore } from '@/store/useCalendarStore'
 
 interface SettingsModalProps {
   open: boolean
@@ -18,6 +19,7 @@ type TabKey = 'profile' | 'calendar' | 'display'
 
 export function SettingsModal({ open, onOpenChange, initialTab = 'profile' }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab)
+  const setViewMode = useCalendarStore(s => s.setViewMode)
 
   // 모달이 열리거나 initialTab이 변경될 때 상태 동기화
   useEffect(() => {
@@ -73,7 +75,14 @@ export function SettingsModal({ open, onOpenChange, initialTab = 'profile' }: Se
             <PinPadOverlay>
               <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8">
                 <div className="max-w-3xl mx-auto">
-                  {activeTab === 'profile' && <ProfileTab />}
+                  {activeTab === 'profile' && (
+                    <ProfileTab
+                      onNavigateIntegrations={() => {
+                        onOpenChange(false)
+                        setViewMode('integrations')
+                      }}
+                    />
+                  )}
                   {activeTab === 'calendar' && <CalendarSettingsTab />}
                   {activeTab === 'display' && <DisplayTab />}
                 </div>

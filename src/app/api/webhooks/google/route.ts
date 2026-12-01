@@ -1,28 +1,34 @@
+import { timingSafeEqual } from 'node:crypto'
 import { NextResponse, after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { handleGoogleCalendarSync } from '@/lib/google-calendar'
+import { isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
+import { sha256Hex } from '@/lib/sync/types'
+import { runConnectionSync } from '@/lib/sync/worker'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-// after()로 스케줄한 동기화 작업도 이 라우트의 실행 시간 예산 안에서 돌아간다.
-// 초기 동기화처럼 항목이 많은 경우를 위해 넉넉히 잡는다.
 export const maxDuration = 60
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false
+  return timingSafeEqual(bufA, bufB)
+}
 
 /**
  * Google Calendar Push Notification(Webhook) 수신 엔드포인트.
- *
- * 구글은 200 OK를 빠르게 받지 못하면 채널을 열화시키므로, 실제 동기화는
- * next/server의 `after()`로 응답 이후에 실행한다.
- * (Vercel 서버리스에서 fire-and-forget Promise는 응답 후 동결되어 실행되지 않는다.
- *  waitUntil 기반의 after()라야 작업 완료가 보장된다.)
+ * - Sync v2: calendar_calendars.watch_channel_id + SHA-256 토큰 해시 검증 후 연결 단위 워커 실행
+ * - Legacy v1: users.google_channel_id / google_channels 검증 후 handleGoogleCalendarSync 실행
  */
 export async function POST(request: Request) {
   try {
     const channelId = request.headers.get('x-goog-channel-id')
-    const channelToken = request.headers.get('x-goog-channel-token') // userId is passed here
+    const channelToken = request.headers.get('x-goog-channel-token')
+    const resourceId = request.headers.get('x-goog-resource-id')
     const resourceState = request.headers.get('x-goog-resource-state') // 'sync' | 'exists' | 'not_exists'
 
-    // Sync(초기 구독 확인) 요청은 즉시 200으로 응답한다.
     if (resourceState === 'sync') {
       return NextResponse.json({ status: 'ok' })
     }
@@ -31,7 +37,84 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Missing channel ID' }, { status: 400 })
     }
 
-    // 과거 포맷 하위호환: 토큰이 없다면 channelId에서 userId 추출 시도
+    const supabase = createAdminClient()
+
+    // 1) Sync v2 경로 우선 조회
+    if (isSyncV2Enabled()) {
+      const { data: v2Cal, error: v2Err } = await supabase
+        .from('calendar_calendars')
+        .select(
+          `id, connection_id, remote_key, watch_channel_id, watch_resource_id, watch_token_hash, watch_expires_at,
+           calendar_connections!inner(id, user_id, provider, status, engine_version)`
+        )
+        .eq('watch_channel_id', channelId)
+        .maybeSingle()
+
+      if (v2Err && !isMissingRelationError(v2Err)) {
+        console.warn('[Google Webhook] v2 lookup warning:', v2Err.message)
+      }
+
+      if (v2Cal) {
+        const conn = (Array.isArray(v2Cal.calendar_connections)
+          ? v2Cal.calendar_connections[0]
+          : v2Cal.calendar_connections) as {
+          id: string
+          user_id: string
+          provider: string
+          status: string
+          engine_version: number
+        } | null
+
+        if (!conn || conn.engine_version !== 2 || conn.status !== 'active') {
+          return NextResponse.json({ status: 'ignored' })
+        }
+
+        if (v2Cal.watch_resource_id && resourceId && v2Cal.watch_resource_id !== resourceId) {
+          return NextResponse.json({ status: 'ignored' })
+        }
+
+        if (v2Cal.watch_expires_at && Date.parse(v2Cal.watch_expires_at) <= Date.now()) {
+          return NextResponse.json({ status: 'ignored' })
+        }
+
+        if (
+          !v2Cal.watch_token_hash ||
+          !channelToken ||
+          !timingSafeHexEqual(sha256Hex(channelToken), v2Cal.watch_token_hash)
+        ) {
+          console.warn(`[Google Webhook] Token mismatch on v2 channel ${channelId}`)
+          return NextResponse.json({ status: 'ignored' })
+        }
+
+        if (resourceState === 'not_exists') {
+          await supabase
+            .from('calendar_calendars')
+            .update({
+              removed_at: new Date().toISOString(),
+              watch_channel_id: null,
+              watch_resource_id: null,
+              watch_token_hash: null,
+              watch_expires_at: null,
+            })
+            .eq('id', v2Cal.id)
+          return NextResponse.json({ status: 'removed' })
+        }
+
+        after(async () => {
+          try {
+            await runConnectionSync(conn.id, 'webhook', {
+              targetCalendarKeys: [v2Cal.remote_key],
+            })
+          } catch (err) {
+            console.error(`[Google Webhook v2] Sync error for conn ${conn.id}:`, err)
+          }
+        })
+
+        return NextResponse.json({ status: 'success' })
+      }
+    }
+
+    // 2) Legacy v1 하위호환 경로
     let userId = channelToken
     if (!userId && channelId.startsWith('calentask-sync-')) {
       userId = channelId.substring(15, 51)
@@ -41,12 +124,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: 'ignored' })
     }
 
-    const supabase = createAdminClient()
-
-    // ★ 채널 소유권 검증 ★
-    // 이 엔드포인트는 공개되어 있고 userId는 헤더로 들어온다. 검증이 없으면 누구나
-    // 임의의 userId를 넣어 동기화를 무제한 트리거할 수 있다(구글 쿼터 소진·DB 부하).
-    // 채널 ID가 실제로 그 사용자의 것인지 확인한다.
     const { data: user } = await supabase
       .from('users')
       .select('google_channel_id, google_channels')
@@ -66,7 +143,6 @@ export async function POST(request: Request) {
     }
 
     if (!knownChannelIds.has(channelId)) {
-      // 이미 해지된(구식) 채널이거나 위조된 요청. 200으로 응답해 구글의 재시도만 멈춘다.
       console.warn(`[Google Webhook] Unknown channel ${channelId} for user ${userId}; ignoring.`)
       return NextResponse.json({ status: 'ignored' })
     }

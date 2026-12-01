@@ -1,30 +1,82 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
-import { rrulestr } from 'rrule'
 import { syncActivityToGoogle, deleteActivityFromGoogle } from '@/lib/google-calendar'
 import type { GoogleEventHint } from '@/lib/google-calendar'
+import { isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
+import {
+  applyRemainingCountIfPresent,
+  normalizeRRuleString,
+  parseMasterActivityId,
+  truncateBefore,
+} from '@/lib/sync/rrule'
+import { zonedYmdToUtcIso } from '@/lib/google/eventTime'
+import { toOccKey } from '@/lib/sync/types'
+import { getUserSyncEngineInfo, kickUserConnections } from '@/lib/sync/worker'
 
 /**
- * 구글 반영을 응답 이후로 미룬다.
- *
- * 구글 왕복(캘린더 확인 → update/insert → 링크 저장)은 수백 ms~수 초가 걸린다.
- * 이걸 서버 액션 안에서 await 하면 사용자는 "저장" 버튼을 누르고 그만큼 기다린다.
- * DB 저장은 이미 끝났고 실패해도 되돌리지 않는 작업이므로, after()로 응답 뒤에 돌린다.
- * (Vercel 서버리스에서 일반 fire-and-forget Promise는 응답 후 동결되지만,
- *  after()는 waitUntil 기반이라 완료가 보장된다.)
+ * 외부 캘린더 반영을 응답 이후로 미룬다.
+ * - v2 Google 연결 활성 유저는 DB 트리거가 Outbox에 적재하므로 v1 단건 호출을 건너뛰어 이중 push를 막고 v2 워커를 킥한다.
+ * - v1 Google(또는 v2 off)이면 v1Task를 실행하고, 활성 v2 연결(예: Naver)이 있으면 함께 킥한다.
  */
-function afterGoogleSync(label: string, task: () => Promise<unknown>) {
+function afterHybridSync(
+  userId: string,
+  label: string,
+  v1Task?: () => Promise<unknown>
+) {
   after(async () => {
     try {
-      await task()
+      if (!isSyncV2Enabled()) {
+        if (v1Task) await v1Task()
+        return
+      }
+      const admin = createAdminClient()
+      const engine = await getUserSyncEngineInfo(admin, userId)
+      if (!engine.hasGoogleV2 && v1Task) {
+        await v1Task()
+      }
+      if (engine.hasAnyActiveV2) {
+        await kickUserConnections(userId, 'write')
+      }
     } catch (e) {
-      console.error(`Google Sync Error (${label}):`, e)
+      console.error(`Hybrid Sync Error (${label}):`, e)
     }
   })
+}
+
+async function removeCategoryFromConnectionRoutes(userId: string, categoryId: string) {
+  if (!isSyncV2Enabled()) return
+  try {
+    const admin = createAdminClient()
+    const { data: conns, error } = await admin
+      .from('calendar_connections')
+      .select('id, settings')
+      .eq('user_id', userId)
+
+    if (error) {
+      if (isMissingRelationError(error)) return
+      throw new Error(error.message)
+    }
+
+    for (const conn of conns || []) {
+      const settings = (conn.settings || {}) as Record<string, unknown>
+      const routes = Array.isArray(settings.routes)
+        ? (settings.routes as Array<{ categoryId?: string }>)
+        : null
+      if (!routes || !routes.some((r) => r.categoryId === categoryId)) continue
+
+      const nextRoutes = routes.filter((r) => r.categoryId !== categoryId)
+      await admin
+        .from('calendar_connections')
+        .update({ settings: { ...settings, routes: nextRoutes } })
+        .eq('id', conn.id)
+    }
+  } catch (err) {
+    console.warn('[deleteCategory] removeCategoryFromConnectionRoutes skipped:', err)
+  }
 }
 
 /**
@@ -61,36 +113,15 @@ async function loadActivityCategoryObjects(userId: string, activityId: string): 
 }
 
 /**
- * 반복 규칙(RRULE 본문)에 UNTIL을 안전하게 설정한다. rrule 라이브러리로 파싱·재직렬화하여
- * 문자열 조작/타임존 경계(KST) 오류를 피한다. 실패 시 기존 문자열 방식으로 폴백.
- * @param rruleBody "FREQ=WEEKLY;..." (RRULE: 접두사 없음)
- * @param until 이 시각(포함) 이후 발생을 제외 → 보통 "이번 회차 시작 - 1초"를 넘긴다
- */
-function setRRuleUntil(rruleBody: string, until: Date): string {
-  try {
-    const rule = rrulestr(`RRULE:${rruleBody}`) as any
-    const RRuleCtor = rule.constructor
-    const newRule = new RRuleCtor({ ...rule.origOptions, until })
-    // toString()이 "DTSTART:...\nRRULE:..."를 낼 수 있으므로 RRULE 라인만 추출
-    const str: string = newRule.toString()
-    const rruleLine = str.split('\n').find((l: string) => l.toUpperCase().startsWith('RRULE:')) || str
-    return rruleLine.replace(/^RRULE:/i, '').trim()
-  } catch {
-    const untilStr = until.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'
-    if (rruleBody.includes('UNTIL=')) return rruleBody.replace(/UNTIL=[^;]+/, `UNTIL=${untilStr}`)
-    return rruleBody + `;UNTIL=${untilStr}`
-  }
-}
-
-/**
  * 주어진 마스터 activity를 다시 조회해 Google에 재push한다(카테고리 포함).
  * 반복 스코프 편집/삭제 후 부모 마스터의 변경(UNTIL/EXDATE)을 Google에 반영하기 위함.
  */
-async function resyncMasterToGoogle(supabase: any, userId: string, activityId: string) {
+async function resyncMasterToGoogle(userId: string, activityId: string) {
   try {
-    const { data: activity } = await supabase.from('activities').select('*').eq('id', activityId).single()
+    const admin = createAdminClient()
+    const { data: activity } = await admin.from('activities').select('*').eq('id', activityId).maybeSingle()
     if (!activity) return
-    const { data: catMaps } = await supabase
+    const { data: catMaps } = await admin
       .from('activity_category_map')
       .select('categories(id, name, hex_color)')
       .eq('activity_id', activityId)
@@ -123,6 +154,13 @@ export type Activity = {
   calendar_source?: 'activity' | 'agenda' | 'anniversary' | 'academic'
   calendar_entity_id?: string
   calendar_is_summary?: boolean
+  calendar_detail_error?: boolean
+  exdate_times?: string[]
+  isReadOnly?: boolean
+  sourceProvider?: 'google' | 'naver_caldav'
+  sourceCalendarName?: string
+  overrideCount?: number
+  exdateCount?: number
 }
 
 export type Category = {
@@ -176,6 +214,9 @@ export async function deleteCategory(id: string) {
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) throw new Error('Not authenticated')
 
+  // DELETE 전에 routes 배열에서 먼저 제거해 고아 라우트 생성 방지
+  await removeCategoryFromConnectionRoutes(userData.user.id, id)
+
   const { error } = await supabase
     .from('categories')
     .delete()
@@ -184,6 +225,8 @@ export async function deleteCategory(id: string) {
     .eq('is_default', false) // 기본은 삭제 불가
 
   if (error) throw new Error(error.message)
+
+  afterHybridSync(userData.user.id, 'DeleteCategory')
   return true
 }
 
@@ -324,33 +367,84 @@ export async function getActivities(startDate: string, endDate: string) {
     throw new Error('Invalid date range')
   }
 
-  const { data, error } = await supabase
-    .from('activities')
-    .select(`
-      id, title, start_time, end_time, is_all_day, memo, type, hex_color,
-      template_id, deleted_at, recurrence_rule, parent_activity_id,
-      original_start_time, google_event_id, attachments, reminders,
-      activity_category_map(
-        categories(id, name, hex_color, is_default, user_id)
-      )
-    `)
-    // RLS 위에 이중 방어로 user_id를 명시 필터
-    .eq('user_id', userData.user.id)
-    // 반복(rrule) 마스터·예외 일정은 클라이언트 전개에 항상 필요하므로 날짜 범위와 무관하게 조회 (의도된 동작)
-    .or(`and(start_time.lte.${endDate},end_time.gte.${startDate},deleted_at.is.null),and(recurrence_rule.not.is.null,deleted_at.is.null),and(parent_activity_id.not.is.null,deleted_at.is.null)`)
+  const [actRes, exRes, linkRes, academic] = await Promise.all([
+    supabase
+      .from('activities')
+      .select(`
+        id, title, start_time, end_time, is_all_day, memo, type, hex_color,
+        template_id, deleted_at, recurrence_rule, parent_activity_id,
+        original_start_time, google_event_id, attachments, reminders, content_updated_at, updated_at,
+        activity_category_map(
+          categories(id, name, hex_color, is_default, user_id)
+        )
+      `)
+      // RLS 위에 이중 방어로 user_id를 명시 필터
+      .eq('user_id', userData.user.id)
+      // 반복(rrule) 마스터·예외 일정은 클라이언트 전개에 항상 필요하므로 날짜 범위와 무관하게 조회 (의도된 동작)
+      .or(`and(start_time.lte.${endDate},end_time.gte.${startDate},deleted_at.is.null),and(recurrence_rule.not.is.null,deleted_at.is.null),and(parent_activity_id.not.is.null,deleted_at.is.null)`),
+    supabase
+      .from('activity_exdates')
+      .select('activity_id, original_start_time')
+      .eq('user_id', userData.user.id),
+    isSyncV2Enabled()
+      ? supabase
+          .from('calendar_event_links')
+          .select('activity_id, read_only')
+          .eq('user_id', userData.user.id)
+          .eq('read_only', true)
+      : Promise.resolve({ data: [] as Array<{ activity_id: string; read_only: boolean }>, error: null }),
+    getAcademicEventsForCalendar(supabase, startDate, endDate),
+  ])
 
-  if (error) throw new Error(error.message)
+  let data: any[] | null = actRes.data as any[] | null
+  if (actRes.error && isMissingRelationError(actRes.error)) {
+    const legacyRes = await supabase
+      .from('activities')
+      .select(`
+        id, title, start_time, end_time, is_all_day, memo, type, hex_color,
+        template_id, deleted_at, recurrence_rule, parent_activity_id,
+        original_start_time, google_event_id, attachments, reminders,
+        activity_category_map(
+          categories(id, name, hex_color, is_default, user_id)
+        )
+      `)
+      .eq('user_id', userData.user.id)
+      .or(`and(start_time.lte.${endDate},end_time.gte.${startDate},deleted_at.is.null),and(recurrence_rule.not.is.null,deleted_at.is.null),and(parent_activity_id.not.is.null,deleted_at.is.null)`)
+    if (legacyRes.error) throw new Error(legacyRes.error.message)
+    data = legacyRes.data as any[] | null
+  } else if (actRes.error) {
+    throw new Error(actRes.error.message)
+  }
 
-  // 매핑 테이블 구조를 평탄화 (Flatten)
-  const activities: Activity[] = data.map((item: any) => ({
+  const exdatesByMaster = new Map<string, string[]>()
+  if (!exRes.error && exRes.data) {
+    for (const row of exRes.data as Array<{ activity_id: string; original_start_time: string }>) {
+      const list = exdatesByMaster.get(row.activity_id) ?? []
+      list.push(row.original_start_time)
+      exdatesByMaster.set(row.activity_id, list)
+    }
+  } else if (exRes.error && !isMissingRelationError(exRes.error)) {
+    console.warn('[getActivities] activity_exdates query error:', exRes.error.message)
+  }
+
+  const readOnlyIds = new Set<string>()
+  if (!linkRes.error && linkRes.data) {
+    for (const row of linkRes.data as Array<{ activity_id: string; read_only: boolean }>) {
+      if (row.read_only) readOnlyIds.add(row.activity_id)
+    }
+  } else if (linkRes.error && !isMissingRelationError(linkRes.error)) {
+    console.warn('[getActivities] read_only links query error:', linkRes.error.message)
+  }
+
+  // 매핑 테이블 구조를 평탄화 (Flatten) + exdates/readOnly 첨부
+  const activities: Activity[] = (data || []).map((item: any) => ({
     ...item,
-    categories: item.activity_category_map
+    exdate_times: exdatesByMaster.get(item.id),
+    isReadOnly: readOnlyIds.has(item.parent_activity_id || item.id) || undefined,
+    categories: (item.activity_category_map || [])
       .map((mapItem: any) => mapItem.categories)
-      .filter(Boolean)
+      .filter(Boolean),
   }))
-
-  // 메인 캘린더 노출이 설정된 학사일정 병합 (소스에 category_id가 지정된 경우만, 읽기 전용)
-  const academic = await getAcademicEventsForCalendar(supabase, startDate, endDate)
 
   return [...activities, ...academic]
 }
@@ -388,7 +482,9 @@ async function getAcademicEventsForCalendar(supabase: any, startDate: string, en
       recurrence_rule: null,
       parent_activity_id: null,
       original_start_time: null,
-      google_event_id: 'ACADEMIC_SHEET',
+      google_event_id: null,
+      calendar_source: 'academic',
+      isReadOnly: true,
     } as Activity
   })
 }
@@ -424,9 +520,9 @@ export async function createActivity(
     if (mappingError) throw new Error(mappingError.message)
   }
 
-  // Google Calendar 동기화는 응답 이후에 수행 (등록 체감 속도 확보)
+  // Google/Naver 동기화는 응답 이후에 수행 (등록 체감 속도 확보)
   const userId = userData.user.id
-  afterGoogleSync('Create', async () => {
+  afterHybridSync(userId, 'Create', async () => {
     const categoryObjects = await loadCategoryObjects(userId, categoryIds)
     await syncActivityToGoogle(userId, activity, categoryObjects)
   })
@@ -490,9 +586,9 @@ export async function updateActivity(
     }
   }
 
-  // Google Calendar 동기화는 응답 이후에 수행 (수정 체감 속도 확보)
+  // Google/Naver 동기화는 응답 이후에 수행 (수정 체감 속도 확보)
   const userId = userData.user.id
-  afterGoogleSync('Update', async () => {
+  afterHybridSync(userId, 'Update', async () => {
     // 카테고리를 넘기지 않았다면 DB의 현재 상태를 읽어 라우팅 근거를 잃지 않게 한다.
     const categoryObjects = categoryIds === undefined
       ? await loadActivityCategoryObjects(userId, id)
@@ -520,20 +616,24 @@ export async function deleteActivity(id: string) {
 
   if (error) throw new Error(error.message)
 
-  // 휴지통으로 이동 시 구글 캘린더에서는 완전 삭제 (정책 반영)
-  afterGoogleSync('Soft Delete', () => deleteActivityFromGoogle(userId, id))
+  // 휴지통으로 이동 시 외부 캘린더에서는 완전 삭제 (정책 반영)
+  afterHybridSync(userId, 'Soft Delete', () => deleteActivityFromGoogle(userId, id))
 
   revalidatePath('/')
   return true
 }
 
-// 휴지통 항목 가져오기
+// 휴지통 항목 가져오기 (D1: 루트 일정만 노출해 EXDATE 마커 오삭제 차단)
 export async function getDeletedActivities() {
   const supabase = await createClient()
-  
+  const { data: userData } = await supabase.auth.getUser()
+  if (!userData.user) throw new Error('Not authenticated')
+
   const { data, error } = await supabase
     .from('activities')
     .select('*')
+    .eq('user_id', userData.user.id)
+    .is('parent_activity_id', null)
     .not('deleted_at', 'is', null)
     .order('deleted_at', { ascending: false })
 
@@ -559,9 +659,10 @@ export async function restoreActivity(id: string) {
 
   if (error) throw new Error(error.message)
 
-  // 휴지통 복구 시 구글 캘린더에 재생성 (정책 반영)
-  afterGoogleSync('Restore', async () => {
-    const { data: catMaps } = await supabase
+  // 휴지통 복구 시 외부 캘린더에 재생성 (정책 반영)
+  afterHybridSync(userId, 'Restore', async () => {
+    const admin = createAdminClient()
+    const { data: catMaps } = await admin
       .from('activity_category_map')
       .select('categories(id, name, hex_color)')
       .eq('activity_id', id)
@@ -581,9 +682,6 @@ export async function hardDeleteActivity(id: string) {
 
   const userId = userData.user.id
 
-  // 행을 지우기 **전에** 구글 연결 정보를 확보한다.
-  // 삭제 후에는 조회할 방법이 없어, 예전 구현은 커스텀 ID 추측에만 의존했고
-  // 구글에서 유입된 일정(구글이 부여한 ID)은 구글 쪽에 그대로 남아 되살아났다.
   const { data: link } = await supabase
     .from('activities')
     .select('google_event_id, google_calendar_id, google_ical_uid')
@@ -599,31 +697,59 @@ export async function hardDeleteActivity(id: string) {
 
   if (error) throw new Error(error.message)
 
-  // 영구 삭제 시 구글 캘린더에서도 삭제 확인 사살
+  // 영구 삭제 시 외부 캘린더에서도 삭제 확인 사살
   const hint: GoogleEventHint = {
     googleEventId: link?.google_event_id ?? null,
     googleCalendarId: link?.google_calendar_id ?? null,
     googleICalUid: link?.google_ical_uid ?? null,
   }
-  afterGoogleSync('Hard Delete', () => deleteActivityFromGoogle(userId, id, hint))
+  afterHybridSync(userId, 'Hard Delete', () => deleteActivityFromGoogle(userId, id, hint))
 
   revalidatePath('/')
   return true
 }
 
-// 휴지통 비우기 (전체 삭제)
+// 휴지통 비우기 (전체 삭제, D1: 루트 휴지통만 삭제 + Google 삭제 확인 사살 + v2 킥)
 export async function emptyTrash() {
   const supabase = await createClient()
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) throw new Error('Not authenticated')
 
+  const userId = userData.user.id
+
+  const { data: trashRoots, error: fetchErr } = await supabase
+    .from('activities')
+    .select('id, google_event_id, google_calendar_id, google_ical_uid')
+    .eq('user_id', userId)
+    .is('parent_activity_id', null)
+    .not('deleted_at', 'is', null)
+
+  if (fetchErr) throw new Error(fetchErr.message)
+
+  if (!trashRoots || trashRoots.length === 0) {
+    return true
+  }
+
+  const trashIds = trashRoots.map((r) => r.id)
   const { error } = await supabase
     .from('activities')
     .delete()
-    .eq('user_id', userData.user.id)
-    .not('deleted_at', 'is', null)
+    .eq('user_id', userId)
+    .is('parent_activity_id', null)
+    .in('id', trashIds)
 
   if (error) throw new Error(error.message)
+
+  afterHybridSync(userId, 'Empty Trash', async () => {
+    for (const item of trashRoots) {
+      await deleteActivityFromGoogle(userId, item.id, {
+        googleEventId: item.google_event_id ?? null,
+        googleCalendarId: item.google_calendar_id ?? null,
+        googleICalUid: item.google_ical_uid ?? null,
+      })
+    }
+  })
+
   revalidatePath('/')
   return true
 }
@@ -697,16 +823,25 @@ export async function updateRecurringActivity(
   const supabase = await createClient()
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) throw new Error('Not authenticated')
+  const userId = userData.user.id
 
+  const targetId = parseMasterActivityId(originalActivityId)
   const { data: originalActivity, error: fetchErr } = await supabase
     .from('activities')
     .select('*')
-    .eq('id', originalActivityId)
+    .eq('id', targetId)
+    .eq('user_id', userId)
     .single()
 
-  if (fetchErr) throw new Error(fetchErr.message)
+  if (fetchErr || !originalActivity) throw new Error(fetchErr?.message || 'Activity not found')
 
   const parentId = originalActivity.parent_activity_id || originalActivity.id
+  const masterActivity = originalActivity.parent_activity_id
+    ? (await supabase.from('activities').select('*').eq('id', parentId).eq('user_id', userId).maybeSingle()).data || originalActivity
+    : originalActivity
+
+  const masterIsAllDay = Boolean(masterActivity.is_all_day)
+  const nextAllDay = payload.is_all_day !== undefined ? Boolean(payload.is_all_day) : masterIsAllDay
 
   /** 새 일정을 만들 때 쓸 카테고리. 지정되지 않았으면 원본의 것을 그대로 이어받는다. */
   const inheritCategoryIds = async (): Promise<string[]> => {
@@ -714,41 +849,234 @@ export async function updateRecurringActivity(
     const { data } = await supabase
       .from('activity_category_map')
       .select('category_id')
-      .eq('activity_id', originalActivityId)
+      .eq('activity_id', parentId)
     return (data || []).map((row: any) => row.category_id)
   }
 
-  if (editMode === 'THIS_EVENT') {
-    // 자식 예외 일정 생성
+  // N11: 첫 회차에 대한 THIS_AND_FOLLOWING은 ALL_EVENTS로 자동 승격
+  let effectiveMode = editMode
+  if (editMode === 'THIS_AND_FOLLOWING' && masterActivity.start_time) {
+    const firstKey = toOccKey(masterActivity.start_time, masterIsAllDay)
+    const occKey = toOccKey(originalStartTime, masterIsAllDay)
+    if (firstKey === occKey) {
+      effectiveMode = 'ALL_EVENTS'
+    }
+  }
+
+  const normalizedPayloadRRule =
+    payload.recurrence_rule !== undefined
+      ? normalizeRRuleString(payload.recurrence_rule, nextAllDay)
+      : undefined
+
+  const isPatternOrTimeChanged = () => {
+    if (payload.recurrence_rule !== undefined) {
+      const prevNorm = normalizeRRuleString(masterActivity.recurrence_rule, masterIsAllDay)
+      if (normalizedPayloadRRule !== prevNorm) return true
+    }
+    if (payload.is_all_day !== undefined && payload.is_all_day !== masterIsAllDay) return true
+    if (payload.start_time !== undefined) {
+      if (effectiveMode === 'ALL_EVENTS') {
+        const masterTime = masterActivity.start_time
+        const nextTime = payload.start_time
+        const masterKey = toOccKey(masterTime, masterIsAllDay)
+        const clickedKey = toOccKey(originalStartTime, masterIsAllDay)
+        const nextKey = toOccKey(nextTime, nextAllDay)
+        // 2번째 이후 회차를 열어 제목/메모만 고친 경우(날짜만 클릭 회차)를 제외하고 시각·기간 변경 시에만 형태 변경으로 간주
+        const hmFmt = (iso: string) => new Date(Date.parse(iso) + 9 * 60 * 60 * 1000).toISOString().slice(11, 16)
+        const masterDur = Date.parse(masterActivity.end_time) - Date.parse(masterTime)
+        const nextDur = payload.end_time ? Date.parse(payload.end_time) - Date.parse(nextTime) : masterDur
+        if (!nextAllDay && (hmFmt(masterTime) !== hmFmt(nextTime) || Math.abs(masterDur - nextDur) > 1000)) {
+          return true
+        }
+        if (nextKey !== masterKey && nextKey !== clickedKey) {
+          return true
+        }
+      } else if (toOccKey(payload.start_time, nextAllDay) !== toOccKey(originalStartTime, masterIsAllDay)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  if (effectiveMode === 'THIS_EVENT') {
+    const patchPayload = { ...payload, recurrence_rule: null }
+    const { data: rpcId, error: rpcErr } = await supabase.rpc('recurrence_edit_occurrence', {
+      p_master_or_item: targetId,
+      p_occ: originalStartTime,
+      p_patch: patchPayload as any,
+      p_category_ids: categoryIds ?? null,
+    })
+
+    if (!rpcErr) {
+      afterHybridSync(userId, 'RecurrenceEditOcc', () => resyncMasterToGoogle(userId, parentId))
+      revalidatePath('/')
+      const { data: ov } = await supabase.from('activities').select('*').eq('id', rpcId).maybeSingle()
+      return ov
+    }
+
+    if (!isMissingRelationError(rpcErr)) {
+      throw new Error(rpcErr.message)
+    }
+
+    // RPC 미배포(P0/P1 과도기) 폴백: 기존 override가 있으면 UPDATE, 없으면 마스터 필드를 상속해 INSERT
+    const startMs = Date.parse(masterActivity.start_time)
+    const endMs = Date.parse(masterActivity.end_time)
+    const durMs = Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : 3600_000
+    const occIso = masterIsAllDay
+      ? zonedYmdToUtcIso(toOccKey(originalStartTime, true), 'start', 'Asia/Seoul')
+      : originalStartTime
+    const inheritedCats = await inheritCategoryIds()
+
+    const { data: existingSiblings } = await supabase
+      .from('activities')
+      .select('id, original_start_time')
+      .eq('parent_activity_id', parentId)
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+
+    const targetOccKey = toOccKey(originalStartTime, masterIsAllDay)
+    const matchedOv = (existingSiblings || []).find(
+      (row) => row.original_start_time && toOccKey(row.original_start_time, masterIsAllDay) === targetOccKey
+    )
+
+    if (matchedOv) {
+      return await updateActivity(matchedOv.id, { ...patchPayload, recurrence_rule: null }, categoryIds)
+    }
+
     return await createActivity({
-      ...payload,
+      title: payload.title ?? masterActivity.title,
+      memo: payload.memo !== undefined ? payload.memo : masterActivity.memo,
+      start_time: payload.start_time ?? occIso,
+      end_time: payload.end_time ?? new Date(Date.parse(occIso) + durMs).toISOString(),
+      is_all_day: payload.is_all_day ?? masterActivity.is_all_day ?? false,
+      reminders: payload.reminders ?? masterActivity.reminders ?? [],
+      attachments: payload.attachments ?? masterActivity.attachments ?? [],
+      hex_color: payload.hex_color !== undefined ? payload.hex_color : masterActivity.hex_color,
+      type: masterActivity.type || 'EVENT',
+      recurrence_rule: null,
       parent_activity_id: parentId,
-      original_start_time: originalStartTime,
-    } as any, await inheritCategoryIds())
-  }
-  
-  if (editMode === 'ALL_EVENTS') {
-    // 부모 자체 수정
-    return await updateActivity(parentId, payload, categoryIds)
+      original_start_time: occIso,
+    } as any, inheritedCats)
   }
 
-  if (editMode === 'THIS_AND_FOLLOWING') {
-    // 1. 부모 일정 UNTIL 설정 (이번 회차 직전까지만 유지) — rrule 라이브러리로 안전하게 처리
-    const parentRRule = originalActivity.recurrence_rule || ''
-    const until = new Date(new Date(originalStartTime).getTime() - 1000) // 이번 회차 시작 - 1초
-    const newParentRRule = setRRuleUntil(parentRRule, until)
-
-    await supabase.from('activities').update({ recurrence_rule: newParentRRule }).eq('id', parentId)
-    // 잘린 부모 마스터를 Google에 반영
-    await resyncMasterToGoogle(supabase, userData.user.id, parentId)
-
-    // 2. 새로운 부모 일정 생성 (createActivity 내부에서 Google push 수행)
-    return await createActivity({
+  if (effectiveMode === 'ALL_EVENTS') {
+    const updatePayload = {
       ...payload,
-      parent_activity_id: null,
-      original_start_time: null,
-    } as any, await inheritCategoryIds())
+      ...(normalizedPayloadRRule !== undefined ? { recurrence_rule: normalizedPayloadRRule } : {}),
+    }
+
+    // 반복 형태가 바뀌면 기존 예외/EXDATE 정리 (제목/메모/색상/카테고리 수정만이면 보존)
+    if (isPatternOrTimeChanged()) {
+      await supabase
+        .from('activities')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('parent_activity_id', parentId)
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+
+      const { error: exDelErr } = await supabase
+        .from('activity_exdates')
+        .delete()
+        .eq('activity_id', parentId)
+        .eq('user_id', userId)
+      if (exDelErr && !isMissingRelationError(exDelErr)) {
+        console.warn('[ALL_EVENTS] activity_exdates cleanup warn:', exDelErr.message)
+      }
+    }
+
+    return await updateActivity(parentId, updatePayload, categoryIds)
   }
+
+  // THIS_AND_FOLLOWING
+  const parentRRule = masterActivity.recurrence_rule || ''
+  const newParentRRule = parentRRule
+    ? truncateBefore(parentRRule, originalStartTime, masterIsAllDay)
+    : ''
+  const nextChildRuleBase =
+    normalizedPayloadRRule !== undefined
+      ? normalizedPayloadRRule
+      : normalizeRRuleString(parentRRule, nextAllDay)
+  const adjustedNewRRule =
+    nextChildRuleBase && parentRRule
+      ? applyRemainingCountIfPresent(
+          nextChildRuleBase,
+          parentRRule,
+          masterActivity.start_time,
+          originalStartTime,
+          nextAllDay
+        )
+      : nextChildRuleBase
+
+  const shapeChanged = isPatternOrTimeChanged()
+  const newMasterPayload = {
+    ...payload,
+    recurrence_rule: adjustedNewRRule ?? null,
+    parent_activity_id: null,
+    original_start_time: null,
+  }
+
+  const { data: newMasterId, error: splitErr } = await supabase.rpc('recurrence_split_series', {
+    p_master_or_item: targetId,
+    p_occ: originalStartTime,
+    p_old_rrule: newParentRRule,
+    p_new_master: newMasterPayload as any,
+    p_category_ids: categoryIds ?? null,
+    p_shape_changed: shapeChanged,
+  })
+
+  if (!splitErr && newMasterId) {
+    afterHybridSync(userId, 'RecurrenceSplit', async () => {
+      await resyncMasterToGoogle(userId, parentId)
+      const admin = createAdminClient()
+      const { data: created } = await admin.from('activities').select('*').eq('id', newMasterId).maybeSingle()
+      if (created) {
+        const cats = await loadActivityCategoryObjects(userId, newMasterId)
+        await syncActivityToGoogle(userId, created, cats)
+      }
+    })
+    revalidatePath('/')
+    const { data: createdRow } = await supabase.from('activities').select('*').eq('id', newMasterId).maybeSingle()
+    return createdRow
+  }
+
+  if (splitErr && !isMissingRelationError(splitErr)) {
+    throw new Error(splitErr.message)
+  }
+
+  // RPC 미배포(P0/P1 과도기) 폴백: 새 마스터 생성 성공을 먼저 확인한 뒤 기존 마스터를 절단한다
+  const splitStartMs = Date.parse(masterActivity.start_time)
+  const splitEndMs = Date.parse(masterActivity.end_time)
+  const splitDurMs =
+    Number.isFinite(splitStartMs) && Number.isFinite(splitEndMs)
+      ? Math.max(0, splitEndMs - splitStartMs)
+      : 3600_000
+  const splitOccIso = masterIsAllDay
+    ? zonedYmdToUtcIso(toOccKey(originalStartTime, true), 'start', 'Asia/Seoul')
+    : originalStartTime
+
+  const createdSeries = await createActivity({
+    title: payload.title ?? masterActivity.title,
+    memo: payload.memo !== undefined ? payload.memo : masterActivity.memo,
+    start_time: payload.start_time ?? splitOccIso,
+    end_time: payload.end_time ?? new Date(Date.parse(splitOccIso) + splitDurMs).toISOString(),
+    is_all_day: payload.is_all_day ?? masterActivity.is_all_day ?? false,
+    reminders: payload.reminders ?? masterActivity.reminders ?? [],
+    attachments: payload.attachments ?? masterActivity.attachments ?? [],
+    hex_color: payload.hex_color !== undefined ? payload.hex_color : masterActivity.hex_color,
+    type: masterActivity.type || 'EVENT',
+    recurrence_rule: adjustedNewRRule ?? null,
+    parent_activity_id: null,
+    original_start_time: null,
+  } as any, await inheritCategoryIds())
+
+  await supabase
+    .from('activities')
+    .update({ recurrence_rule: newParentRRule })
+    .eq('id', parentId)
+    .eq('user_id', userId)
+
+  afterHybridSync(userId, 'SplitTruncateMaster', () => resyncMasterToGoogle(userId, parentId))
+  return createdSeries
 }
 
 // 반복 일정 삭제 전용 액션
@@ -760,42 +1088,90 @@ export async function deleteRecurringActivity(
   const supabase = await createClient()
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) throw new Error('Not authenticated')
+  const userId = userData.user.id
 
+  const targetId = parseMasterActivityId(originalActivityId)
   const { data: originalActivity } = await supabase
     .from('activities')
     .select('*')
-    .eq('id', originalActivityId)
-    .single()
-  
+    .eq('id', targetId)
+    .eq('user_id', userId)
+    .maybeSingle()
+
   if (!originalActivity) return
 
   const parentId = originalActivity.parent_activity_id || originalActivity.id
+  const masterActivity = originalActivity.parent_activity_id
+    ? (await supabase.from('activities').select('*').eq('id', parentId).eq('user_id', userId).maybeSingle()).data || originalActivity
+    : originalActivity
+  const masterIsAllDay = Boolean(masterActivity.is_all_day)
 
-  if (editMode === 'THIS_EVENT') {
-    // 예외 일정으로 생성 후 삭제 처리 (해당 회차만 삭제했음을 마킹 = 로컬 EXDATE 표현)
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { id, created_at, updated_at, activity_category_map, ...rest } = originalActivity
+  let effectiveMode = editMode
+  if (editMode === 'THIS_AND_FOLLOWING' && masterActivity.start_time) {
+    if (toOccKey(masterActivity.start_time, masterIsAllDay) === toOccKey(originalStartTime, masterIsAllDay)) {
+      effectiveMode = 'ALL_EVENTS'
+    }
+  }
+
+  if (effectiveMode === 'THIS_EVENT') {
+    const { error: delOccErr } = await supabase.rpc('recurrence_delete_occurrence', {
+      p_master_or_item: targetId,
+      p_occ: originalStartTime,
+    })
+
+    if (!delOccErr) {
+      afterHybridSync(userId, 'RecurrenceDeleteOcc', () => resyncMasterToGoogle(userId, parentId))
+      revalidatePath('/')
+      return
+    }
+
+    if (!isMissingRelationError(delOccErr)) {
+      throw new Error(delOccErr.message)
+    }
+
+    // RPC 미배포 폴백 (N12: 링크 컬럼 null 보장)
     await supabase.from('activities').insert({
-      ...rest,
-      user_id: userData.user.id,
+      user_id: userId,
       parent_activity_id: parentId,
       original_start_time: originalStartTime,
-      // 자식 예외는 자체 반복/구글 이벤트를 갖지 않음(마스터 값 복사 방지)
+      title: masterActivity.title,
+      start_time: originalStartTime,
+      end_time: originalStartTime,
+      is_all_day: masterIsAllDay,
+      type: 'EVENT',
       recurrence_rule: null,
       google_event_id: null,
-      deleted_at: new Date().toISOString()
+      google_calendar_id: null,
+      google_ical_uid: null,
+      deleted_at: new Date().toISOString(),
     })
-    // 마스터를 재push → mapActivityToGoogleEvent가 이 회차를 EXDATE로 제외 (Google에서도 사라짐)
-    await resyncMasterToGoogle(supabase, userData.user.id, parentId)
-  } else if (editMode === 'ALL_EVENTS') {
+    afterHybridSync(userId, 'RecurrenceDeleteOccLegacy', () => resyncMasterToGoogle(userId, parentId))
+  } else if (effectiveMode === 'ALL_EVENTS') {
     await deleteActivity(parentId)
-  } else if (editMode === 'THIS_AND_FOLLOWING') {
-    const parentRRule = originalActivity.recurrence_rule || ''
-    const until = new Date(new Date(originalStartTime).getTime() - 1000) // 이번 회차 시작 - 1초
-    const newParentRRule = setRRuleUntil(parentRRule, until)
-    await supabase.from('activities').update({ recurrence_rule: newParentRRule }).eq('id', parentId)
-    // 잘린 부모 마스터를 Google에 반영
-    await resyncMasterToGoogle(supabase, userData.user.id, parentId)
+  } else if (effectiveMode === 'THIS_AND_FOLLOWING') {
+    const parentRRule = masterActivity.recurrence_rule || ''
+    const newParentRRule = parentRRule
+      ? truncateBefore(parentRRule, originalStartTime, masterIsAllDay)
+      : ''
+
+    const { error: delFolErr } = await supabase.rpc('recurrence_delete_following', {
+      p_master_or_item: targetId,
+      p_occ: originalStartTime,
+      p_old_rrule: newParentRRule,
+    })
+
+    if (!delFolErr) {
+      afterHybridSync(userId, 'RecurrenceDeleteFollowing', () => resyncMasterToGoogle(userId, parentId))
+    } else if (isMissingRelationError(delFolErr)) {
+      await supabase
+        .from('activities')
+        .update({ recurrence_rule: newParentRRule })
+        .eq('id', parentId)
+        .eq('user_id', userId)
+      afterHybridSync(userId, 'RecurrenceDeleteFollowingLegacy', () => resyncMasterToGoogle(userId, parentId))
+    } else {
+      throw new Error(delFolErr.message)
+    }
   }
 
   revalidatePath('/')
@@ -886,25 +1262,39 @@ export async function verifyGoogleTokenAction() {
     return { valid: true }
   } catch (error: any) {
     console.error('verifyGoogleTokenAction error:', error.message)
-    
-    // 권한이 해제되었거나 토큰이 유효하지 않은 경우 DB 정리
+
+    // D5: 토큰이 폐기되었더라도 사용자 설정/캘린더 매핑은 절대 지우지 않는다(재연결 후 복구 보장).
     if (error.message?.includes('invalid_grant') || error.message?.includes('invalid credentials')) {
-      const { createAdminClient } = await import('@/lib/supabase/server')
-      const adminClient = createAdminClient()
-      
-      await adminClient.from('users').update({
-        google_refresh_token: null,
-        google_channel_id: null,
-        google_resource_id: null,
-        google_sync_token: null,
-        google_sync_calendar_id: null,
-        google_sync_calendar_name: null
-      }).eq('id', userData.user.id)
+      try {
+        const adminClient = createAdminClient()
+        await adminClient
+          .from('users')
+          .update({
+            google_refresh_token: null,
+            google_channel_id: null,
+            google_resource_id: null,
+            google_sync_token: null,
+          })
+          .eq('id', userData.user.id)
+
+        if (isSyncV2Enabled()) {
+          const { error: v2Err } = await adminClient
+            .from('calendar_connections')
+            .update({ status: 'needs_reauth', last_error: error.message })
+            .eq('user_id', userData.user.id)
+            .eq('provider', 'google')
+          if (v2Err && !isMissingRelationError(v2Err)) {
+            console.warn('[verifyGoogleTokenAction] v2 mark needs_reauth failed:', v2Err.message)
+          }
+        }
+      } catch (e) {
+        console.warn('[verifyGoogleTokenAction] safe revoke mark warning:', e)
+      }
 
       return { valid: false, reason: 'revoked' }
     }
-    
-    return { success: false, error: 'Unknown error' }
+
+    return { valid: true, reason: 'transient_error' }
   }
 }
 
@@ -1182,10 +1572,10 @@ export async function getSyncedActivitiesTreeAction() {
   const settings = userData.google_sync_settings || {}
   const groupMapping = settings.groupMapping || {}
 
-  // 2. Fetch categories
+  // 2. Fetch categories (2.D-1: color -> hex_color)
   const { data: categoriesData } = await supabase
     .from('categories')
-    .select('id, name, color')
+    .select('id, name, hex_color')
     .eq('user_id', user.id)
 
   const categoryMap = new Map()
@@ -1312,28 +1702,88 @@ export async function getCleanedSyncTimelineAction() {
 }
 
 
-// 분류 대기 중인 일정 가져오기
+// 분류 대기 중인 일정 가져오기 (루트 EVENT만, Google + Naver 외부 유입 포함)
 export async function getPendingActivities() {
   const supabase = await createClient()
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) throw new Error('Not authenticated')
+  const userId = userData.user.id
 
-  const { data, error } = await supabase
+  const pendingMeta = new Map<string, { sourceProvider?: 'google' | 'naver_caldav'; sourceCalendarName?: string; isReadOnly?: boolean }>()
+
+  if (isSyncV2Enabled()) {
+    const [linksRes, calsRes] = await Promise.all([
+      supabase
+        .from('calendar_event_links')
+        .select('activity_id, connection_id, remote_calendar_key, read_only, calendar_connections!inner(provider)')
+        .eq('user_id', userId)
+        .eq('is_origin', true)
+        .neq('sync_state', 'detached')
+        .neq('sync_state', 'remote_deleted'),
+      supabase
+        .from('calendar_calendars')
+        .select('connection_id, remote_key, display_name')
+        .eq('user_id', userId),
+    ])
+
+    if (!linksRes.error && linksRes.data) {
+      const calNameMap = new Map<string, string>()
+      for (const c of calsRes.data || []) {
+        calNameMap.set(`${c.connection_id}:${c.remote_key}`, c.display_name || c.remote_key)
+      }
+      for (const row of linksRes.data as any[]) {
+        const provider = row.calendar_connections?.provider as 'google' | 'naver_caldav' | undefined
+        if (!pendingMeta.has(row.activity_id)) {
+          pendingMeta.set(row.activity_id, {
+            sourceProvider: provider,
+            sourceCalendarName: row.remote_calendar_key
+              ? calNameMap.get(`${row.connection_id}:${row.remote_calendar_key}`) || row.remote_calendar_key
+              : undefined,
+            isReadOnly: Boolean(row.read_only),
+          })
+        }
+      }
+    } else if (linksRes.error && !isMissingRelationError(linksRes.error)) {
+      console.warn('[getPendingActivities] v2 links warn:', linksRes.error.message)
+    }
+  }
+
+  let query = supabase
     .from('activities')
     .select(`
       id, title, start_time, end_time, is_all_day, memo, type, google_event_id,
       activity_category_map(category_id)
     `)
-    .eq('user_id', userData.user.id)
-    .not('google_event_id', 'is', null)
+    .eq('user_id', userId)
+    .is('parent_activity_id', null)
     .is('deleted_at', null)
+    .or('type.eq.EVENT,type.is.null')
     .order('start_time', { ascending: true })
 
+  const originIds = [...pendingMeta.keys()]
+  if (originIds.length === 0) {
+    query = query.not('google_event_id', 'is', null)
+  }
+
+  const { data, error } = await query
   if (error) throw new Error(error.message)
 
-  // 카테고리가 없는 항목만 필터링
-  const pending = data.filter((item: any) => !item.activity_category_map || item.activity_category_map.length === 0)
-  
+  // 카테고리가 없는 외부 유입 루트 일정만 필터링 (google_event_id 또는 v2 is_origin 링크 보유)
+  const pending = (data || [])
+    .filter((item: any) => {
+      if (item.activity_category_map && item.activity_category_map.length > 0) return false
+      return Boolean(item.google_event_id) || pendingMeta.has(item.id)
+    })
+    .map((item: any) => {
+      const meta = pendingMeta.get(item.id)
+      return {
+        ...item,
+        sourceProvider: meta?.sourceProvider || (item.google_event_id ? 'google' : undefined),
+        sourceCalendarName: meta?.sourceCalendarName,
+        isReadOnly: meta?.isReadOnly,
+      }
+    })
+
   return pending as unknown as Activity[]
 }
 
@@ -1342,6 +1792,7 @@ export async function assignCategoryToPendingActivity(activityId: string, catego
   const supabase = await createClient()
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) throw new Error('Not authenticated')
+  const userId = userData.user.id
 
   const { error: mappingError } = await supabase
     .from('activity_category_map')
@@ -1349,6 +1800,15 @@ export async function assignCategoryToPendingActivity(activityId: string, catego
 
   if (mappingError) throw new Error(mappingError.message)
 
+  afterHybridSync(userId, 'AssignCategory', async () => {
+    const admin = createAdminClient()
+    const { data: activity } = await admin.from('activities').select('*').eq('id', activityId).eq('user_id', userId).maybeSingle()
+    if (!activity) return
+    const cats = await loadActivityCategoryObjects(userId, activityId)
+    await syncActivityToGoogle(userId, activity, cats)
+  })
+
+  revalidatePath('/')
   return true
 }
 

@@ -1,23 +1,126 @@
+import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { watchGoogleCalendar, handleGoogleCalendarSync } from '@/lib/google-calendar'
+import { isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
+import { loadOrMigrateConnectionCredentials } from '@/lib/sync/secrets'
+import type { ConnectionRow } from '@/lib/sync/types'
+import {
+  ensureGoogleWatchChannelsForConnection,
+  runConnectionSync,
+} from '@/lib/sync/worker'
 
-// Google watch 채널 만료 방지용 주기 갱신 크론.
-// Vercel Cron이 하루 1회 호출합니다. (Google 채널은 최대 약 7일 후 만료)
-// watchGoogleCalendar가 만료 임박 채널만 갱신하고, 안전망으로 pull 동기화도 수행합니다.
+export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+function isValidCronAuth(authHeader: string | null): boolean {
+  const secret = process.env.CRON_SECRET
+  if (!secret || !authHeader) return false
+  const expected = Buffer.from(`Bearer ${secret}`, 'utf8')
+  const received = Buffer.from(authHeader, 'utf8')
+  if (expected.length !== received.length) return false
+  return timingSafeEqual(expected, received)
+}
+
 export async function GET(request: Request) {
-  // Vercel Cron은 Authorization: Bearer ${CRON_SECRET} 헤더를 전달합니다.
   const authHeader = request.headers.get('authorization')
-  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isValidCronAuth(authHeader)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const supabase = createAdminClient()
+  const budgetEnd = Date.now() + 45_000
 
-  // 동기화가 활성화된(연동 + 동기화 캘린더 보유) 사용자만 대상
+  let v2Renewed = 0
+  let v2Pulled = 0
+  let v2Failed = 0
+  const v2GoogleUserIds = new Set<string>()
+
+  // ── 1) Sync v2 활성 Google 연결 우선 갱신 (만료 임박 순 + 안전망 pull + 만료 정리) ──
+  if (isSyncV2Enabled()) {
+    const { data: conns, error: v2Err } = await supabase
+      .from('calendar_connections')
+      .select('*')
+      .eq('provider', 'google')
+      .eq('engine_version', 2)
+      .eq('status', 'active')
+      .order('last_pull_at', { ascending: true, nullsFirst: true })
+
+    if (v2Err) {
+      if (!isMissingRelationError(v2Err)) {
+        console.error('[Cron renew-watch] v2 load error:', v2Err.message)
+      }
+    } else if (conns && conns.length > 0) {
+      for (const c of conns) v2GoogleUserIds.add(c.user_id)
+
+      // 1-a) 만료 임박/누락 채널이 있는 연결을 만료시각 ASC 순으로 먼저 처리
+      const { data: expCals } = await supabase
+        .from('calendar_calendars')
+        .select('connection_id, watch_expires_at')
+        .in('connection_id', conns.map((c) => c.id))
+        .neq('sync_role', 'ignore')
+        .is('removed_at', null)
+        .order('watch_expires_at', { ascending: true, nullsFirst: true })
+
+      const earliestExpByConn = new Map<string, number>()
+      for (const cal of expCals || []) {
+        const expMs = cal.watch_expires_at ? Date.parse(cal.watch_expires_at) : 0
+        const prev = earliestExpByConn.get(cal.connection_id)
+        if (prev === undefined || expMs < prev) {
+          earliestExpByConn.set(cal.connection_id, expMs)
+        }
+      }
+
+      const sortedByExp = [...conns].sort((a, b) => {
+        const ea = earliestExpByConn.get(a.id) ?? 0
+        const eb = earliestExpByConn.get(b.id) ?? 0
+        return ea - eb
+      })
+
+      for (const row of sortedByExp) {
+        if (Date.now() > budgetEnd) break
+        const conn = row as unknown as ConnectionRow
+        try {
+          const creds = await loadOrMigrateConnectionCredentials(supabase, conn)
+          const res = await ensureGoogleWatchChannelsForConnection(supabase, conn, creds)
+          v2Renewed += res.renewed
+        } catch (err) {
+          v2Failed++
+          console.error(`[Cron renew-watch v2] watch renew failed for ${conn.id}:`, err)
+        }
+      }
+
+      // 1-b) 안전망 pull (last_pull_at 오래된 순)
+      for (const row of conns) {
+        if (Date.now() > budgetEnd) break
+        try {
+          await runConnectionSync(row.id, 'cron', {
+            deadlineMs: Math.max(5_000, budgetEnd - Date.now()),
+          })
+          v2Pulled++
+        } catch (err) {
+          console.warn(`[Cron renew-watch v2] safety pull failed for ${row.id}:`, err)
+        }
+      }
+
+      // 1-c) 14일 지난 SKIPPED/CANCELLED Outbox + 만료 sync_rate_limits 청소
+      if (Date.now() < budgetEnd) {
+        const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString()
+        const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+        await Promise.allSettled([
+          supabase
+            .from('calendar_sync_outbox')
+            .delete()
+            .in('status', ['SKIPPED', 'CANCELLED'])
+            .lt('updated_at', fourteenDaysAgo),
+          supabase.from('sync_rate_limits').delete().lt('window_start', oneDayAgo),
+        ])
+      }
+    }
+  }
+
+  // ── 2) Legacy v1 사용자 갱신 (engine_version=1 또는 v2 미이행 사용자) ──
   const { data: users, error } = await supabase
     .from('users')
     .select('id')
@@ -33,14 +136,14 @@ export async function GET(request: Request) {
   let failed = 0
 
   for (const user of users || []) {
+    if (v2GoogleUserIds.has(user.id)) continue
+    if (Date.now() > budgetEnd) break
     try {
-      // 만료 임박 채널 갱신 (내부에서 초기/안전 pull 동기화도 수행)
       await watchGoogleCalendar(user.id)
       renewed++
     } catch (err) {
       failed++
       console.error(`[Cron renew-watch] Failed for user ${user.id}:`, err)
-      // 채널 갱신이 실패해도 최소한 변경분 pull은 시도
       try {
         await handleGoogleCalendarSync(user.id)
       } catch {
@@ -49,5 +152,9 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, total: users?.length || 0, renewed, failed })
+  return NextResponse.json({
+    ok: true,
+    v2: { total: v2GoogleUserIds.size, renewed: v2Renewed, pulled: v2Pulled, failed: v2Failed },
+    v1: { total: (users || []).filter((u) => !v2GoogleUserIds.has(u.id)).length, renewed, failed },
+  })
 }

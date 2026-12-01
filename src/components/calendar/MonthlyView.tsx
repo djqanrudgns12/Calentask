@@ -17,15 +17,7 @@ import { moveCalendarEvent } from '@/app/actions/calendarMonth'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { formatCalendarDateKey } from '@/lib/calendarMonth'
 import { getCalendarFontClasses } from '@/lib/calendarFontSize'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { RecurringMoveScopeDialog } from '@/components/calendar/RecurringMoveScopeDialog'
 import { Tooltip, TooltipContent } from '@/components/ui/tooltip'
 import type {
   CalendarEventSummary,
@@ -266,6 +258,9 @@ export const MonthlyView = React.memo(function MonthlyView({
     }
 
     const drop = { summary, start, end, revert: arg.revert }
+    if (summary.isReadOnly) {
+      toast.info('읽기 전용 외부 일정은 Calentask에서만 이동됩니다.')
+    }
     if (summary.recurrenceRule || summary.parentActivityId || summary.originalStartTime) {
       setMoveScope('THIS_EVENT')
       setPendingDrop(drop)
@@ -294,10 +289,18 @@ export const MonthlyView = React.memo(function MonthlyView({
     const stripe = document.createElement('span')
     stripe.className = 'cal-month-event__stripe'
     stripe.setAttribute('aria-hidden', 'true')
+    row.append(stripe)
+    if (summary.isReadOnly && summary.source !== 'academic') {
+      const lock = document.createElement('span')
+      lock.className = 'inline-flex items-center justify-center w-2.5 h-2.5 shrink-0 opacity-60 mr-0.5 text-[9px] leading-none'
+      lock.setAttribute('aria-label', '읽기 전용')
+      lock.textContent = '🔒'
+      row.append(lock)
+    }
     const title = document.createElement('span')
     title.className = 'cal-month-event__title'
     title.textContent = summary.title
-    row.append(stripe, title)
+    row.append(title)
     return { domNodes: [row] }
   }, [fontClasses.eventTitle])
 
@@ -433,43 +436,19 @@ export const MonthlyView = React.memo(function MonthlyView({
         {activeTooltip && <TooltipContent anchor={activeTooltip.anchor}>{activeTooltip.summary.title}</TooltipContent>}
       </Tooltip>
 
-      <Dialog
+      <RecurringMoveScopeDialog
         open={Boolean(pendingDrop)}
-        onOpenChange={open => {
-          if (!open && pendingDrop && !isMoving) {
-            pendingDrop.revert()
-            setPendingDrop(null)
-          }
+        scope={moveScope}
+        onScopeChange={setMoveScope}
+        isMoving={isMoving}
+        onCancel={() => {
+          pendingDrop?.revert()
+          setPendingDrop(null)
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>반복 일정 이동 범위</DialogTitle>
-            <DialogDescription>이동할 반복 회차의 범위를 선택해 주세요.</DialogDescription>
-          </DialogHeader>
-          <fieldset className="grid gap-2" disabled={isMoving}>
-            {([
-              ['THIS_EVENT', '이 회차만', '선택한 일정 한 건만 이동합니다.'],
-              ['THIS_AND_FOLLOWING', '이후 일정', '이 회차부터 이후 반복 일정을 이동합니다.'],
-              ['ALL_EVENTS', '전체 일정', '반복 일정 전체에 새 시간을 적용합니다.'],
-            ] as const).map(([value, label, description]) => (
-              <label key={value} className="flex cursor-pointer gap-3 rounded-lg border p-3 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-500/5">
-                <input type="radio" name="recurring-move-scope" value={value} checked={moveScope === value} onChange={() => setMoveScope(value)} />
-                <span><span className="block font-semibold">{label}</span><span className="text-xs text-muted-foreground">{description}</span></span>
-              </label>
-            ))}
-          </fieldset>
-          <DialogFooter>
-            <Button variant="outline" disabled={isMoving} onClick={() => {
-              pendingDrop?.revert()
-              setPendingDrop(null)
-            }}>취소</Button>
-            <Button disabled={!pendingDrop || isMoving} onClick={() => pendingDrop && void applyMove(pendingDrop, moveScope)}>
-              {isMoving ? '이동 중…' : '이동'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onConfirm={() => {
+          if (pendingDrop) void applyMove(pendingDrop, moveScope)
+        }}
+      />
     </section>
   )
 })

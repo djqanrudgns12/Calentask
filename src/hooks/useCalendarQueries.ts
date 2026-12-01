@@ -1,6 +1,8 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import { getActivities, getCategories, createActivity, updateActivity, deleteActivity, createCategory, updateCategory, deleteCategory, getDeletedActivities, restoreActivity, hardDeleteActivity, emptyTrash, searchActivities, getCategoryPresets, createCategoryPreset, updateCategoryPreset, deleteCategoryPreset, type Activity, type Category } from '@/app/actions/calendar'
+import { getActivities, getCategories, createActivity, updateActivity, updateRecurringActivity, deleteRecurringActivity, deleteActivity, createCategory, updateCategory, deleteCategory, getDeletedActivities, restoreActivity, hardDeleteActivity, emptyTrash, searchActivities, getCategoryPresets, createCategoryPreset, updateCategoryPreset, deleteCategoryPreset, type Activity, type Category } from '@/app/actions/calendar'
 import { getUserProfile, updateUserProfile } from '@/app/actions/profile'
+import { getIntegrationsHubStateAction, getActivitySyncLinksAction } from '@/app/actions/syncIntegrations'
+import { parseMasterActivityId } from '@/lib/sync/rrule'
 import type { CalendarMonthSnapshot } from '@/types/calendarMonth'
 
 export const SYS_ANNIVERSARY_CATEGORY: Category = {
@@ -49,6 +51,9 @@ export function useCreateCategory() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
+      queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
     }
   })
 }
@@ -101,6 +106,9 @@ export function useDeleteCategory() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
+      queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
     }
   })
 }
@@ -333,6 +341,7 @@ export function useRestoreActivity() {
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
       queryClient.invalidateQueries({ queryKey: ['deleted_activities'] })
+      queryClient.invalidateQueries({ queryKey: ['pendingActivities'] })
     }
   })
 }
@@ -343,6 +352,8 @@ export function useHardDeleteActivity() {
     mutationFn: (id: string) => hardDeleteActivity(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deleted_activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
     }
   })
 }
@@ -353,7 +364,69 @@ export function useEmptyTrash() {
     mutationFn: () => emptyTrash(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deleted_activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
     }
+  })
+}
+
+export function useUpdateRecurringActivity() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (args: {
+      activityId: string
+      payload: Partial<Omit<Activity, 'id' | 'user_id' | 'deleted_at' | 'categories'>>
+      categoryIds: string[] | undefined
+      editMode: 'THIS_EVENT' | 'THIS_AND_FOLLOWING' | 'ALL_EVENTS'
+      originalStartTime: string
+    }) =>
+      updateRecurringActivity(
+        args.activityId,
+        args.payload,
+        args.categoryIds,
+        args.editMode,
+        args.originalStartTime
+      ),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
+      queryClient.invalidateQueries({ queryKey: ['deleted_activities'] })
+    },
+  })
+}
+
+export function useDeleteRecurringActivity() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (args: {
+      activityId: string
+      editMode: 'THIS_EVENT' | 'THIS_AND_FOLLOWING' | 'ALL_EVENTS'
+      originalStartTime: string
+    }) => deleteRecurringActivity(args.activityId, args.editMode, args.originalStartTime),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
+      queryClient.invalidateQueries({ queryKey: ['deleted_activities'] })
+    },
+  })
+}
+
+export function useSyncConnections(enabled = true) {
+  return useQuery({
+    queryKey: ['syncConnections'],
+    queryFn: () => getIntegrationsHubStateAction(),
+    enabled,
+    staleTime: 30_000,
+  })
+}
+
+export function useActivitySyncLinks(rawActivityId: string | null | undefined, enabled = true) {
+  const rootId = rawActivityId ? parseMasterActivityId(rawActivityId) : ''
+  return useQuery({
+    queryKey: ['activitySyncLinks', rootId],
+    queryFn: () => getActivitySyncLinksAction(rootId),
+    enabled: enabled && Boolean(rootId),
+    staleTime: 15_000,
   })
 }
 

@@ -1,7 +1,25 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
+import { isSyncV2Enabled } from '@/lib/sync/flags'
+import { getUserSyncEngineInfo, kickUserConnections } from '@/lib/sync/worker'
+
+function kickSyncAfterNiceMutation(userId: string) {
+  if (!isSyncV2Enabled()) return
+  after(async () => {
+    try {
+      const admin = createAdminClient()
+      const engine = await getUserSyncEngineInfo(admin, userId)
+      if (engine.hasAnyActiveV2) {
+        await kickUserConnections(userId, 'write')
+      }
+    } catch (err) {
+      console.error('[niceImport] after kick error:', err)
+    }
+  })
+}
 
 export type UploadHistory = {
   id: string
@@ -186,6 +204,10 @@ export async function processNiceImport(
     }
   }
 
+  if (addedCount > 0) {
+    kickSyncAfterNiceMutation(userData.user.id)
+  }
+
   revalidatePath('/')
 
   return {
@@ -262,6 +284,8 @@ export async function deleteUploadHistoryWithActivities(id: string) {
     .eq('user_id', userData.user.id)
 
   if (error) throw new Error(`이력 삭제 실패: ${error.message}`)
+
+  kickSyncAfterNiceMutation(userData.user.id)
 
   revalidatePath('/')
   return { success: true }

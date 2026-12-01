@@ -36,13 +36,24 @@ export type Database = {
     Tables: {
       activities: {
         Row: {
+          content_origin_id: string | null
+          content_updated_at: string | null
           created_at: string
           deleted_at: string | null
           end_time: string
+          google_calendar_id: string | null
+          google_content_hash: string | null
+          google_event_id: string | null
+          google_ical_uid: string | null
+          google_synced_at: string | null
           hex_color: string | null
           id: string
           is_all_day: boolean | null
           memo: string | null
+          original_start_time: string | null
+          parent_activity_id: string | null
+          recurrence_rule: string | null
+          reminders: Json | null
           start_time: string
           template_id: string | null
           title: string
@@ -52,13 +63,24 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          content_origin_id?: string | null
+          content_updated_at?: string | null
           created_at?: string
           deleted_at?: string | null
           end_time: string
+          google_calendar_id?: string | null
+          google_content_hash?: string | null
+          google_event_id?: string | null
+          google_ical_uid?: string | null
+          google_synced_at?: string | null
           hex_color?: string | null
           id?: string
           is_all_day?: boolean | null
           memo?: string | null
+          original_start_time?: string | null
+          parent_activity_id?: string | null
+          recurrence_rule?: string | null
+          reminders?: Json | null
           start_time: string
           template_id?: string | null
           title: string
@@ -68,13 +90,24 @@ export type Database = {
           user_id: string
         }
         Update: {
+          content_origin_id?: string | null
+          content_updated_at?: string | null
           created_at?: string
           deleted_at?: string | null
           end_time?: string
+          google_calendar_id?: string | null
+          google_content_hash?: string | null
+          google_event_id?: string | null
+          google_ical_uid?: string | null
+          google_synced_at?: string | null
           hex_color?: string | null
           id?: string
           is_all_day?: boolean | null
           memo?: string | null
+          original_start_time?: string | null
+          parent_activity_id?: string | null
+          recurrence_rule?: string | null
+          reminders?: Json | null
           start_time?: string
           template_id?: string | null
           title?: string
@@ -106,6 +139,490 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      activity_exdates: {
+        Row: {
+          activity_id: string
+          created_at: string
+          id: string
+          original_start_time: string
+          source: string
+          user_id: string
+        }
+        Insert: {
+          activity_id: string
+          created_at?: string
+          id?: string
+          original_start_time: string
+          source?: string
+          user_id: string
+        }
+        Update: {
+          activity_id?: string
+          created_at?: string
+          id?: string
+          original_start_time?: string
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      calendar_calendars: {
+        Row: {
+          color: string | null
+          connection_id: string
+          created_at: string
+          ctag: string | null
+          display_name: string | null
+          full_resync_required: boolean
+          id: string
+          is_default_write: boolean
+          is_primary: boolean
+          is_writable: boolean
+          last_synced_at: string | null
+          mirror_suspect: boolean
+          remote_key: string
+          removed_at: string | null
+          supports_vevent: boolean
+          sync_role: string
+          sync_token: string | null
+          updated_at: string
+          user_id: string
+          watch_channel_id: string | null
+          watch_expires_at: string | null
+          watch_resource_id: string | null
+          watch_token_hash: string | null
+        }
+        Insert: {
+          color?: string | null
+          connection_id: string
+          created_at?: string
+          ctag?: string | null
+          display_name?: string | null
+          full_resync_required?: boolean
+          id?: string
+          is_default_write?: boolean
+          is_primary?: boolean
+          is_writable?: boolean
+          last_synced_at?: string | null
+          mirror_suspect?: boolean
+          remote_key: string
+          removed_at?: string | null
+          supports_vevent?: boolean
+          sync_role?: string
+          sync_token?: string | null
+          updated_at?: string
+          user_id: string
+          watch_channel_id?: string | null
+          watch_expires_at?: string | null
+          watch_resource_id?: string | null
+          watch_token_hash?: string | null
+        }
+        Update: {
+          color?: string | null
+          connection_id?: string
+          created_at?: string
+          ctag?: string | null
+          display_name?: string | null
+          full_resync_required?: boolean
+          id?: string
+          is_default_write?: boolean
+          is_primary?: boolean
+          is_writable?: boolean
+          last_synced_at?: string | null
+          mirror_suspect?: boolean
+          remote_key?: string
+          removed_at?: string | null
+          supports_vevent?: boolean
+          sync_role?: string
+          sync_token?: string | null
+          updated_at?: string
+          user_id?: string
+          watch_channel_id?: string | null
+          watch_expires_at?: string | null
+          watch_resource_id?: string | null
+          watch_token_hash?: string | null
+        }
+        Relationships: []
+      }
+      calendar_connection_secrets: {
+        Row: {
+          ciphertext_b64: string
+          connection_id: string
+          iv_b64: string
+          key_version: number
+          tag_b64: string
+          updated_at: string
+        }
+        Insert: {
+          ciphertext_b64: string
+          connection_id: string
+          iv_b64: string
+          key_version: number
+          tag_b64: string
+          updated_at?: string
+        }
+        Update: {
+          ciphertext_b64?: string
+          connection_id?: string
+          iv_b64?: string
+          key_version?: number
+          tag_b64?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      calendar_connections: {
+        Row: {
+          account_display: string | null
+          account_ref_hash: string | null
+          capabilities: Json
+          consecutive_failures: number
+          created_at: string
+          engine_version: number
+          generation: number
+          id: string
+          last_error: string | null
+          last_pull_at: string | null
+          last_push_at: string | null
+          lock_expires_at: string | null
+          lock_owner: string | null
+          next_poll_at: string
+          provider: string
+          rerun_requested: boolean
+          settings: Json
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          account_display?: string | null
+          account_ref_hash?: string | null
+          capabilities?: Json
+          consecutive_failures?: number
+          created_at?: string
+          engine_version?: number
+          generation?: number
+          id?: string
+          last_error?: string | null
+          last_pull_at?: string | null
+          last_push_at?: string | null
+          lock_expires_at?: string | null
+          lock_owner?: string | null
+          next_poll_at?: string
+          provider: string
+          rerun_requested?: boolean
+          settings?: Json
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          account_display?: string | null
+          account_ref_hash?: string | null
+          capabilities?: Json
+          consecutive_failures?: number
+          created_at?: string
+          engine_version?: number
+          generation?: number
+          id?: string
+          last_error?: string | null
+          last_pull_at?: string | null
+          last_push_at?: string | null
+          lock_expires_at?: string | null
+          lock_owner?: string | null
+          next_poll_at?: string
+          provider?: string
+          rerun_requested?: boolean
+          settings?: Json
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      calendar_event_links: {
+        Row: {
+          activity_id: string
+          base_hash: string | null
+          base_snapshot: Json | null
+          component_hashes: Json
+          connection_id: string
+          created_at: string
+          etag: string | null
+          ical_uid: string | null
+          id: string
+          is_origin: boolean
+          last_error: string | null
+          last_error_at: string | null
+          legacy_synced_at: string | null
+          preserved_recurrence: string[]
+          raw_payload: string | null
+          read_only: boolean
+          remote_apply_count: number
+          remote_apply_window_at: string | null
+          remote_calendar_key: string | null
+          remote_event_id: string
+          remote_updated_at: string | null
+          sync_state: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          activity_id: string
+          base_hash?: string | null
+          base_snapshot?: Json | null
+          component_hashes?: Json
+          connection_id: string
+          created_at?: string
+          etag?: string | null
+          ical_uid?: string | null
+          id?: string
+          is_origin?: boolean
+          last_error?: string | null
+          last_error_at?: string | null
+          legacy_synced_at?: string | null
+          preserved_recurrence?: string[]
+          raw_payload?: string | null
+          read_only?: boolean
+          remote_apply_count?: number
+          remote_apply_window_at?: string | null
+          remote_calendar_key?: string | null
+          remote_event_id: string
+          remote_updated_at?: string | null
+          sync_state?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activity_id?: string
+          base_hash?: string | null
+          base_snapshot?: Json | null
+          component_hashes?: Json
+          connection_id?: string
+          created_at?: string
+          etag?: string | null
+          ical_uid?: string | null
+          id?: string
+          is_origin?: boolean
+          last_error?: string | null
+          last_error_at?: string | null
+          legacy_synced_at?: string | null
+          preserved_recurrence?: string[]
+          raw_payload?: string | null
+          read_only?: boolean
+          remote_apply_count?: number
+          remote_apply_window_at?: string | null
+          remote_calendar_key?: string | null
+          remote_event_id?: string
+          remote_updated_at?: string | null
+          sync_state?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      calendar_sync_jobs: {
+        Row: {
+          connection_id: string
+          created_at: string
+          error_message: string | null
+          failed: number
+          failed_items: Json
+          finished_at: string | null
+          heartbeat_at: string
+          id: string
+          kind: string
+          not_bumped: number
+          processed: number
+          recent_log: Json
+          skipped: number
+          status: string
+          synced: number
+          total: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          connection_id: string
+          created_at?: string
+          error_message?: string | null
+          failed?: number
+          failed_items?: Json
+          finished_at?: string | null
+          heartbeat_at?: string
+          id?: string
+          kind: string
+          not_bumped?: number
+          processed?: number
+          recent_log?: Json
+          skipped?: number
+          status?: string
+          synced?: number
+          total?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          connection_id?: string
+          created_at?: string
+          error_message?: string | null
+          failed?: number
+          failed_items?: Json
+          finished_at?: string | null
+          heartbeat_at?: string
+          id?: string
+          kind?: string
+          not_bumped?: number
+          processed?: number
+          recent_log?: Json
+          skipped?: number
+          status?: string
+          synced?: number
+          total?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      calendar_sync_outbox: {
+        Row: {
+          activity_id: string
+          attempts: number
+          available_at: string
+          connection_id: string
+          created_at: string
+          force: boolean
+          id: number
+          job_id: string | null
+          last_error: string | null
+          locked_at: string | null
+          locked_by: string | null
+          op: string
+          origin_connection_id: string | null
+          remote_snapshot: Json | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          activity_id: string
+          attempts?: number
+          available_at?: string
+          connection_id: string
+          created_at?: string
+          force?: boolean
+          job_id?: string | null
+          last_error?: string | null
+          locked_at?: string | null
+          locked_by?: string | null
+          op: string
+          origin_connection_id?: string | null
+          remote_snapshot?: Json | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activity_id?: string
+          attempts?: number
+          available_at?: string
+          connection_id?: string
+          created_at?: string
+          force?: boolean
+          job_id?: string | null
+          last_error?: string | null
+          locked_at?: string | null
+          locked_by?: string | null
+          op?: string
+          origin_connection_id?: string | null
+          remote_snapshot?: Json | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      sync_history: {
+        Row: {
+          action: string
+          activity_id: string | null
+          activity_start_time: string | null
+          activity_title: string | null
+          calendar_id: string
+          calendar_name: string | null
+          category_id: string | null
+          category_name: string | null
+          connection_id: string | null
+          created_at: string | null
+          error_message: string | null
+          google_event_id: string | null
+          id: string
+          metadata: Json | null
+          provider: string | null
+          status: string
+          synced_at: string | null
+          user_id: string
+        }
+        Insert: {
+          action: string
+          activity_id?: string | null
+          activity_start_time?: string | null
+          activity_title?: string | null
+          calendar_id: string
+          calendar_name?: string | null
+          category_id?: string | null
+          category_name?: string | null
+          connection_id?: string | null
+          created_at?: string | null
+          error_message?: string | null
+          google_event_id?: string | null
+          id?: string
+          metadata?: Json | null
+          provider?: string | null
+          status?: string
+          synced_at?: string | null
+          user_id: string
+        }
+        Update: {
+          action?: string
+          activity_id?: string | null
+          activity_start_time?: string | null
+          activity_title?: string | null
+          calendar_id?: string
+          calendar_name?: string | null
+          category_id?: string | null
+          category_name?: string | null
+          connection_id?: string | null
+          created_at?: string | null
+          error_message?: string | null
+          google_event_id?: string | null
+          id?: string
+          metadata?: Json | null
+          provider?: string | null
+          status?: string
+          synced_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      sync_rate_limits: {
+        Row: {
+          bucket_key: string
+          hit_count: number
+          window_start: string
+        }
+        Insert: {
+          bucket_key: string
+          hit_count?: number
+          window_start?: string
+        }
+        Update: {
+          bucket_key?: string
+          hit_count?: number
+          window_start?: string
+        }
+        Relationships: []
       }
       activity_category_map: {
         Row: {
@@ -378,6 +895,69 @@ export type Database = {
         }
         Relationships: []
       }
+      google_sync_jobs: {
+        Row: {
+          activity_ids: Json
+          created_at: string
+          cursor: number
+          error_message: string | null
+          failed: number
+          failed_items: Json
+          heartbeat_at: string
+          id: string
+          mode: string
+          processed: number
+          recent_log: Json
+          skipped: number
+          status: string
+          synced: number
+          task_skipped: number
+          total: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          activity_ids?: Json
+          created_at?: string
+          cursor?: number
+          error_message?: string | null
+          failed?: number
+          failed_items?: Json
+          heartbeat_at?: string
+          id?: string
+          mode?: string
+          processed?: number
+          recent_log?: Json
+          skipped?: number
+          status?: string
+          synced?: number
+          task_skipped?: number
+          total?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activity_ids?: Json
+          created_at?: string
+          cursor?: number
+          error_message?: string | null
+          failed?: number
+          failed_items?: Json
+          heartbeat_at?: string
+          id?: string
+          mode?: string
+          processed?: number
+          recent_log?: Json
+          skipped?: number
+          status?: string
+          synced?: number
+          task_skipped?: number
+          total?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       notes: {
         Row: {
           content_data: Json | null
@@ -527,14 +1107,21 @@ export type Database = {
           id: string
           recovery_email: string | null
           username: string | null
+          is_google_linked: boolean | null
+          google_email: string | null
+          google_name: string | null
+          google_avatar_url: string | null
           google_refresh_token: string | null
           google_channel_id: string | null
           google_resource_id: string | null
           google_channel_expiration: string | null
+          google_channels: Json | null
           google_sync_token: string | null
           google_sync_calendar_id: string | null
           google_sync_calendar_name: string | null
           google_sync_settings: Json | null
+          sync_lock_at: string | null
+          sync_rerun_requested: boolean | null
           neis_office_code: string | null
           neis_school_code: string | null
           neis_school_name: string | null
@@ -548,14 +1135,21 @@ export type Database = {
           id: string
           recovery_email?: string | null
           username?: string | null
+          is_google_linked?: boolean | null
+          google_email?: string | null
+          google_name?: string | null
+          google_avatar_url?: string | null
           google_refresh_token?: string | null
           google_channel_id?: string | null
           google_resource_id?: string | null
           google_channel_expiration?: string | null
+          google_channels?: Json | null
           google_sync_token?: string | null
           google_sync_calendar_id?: string | null
           google_sync_calendar_name?: string | null
           google_sync_settings?: Json | null
+          sync_lock_at?: string | null
+          sync_rerun_requested?: boolean | null
           neis_office_code?: string | null
           neis_school_code?: string | null
           neis_school_name?: string | null
@@ -569,14 +1163,21 @@ export type Database = {
           id?: string
           recovery_email?: string | null
           username?: string | null
+          is_google_linked?: boolean | null
+          google_email?: string | null
+          google_name?: string | null
+          google_avatar_url?: string | null
           google_refresh_token?: string | null
           google_channel_id?: string | null
           google_resource_id?: string | null
           google_channel_expiration?: string | null
+          google_channels?: Json | null
           google_sync_token?: string | null
           google_sync_calendar_id?: string | null
           google_sync_calendar_name?: string | null
           google_sync_settings?: Json | null
+          sync_lock_at?: string | null
+          sync_rerun_requested?: boolean | null
           neis_office_code?: string | null
           neis_school_code?: string | null
           neis_school_name?: string | null
@@ -599,6 +1200,94 @@ export type Database = {
           template_id: string
           total_minutes: number
         }[]
+      }
+      recurrence_edit_occurrence: {
+        Args: {
+          p_master_or_item: string
+          p_occ: string
+          p_patch: Json
+          p_category_ids?: string[] | null
+        }
+        Returns: string
+      }
+      recurrence_delete_occurrence: {
+        Args: { p_master_or_item: string; p_occ: string }
+        Returns: undefined
+      }
+      recurrence_split_series: {
+        Args: {
+          p_master_or_item: string
+          p_occ: string
+          p_old_rrule: string
+          p_new_master: Json
+          p_category_ids?: string[] | null
+          p_shape_changed?: boolean
+        }
+        Returns: string
+      }
+      recurrence_delete_following: {
+        Args: { p_master_or_item: string; p_occ: string; p_old_rrule: string }
+        Returns: undefined
+      }
+      reset_all_activities: {
+        Args: { p_mode?: string }
+        Returns: undefined
+      }
+      sync_acquire_lease: {
+        Args: { p_conn: string; p_owner: string; p_ttl_s?: number }
+        Returns: number | null
+      }
+      sync_renew_lease: {
+        Args: { p_conn: string; p_owner: string; p_ttl_s?: number }
+        Returns: boolean
+      }
+      sync_release_lease: {
+        Args: { p_conn: string; p_owner: string }
+        Returns: boolean
+      }
+      sync_apply_remote: {
+        Args: { p_conn: string; p_owner: string; p_gen: number; p_ops: Json }
+        Returns: Json
+      }
+      sync_record_push: {
+        Args: { p_conn: string; p_owner: string; p_gen: number; p_results: Json }
+        Returns: Json
+      }
+      sync_commit_cursors: {
+        Args: { p_conn: string; p_owner: string; p_gen: number; p_cursors: Json }
+        Returns: undefined
+      }
+      sync_claim_outbox: {
+        Args: {
+          p_conn: string
+          p_owner: string
+          p_gen: number
+          p_limit?: number
+          p_ignore_coalesce?: boolean
+        }
+        Returns: Database["public"]["Tables"]["calendar_sync_outbox"]["Row"][]
+      }
+      sync_enqueue_job: {
+        Args: {
+          p_conn: string
+          p_kind: string
+          p_force?: boolean
+          p_activity_ids?: string[] | null
+          p_since?: string | null
+        }
+        Returns: string
+      }
+      sync_reset_connection: {
+        Args: { p_conn: string }
+        Returns: number
+      }
+      sync_check_rate_limit: {
+        Args: { p_bucket_key: string; p_window_s?: number; p_max_hits?: number }
+        Returns: Json
+      }
+      sync_enqueue_outbox_items: {
+        Args: { p_conn: string; p_activity_ids: string[]; p_op?: string; p_force?: boolean }
+        Returns: number
       }
     }
     Enums: {

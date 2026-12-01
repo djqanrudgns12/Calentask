@@ -3,6 +3,7 @@
 import { Calendar, Archive, Home, LayoutList, MoreHorizontal } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { ViewMode } from '@/store/useCalendarStore'
+import { useSyncConnections } from '@/hooks/useCalendarQueries'
 
 interface BottomNavigationProps {
   viewMode: ViewMode
@@ -13,6 +14,15 @@ interface BottomNavigationProps {
 }
 
 export function BottomNavigation({ viewMode, setViewMode, onOpenSettings, onOpenTags, onOpenMobileSidebar }: BottomNavigationProps) {
+  const { data: hubState } = useSyncConnections(true)
+  const syncAlertSeverity = hubState?.connections.some(
+    (c) => c.status === 'needs_reauth' || c.status === 'paused' || c.errorCount > 0
+  )
+    ? 'critical'
+    : hubState?.mirrorGatePending
+      ? 'warning'
+      : null
+
   const tabs = [
     { id: 'home', icon: Home, label: '홈' },
     { id: 'monthly', icon: Calendar, label: '캘린더' },
@@ -53,11 +63,20 @@ export function BottomNavigation({ viewMode, setViewMode, onOpenSettings, onOpen
               className="relative flex flex-col items-center justify-center w-16 h-full transition-colors"
             >
               <div className="relative flex flex-col items-center justify-center gap-1 z-10">
-                <Icon 
-                  className={`w-5 h-5 transition-transform duration-300 ${
-                    isActive ? 'text-blue-600 scale-110' : 'text-muted-foreground'
-                  }`} 
-                />
+                <div className="relative">
+                  <Icon
+                    className={`w-5 h-5 transition-transform duration-300 ${
+                      isActive ? 'text-blue-600 scale-110' : 'text-muted-foreground'
+                    }`}
+                  />
+                  {tab.id === 'more' && syncAlertSeverity && (
+                    <span
+                      className={`absolute -top-0.5 -right-1 w-2 h-2 rounded-full ring-2 ring-background ${
+                        syncAlertSeverity === 'critical' ? 'bg-rose-500' : 'bg-amber-500'
+                      }`}
+                    />
+                  )}
+                </div>
                 <span className={`text-[10px] font-medium whitespace-nowrap truncate transition-colors ${
                   isActive ? 'text-blue-600' : 'text-muted-foreground'
                 }`}>

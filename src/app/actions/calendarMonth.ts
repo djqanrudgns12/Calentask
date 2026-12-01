@@ -1,12 +1,14 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { expandActivities } from '@/lib/expandActivities'
+import { expandActivities, type ActivityExdateRow } from '@/lib/expandActivities'
 import { getCalendarMonthRange, sortCalendarEventSummaries } from '@/lib/calendarMonth'
 import { getSpecialDaysForYear } from '@/lib/specialDays.server'
 import { calculateOverlays, type Anniversary } from '@/utils/anniversaryCalculator'
 import { updateActivity, updateRecurringActivity, type Activity, type Category } from '@/app/actions/calendar'
 import { updateAgendaTask } from '@/app/actions/agenda'
+import { isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
+import { parseMasterActivityId } from '@/lib/sync/rrule'
 import type {
   CalendarEventSource,
   CalendarEventSummary,
@@ -16,6 +18,13 @@ import type {
 } from '@/types/calendarMonth'
 
 const ACTIVITY_SUMMARY_SELECT = `
+  id, user_id, title, start_time, end_time, is_all_day, type, hex_color,
+  template_id, deleted_at, recurrence_rule, parent_activity_id,
+  original_start_time, google_event_id, content_updated_at, updated_at,
+  activity_category_map(categories(id, name, hex_color, is_default, user_id))
+`
+
+const ACTIVITY_SUMMARY_LEGACY_SELECT = `
   id, user_id, title, start_time, end_time, is_all_day, type, hex_color,
   template_id, deleted_at, recurrence_rule, parent_activity_id,
   original_start_time, google_event_id,
@@ -97,14 +106,15 @@ function categorySummary(categories: Category[]) {
 
 function activityEntityId(activity: Activity) {
   if (activity.parent_activity_id) return activity.parent_activity_id
-  if (activity.recurrence_rule && activity.id.includes('_')) return activity.id.split('_')[0]
+  if (activity.recurrence_rule && activity.id.includes('_')) return parseMasterActivityId(activity.id)
   return activity.id
 }
 
 function activityToSummary(activity: Activity): CalendarEventSummary {
   const dates = normalizeActivityDates(activity)
-  const source: CalendarEventSource = activity.google_event_id === 'ACADEMIC_SHEET' ? 'academic' : 'activity'
+  const source: CalendarEventSource = activity.calendar_source === 'academic' ? 'academic' : 'activity'
   const categories = categorySummary(activity.categories ?? [])
+  const isRecurring = Boolean(activity.recurrence_rule || activity.parent_activity_id || activity.original_start_time)
 
   return {
     instanceId: activity.id,
@@ -117,6 +127,8 @@ function activityToSummary(activity: Activity): CalendarEventSummary {
     color: categories[0]?.hexColor ?? activity.hex_color ?? (source === 'academic' ? '#0EA5E9' : '#4F46E5'),
     categories,
     editable: source === 'activity',
+    isReadOnly: activity.isReadOnly,
+    isRecurring,
     recurrenceRule: activity.recurrence_rule,
     parentActivityId: activity.parent_activity_id,
     originalStartTime: activity.original_start_time,
@@ -130,37 +142,52 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
   if (!userData.user) throw new Error('로그인이 필요합니다.')
   const userId = userData.user.id
 
-  const overlapQuery = supabase
-    .from('activities')
-    .select(ACTIVITY_SUMMARY_SELECT)
-    .eq('user_id', userId)
-    .is('deleted_at', null)
-    .lt('start_time', range.endIso)
-    .gt('end_time', range.startIso)
+  const buildSnapshotActivityQueries = (selectCols: string) => ({
+    overlapQuery: supabase
+      .from('activities')
+      .select(selectCols)
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .lt('start_time', range.endIso)
+      .gt('end_time', range.startIso),
+    recurringMasterQuery: supabase
+      .from('activities')
+      .select(selectCols)
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .not('recurrence_rule', 'is', null)
+      .lt('start_time', range.endIso),
+    exceptionOccurrenceQuery: supabase
+      .from('activities')
+      .select(selectCols)
+      .eq('user_id', userId)
+      .not('parent_activity_id', 'is', null)
+      .gte('original_start_time', range.startIso)
+      .lt('original_start_time', range.endIso),
+    movedExceptionQuery: supabase
+      .from('activities')
+      .select(selectCols)
+      .eq('user_id', userId)
+      .not('parent_activity_id', 'is', null)
+      .lt('start_time', range.endIso)
+      .gt('end_time', range.startIso),
+  })
 
-  const recurringMasterQuery = supabase
-    .from('activities')
-    .select(ACTIVITY_SUMMARY_SELECT)
-    .eq('user_id', userId)
-    .is('deleted_at', null)
-    .not('recurrence_rule', 'is', null)
-    .lt('start_time', range.endIso)
+  const { overlapQuery, recurringMasterQuery, exceptionOccurrenceQuery, movedExceptionQuery } =
+    buildSnapshotActivityQueries(ACTIVITY_SUMMARY_SELECT)
 
-  const exceptionOccurrenceQuery = supabase
-    .from('activities')
-    .select(ACTIVITY_SUMMARY_SELECT)
+  const exdatesQuery = supabase
+    .from('activity_exdates')
+    .select('activity_id, original_start_time')
     .eq('user_id', userId)
-    .not('parent_activity_id', 'is', null)
-    .gte('original_start_time', range.startIso)
-    .lt('original_start_time', range.endIso)
 
-  const movedExceptionQuery = supabase
-    .from('activities')
-    .select(ACTIVITY_SUMMARY_SELECT)
-    .eq('user_id', userId)
-    .not('parent_activity_id', 'is', null)
-    .lt('start_time', range.endIso)
-    .gt('end_time', range.startIso)
+  const readOnlyLinksQuery = isSyncV2Enabled()
+    ? supabase
+        .from('calendar_event_links')
+        .select('activity_id, read_only')
+        .eq('user_id', userId)
+        .eq('read_only', true)
+    : Promise.resolve({ data: [] as Array<{ activity_id: string; read_only: boolean }>, error: null })
 
   const agendaQuery = supabase
     .from('agenda_tasks')
@@ -187,31 +214,79 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
     .is('deleted_at', null)
 
   const years = Array.from(new Set([Number(range.startDate.slice(0, 4)), Number(range.endDate.slice(0, 4))]))
-  const [overlap, masters, occurrenceExceptions, movedExceptions, agenda, academic, anniversaries, specialDaysByYear] = await Promise.all([
+  const [
+    initialOverlap,
+    initialMasters,
+    initialOccurrenceExceptions,
+    initialMovedExceptions,
+    exdatesRes,
+    readOnlyLinksRes,
+    agenda,
+    academic,
+    anniversaries,
+    specialDaysByYear,
+  ] = await Promise.all([
     overlapQuery,
     recurringMasterQuery,
     exceptionOccurrenceQuery,
     movedExceptionQuery,
+    exdatesQuery,
+    readOnlyLinksQuery,
     agendaQuery,
     academicQuery,
     anniversaryQuery,
     Promise.all(years.map(getSpecialDaysForYear)),
   ])
 
+  let overlap = initialOverlap
+  let masters = initialMasters
+  let occurrenceExceptions = initialOccurrenceExceptions
+  let movedExceptions = initialMovedExceptions
+
+  const actErrs = [overlap.error, masters.error, occurrenceExceptions.error, movedExceptions.error].filter(Boolean)
+  if (actErrs.some((e) => isMissingRelationError(e))) {
+    const legacyQ = buildSnapshotActivityQueries(ACTIVITY_SUMMARY_LEGACY_SELECT)
+    ;[overlap, masters, occurrenceExceptions, movedExceptions] = await Promise.all([
+      legacyQ.overlapQuery,
+      legacyQ.recurringMasterQuery,
+      legacyQ.exceptionOccurrenceQuery,
+      legacyQ.movedExceptionQuery,
+    ])
+  }
+
   const databaseErrors = [overlap.error, masters.error, occurrenceExceptions.error, movedExceptions.error, agenda.error, academic.error, anniversaries.error].filter(Boolean)
   if (databaseErrors.length) throw new Error(databaseErrors[0]?.message ?? '월간 캘린더를 불러오지 못했습니다.')
+
+  const readOnlyIds = new Set<string>()
+  if (!readOnlyLinksRes.error && readOnlyLinksRes.data) {
+    for (const row of readOnlyLinksRes.data as Array<{ activity_id: string; read_only: boolean }>) {
+      if (row.read_only) readOnlyIds.add(row.activity_id)
+    }
+  }
 
   const activityRows = new Map<string, ActivitySummaryRow>()
   ;[overlap.data, masters.data, occurrenceExceptions.data, movedExceptions.data].forEach(rows => {
     ;((rows ?? []) as unknown as ActivitySummaryRow[]).forEach(row => activityRows.set(row.id, row))
   })
 
+  const exdateRows: ActivityExdateRow[] =
+    !exdatesRes.error && exdatesRes.data
+      ? (exdatesRes.data as ActivityExdateRow[])
+      : []
+
   const rangeStartMs = Date.parse(range.startIso)
   const rangeEndMs = Date.parse(range.endIso)
   const activities = expandActivities(
-    Array.from(activityRows.values()).map(toActivity),
+    Array.from(activityRows.values()).map((row) => {
+      const act = toActivity(row)
+      if (readOnlyIds.has(act.parent_activity_id || act.id)) {
+        act.isReadOnly = true
+      }
+      return act
+    }),
     range.startIso,
     range.endIso,
+    exdateRows,
   )
     .filter(activity => Date.parse(activity.start_time) < rangeEndMs && Date.parse(activity.end_time) > rangeStartMs)
     .map(activityToSummary)
@@ -299,19 +374,47 @@ export async function getCalendarEventDetail(
   if (!userData.user) throw new Error('로그인이 필요합니다.')
 
   if (source === 'activity') {
+    const cleanId = parseMasterActivityId(entityId)
     const { data, error } = await supabase
       .from('activities')
       .select(`*, activity_category_map(categories(*))`)
-      .eq('id', entityId)
+      .eq('id', cleanId)
       .eq('user_id', userData.user.id)
       .single()
     if (error || !data) return null
+
+    const masterId = data.parent_activity_id || data.id
+    const [ovCountRes, exCountRes, readOnlyRes] = await Promise.all([
+      supabase
+        .from('activities')
+        .select('id', { count: 'exact', head: true })
+        .eq('parent_activity_id', masterId)
+        .eq('user_id', userData.user.id)
+        .is('deleted_at', null),
+      supabase
+        .from('activity_exdates')
+        .select('id', { count: 'exact', head: true })
+        .eq('activity_id', masterId)
+        .eq('user_id', userData.user.id),
+      isSyncV2Enabled()
+        ? supabase
+            .from('calendar_event_links')
+            .select('read_only')
+            .eq('activity_id', masterId)
+            .eq('user_id', userData.user.id)
+            .eq('read_only', true)
+            .limit(1)
+        : Promise.resolve({ data: [] as Array<{ read_only: boolean }>, error: null }),
+    ])
 
     const activity = {
       ...data,
       categories: ((data.activity_category_map ?? []) as Array<{ categories: Category | null }>)
         .map(mapping => mapping.categories)
         .filter((category): category is Category => Boolean(category)),
+      overrideCount: ovCountRes.count ?? 0,
+      exdateCount: !exCountRes.error ? (exCountRes.count ?? 0) : 0,
+      isReadOnly: !readOnlyRes.error && (readOnlyRes.data?.length ?? 0) > 0,
     } as Activity
     if (instanceStart && activity.recurrence_rule) {
       const duration = new Date(activity.end_time).getTime() - new Date(activity.start_time).getTime()
@@ -320,7 +423,7 @@ export async function getCalendarEventDetail(
       activity.original_start_time = instanceStart
     }
     activity.calendar_source = source
-    activity.calendar_entity_id = entityId
+    activity.calendar_entity_id = cleanId
     return activity
   }
 
@@ -377,17 +480,12 @@ export async function moveCalendarEvent(command: MoveCalendarEventCommand) {
   }
 
   const scope = command.scope ?? 'THIS_EVENT'
-  if (command.parentActivityId && scope === 'THIS_EVENT' && !command.instanceId.includes('_')) {
-    await updateActivity(command.instanceId, payload, command.categoryIds)
-    return
-  }
-
-  if (!command.originalStartTime) throw new Error('반복 일정의 원래 회차를 확인할 수 없습니다.')
+  const fallbackOccStart = command.originalStartTime || start
   await updateRecurringActivity(
-    command.entityId,
+    command.parentActivityId || command.entityId,
     payload,
     command.categoryIds,
     scope,
-    command.originalStartTime,
+    fallbackOccStart,
   )
 }

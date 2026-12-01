@@ -4,7 +4,7 @@ import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInte
 import { Activity } from '@/app/actions/calendar'
 import { isEventOnDay } from '@/lib/calendarUtils'
 import { getEventBarGradient, getEventBgColor } from '@/lib/eventColor'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2, Lock } from 'lucide-react'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useSpecialDays } from '@/hooks/useSpecialDays'
 import { getCalendarFontClasses, getWeekdayHeaders } from '@/lib/calendarFontSize'
@@ -151,8 +151,11 @@ export const SemesterView = React.memo(function SemesterView({ events }: Semeste
                                     style={{ background: getEventBarGradient(event) }}
                                   />
                                   <div className="flex-1 flex flex-col px-1.5 py-1 min-w-0">
-                                    <span className="font-semibold text-foreground truncate leading-tight pr-1 group-hover:pr-10">
-                                      {event.title}
+                                    <span className="font-semibold text-foreground truncate leading-tight pr-1 group-hover:pr-10 flex items-center gap-1">
+                                      {event.isReadOnly && event.calendar_source !== 'academic' && (
+                                        <Lock className="w-2.5 h-2.5 shrink-0 opacity-65" aria-label="읽기 전용" />
+                                      )}
+                                      <span className="truncate">{event.title}</span>
                                     </span>
                                   </div>
 

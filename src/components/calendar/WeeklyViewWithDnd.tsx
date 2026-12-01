@@ -1,9 +1,12 @@
 'use client'
 
+import { useState } from 'react'
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core'
 import type { Activity } from '@/app/actions/calendar'
 import { useEventDragDrop } from '@/hooks/useEventDragDrop'
 import { WeeklyView } from '@/components/calendar/WeeklyView'
+import { RecurringMoveScopeDialog } from '@/components/calendar/RecurringMoveScopeDialog'
+import type { RecurringMoveScope } from '@/types/calendarMonth'
 
 interface WeeklyViewWithDndProps {
   currentDate: Date
@@ -18,7 +21,17 @@ export function WeeklyViewWithDnd({
   startDateStr,
   endDateStr,
 }: WeeklyViewWithDndProps) {
-  const { activeEvent, handleDragStart, handleDragEnd, handleDragCancel } = useEventDragDrop({
+  const [moveScope, setMoveScope] = useState<RecurringMoveScope>('THIS_EVENT')
+  const {
+    activeEvent,
+    handleDragStart,
+    handleDragEnd,
+    handleDragCancel,
+    pendingRecurringDrop,
+    isMovingRecurring,
+    confirmRecurringMove,
+    cancelRecurringMove,
+  } = useEventDragDrop({
     viewMode: 'weekly',
     events,
     startDateStr,
@@ -44,6 +57,14 @@ export function WeeklyViewWithDnd({
           </div>
         ) : null}
       </DragOverlay>
+      <RecurringMoveScopeDialog
+        open={Boolean(pendingRecurringDrop)}
+        scope={moveScope}
+        onScopeChange={setMoveScope}
+        isMoving={isMovingRecurring}
+        onCancel={cancelRecurringMove}
+        onConfirm={() => void confirmRecurringMove(moveScope)}
+      />
     </DndContext>
   )
 }

@@ -7,7 +7,7 @@ import { useCalendarStore } from '@/store/useCalendarStore'
 import { Activity } from '@/app/actions/calendar'
 import { isEventOnDay } from '@/lib/calendarUtils'
 import { getEventPrimaryColor } from '@/lib/eventColor'
-import { Pencil, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
+import { Pencil, Trash2, ChevronDown, ChevronUp, Lock } from 'lucide-react'
 
 interface ListViewProps {
   currentDate: Date
@@ -122,8 +122,11 @@ export function ListView({ currentDate, events }: ListViewProps) {
                           ))}
                         </div>
                       </div>
-                      <h4 className="text-base font-bold text-foreground group-hover/card:text-[#312E81] transition-colors pr-12">
-                        {event.title}
+                      <h4 className="text-base font-bold text-foreground group-hover/card:text-[#312E81] transition-colors pr-12 flex items-center gap-1.5">
+                        {event.isReadOnly && event.calendar_source !== 'academic' && (
+                          <Lock className="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-label="읽기 전용" />
+                        )}
+                        <span className="truncate">{event.title}</span>
                       </h4>
 
                       {/* Hover Actions */}

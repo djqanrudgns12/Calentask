@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { useUserProfile, useUpdateProfile, useUpdatePassword } from '@/hooks/useCalendarQueries'
+import { useUserProfile, useUpdateProfile, useUpdatePassword, useSyncConnections } from '@/hooks/useCalendarQueries'
 import { verifyCurrentPassword } from '@/app/actions/profile'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,8 +21,9 @@ import { useInstallAction } from '@/components/pwa/useInstallAction'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 
-export function ProfileTab() {
+export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?: () => void } = {}) {
   const { data: profile } = useUserProfile()
+  const { data: hubState } = useSyncConnections(true)
   const { mutate: updateProfile, isPending: isUpdatingProfile } = useUpdateProfile()
   const { mutateAsync: updatePassword, isPending: isUpdatingPassword } = useUpdatePassword()
   
@@ -107,8 +108,6 @@ export function ProfileTab() {
       toast.error('확인 문구가 올바르지 않습니다.')
       return
     }
-    
-    if (!confirm('정말 계정을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.')) return
     
     setIsDeletingAccount(true)
     try {
@@ -321,88 +320,167 @@ export function ProfileTab() {
         </div>
       </section>
 
-      {/* 구글 캘린더 연동 관리 섹션 */}
-      <section className="space-y-3 md:space-y-4 pt-4 md:pt-6 border-t border-border">
-        <h3 className="text-base md:text-lg font-bold text-foreground">구글 캘린더 동기화</h3>
-        
-        <div className="space-y-4">
-            {isGoogleLinked ? (
-              <div className="bg-card border border-border p-4 md:p-5 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="relative">
-                    <img src={displayGoogleAvatar} alt="Google profile" className="w-12 h-12 rounded-full border border-border shadow-sm" />
-                    <div className="absolute -bottom-1 -right-1 bg-background p-[2px] rounded-full">
-                      <div className="w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-background"></div>
-                    </div>
+      {/* 외부 캘린더 연동 & 로그인 계정 연결 분리 섹션 */}
+      <section className="space-y-4 pt-4 md:pt-6 border-t border-border">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base md:text-lg font-bold text-foreground">외부 캘린더 연동</h3>
+          {onNavigateIntegrations && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onNavigateIntegrations}
+              className="text-xs font-bold text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+            >
+              외부 캘린더 연동에서 관리 →
+            </Button>
+          )}
+        </div>
+
+        {/* 외부 캘린더 동기화 요약 카드 */}
+        <div className="bg-card border border-border p-4 md:p-5 rounded-2xl space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-bold text-sm text-foreground">Google · Naver 캘린더 동기화 상태</p>
+              <p className="text-xs text-muted-foreground">
+                캘린더 연결·해제, 앱 비밀번호 재설정, 양방향/라우팅 상세 설정은 외부 캘린더 연동 허브에서 통합 관리합니다.
+              </p>
+            </div>
+            {onNavigateIntegrations && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={onNavigateIntegrations}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
+              >
+                연동 센터 열기 →
+              </Button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {(() => {
+              const gConn = hubState?.connections.find((c) => c.provider === 'google')
+              const gActive =
+                (gConn && gConn.status === 'active') ||
+                (Boolean(hubState?.legacyGoogle.isLinked || profile?.is_google_linked) &&
+                  Boolean(hubState?.legacyGoogle.hasToken ?? profile?.hasGoogleToken))
+              const gReauth =
+                gConn?.status === 'needs_reauth' ||
+                (Boolean(hubState?.legacyGoogle.isLinked || profile?.is_google_linked) && !gActive)
+              return (
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${
+                    gReauth
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : gActive
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                  }`}
+                >
+                  <span className="font-black">G</span>
+                  Google:{' '}
+                  {gReauth ? '재인증 필요' : gActive ? '연결됨' : '미연동'}
+                </span>
+              )
+            })()}
+
+            {(() => {
+              const nConn = hubState?.connections.find((c) => c.provider === 'naver_caldav')
+              if (!nConn) {
+                return (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-slate-50 text-slate-600 border border-slate-200">
+                    <span className="font-black text-[#03C75A]">N</span>
+                    Naver CalDAV: 미연동
+                  </span>
+                )
+              }
+              return (
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${
+                    nConn.status === 'needs_reauth'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}
+                >
+                  <span className="font-black text-[#03C75A]">N</span>
+                  Naver CalDAV:{' '}
+                  {nConn.status === 'needs_reauth'
+                    ? '재설정 필요'
+                    : nConn.status === 'paused'
+                      ? '일시중지'
+                      : '연결됨'}
+                </span>
+              )
+            })()}
+          </div>
+        </div>
+
+        {/* 로그인 계정 연결 (Google 로그인 신원용 — N18 분리) */}
+        <div className="space-y-2 pt-2">
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-bold text-foreground">로그인 계정 연결 (Google 로그인)</h4>
+            <span className="text-[11px] text-muted-foreground">Calentask 로그인 신원 전용</span>
+          </div>
+          {isGoogleLinked ? (
+            <div className="bg-card border border-border p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <img
+                  src={displayGoogleAvatar}
+                  alt="Google profile"
+                  className="w-10 h-10 rounded-full border border-border shadow-sm shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="font-bold text-sm text-foreground truncate">{displayGoogleName}</p>
+                    <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded border border-blue-100">
+                      {isGooglePrimary ? '기본 로그인' : '연결됨'}
+                    </span>
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <p className="font-bold text-sm md:text-base text-foreground">{displayGoogleName}</p>
-                      <span className="text-[10px] bg-emerald-50 text-emerald-600 font-bold px-1.5 py-0.5 rounded-md border border-emerald-100 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                        연동됨
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground mb-1">{displayGoogleEmail}</p>
-                    {linkedDate && <p className="text-[10px] text-muted-foreground/70">{linkedDate} 연동 완료</p>}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 mt-2 md:mt-0">
-                  <Button 
-                    variant="outline" 
-                    size="sm"
-                    className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50 border-red-100"
-                    onClick={async () => {
-                      if (confirm('구글 계정 연동을 해제하시겠습니까?')) {
-                        try {
-                          const res = await fetch('/api/auth/google-unlink', { method: 'POST' })
-                          if (res.ok) {
-                            alert('구글 계정 연동이 해제되었습니다.')
-                            window.location.reload()
-                          } else {
-                            alert('해제 중 오류가 발생했습니다.')
-                          }
-                        } catch (e) {
-                          alert('해제 중 오류가 발생했습니다.')
-                        }
-                      }
-                    }}
-                  >
-                    연동 해제
-                  </Button>
+                  {displayGoogleEmail && (
+                    <p className="text-xs text-muted-foreground truncate">{displayGoogleEmail}</p>
+                  )}
+                  {linkedDate && (
+                    <p className="text-[10px] text-muted-foreground/70">{linkedDate} 연결됨</p>
+                  )}
                 </div>
               </div>
-            ) : (
-              <div className="bg-card border border-border p-4 rounded-xl flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-sm">구글 캘린더 연동</p>
-                  <p className="text-xs text-muted-foreground">구글 계정을 연동하면 캘린더 데이터를 가져오거나 내보낼 수 있습니다.</p>
-                </div>
-                <Button 
-                  size="sm"
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white"
-                  onClick={async (e) => {
-                    const btn = e.currentTarget
-                    btn.disabled = true
-                    btn.innerHTML = '<span class="animate-spin mr-1.5">🌀</span> 연동 중...'
-                    
+              <p className="text-[11px] text-muted-foreground">
+                캘린더 동기화를 끄더라도 Google 로그인은 그대로 유지됩니다.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-card border border-border p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="font-semibold text-sm">Google 로그인 계정 연결</p>
+                <p className="text-xs text-muted-foreground">
+                  이메일 로그인 외에 Google 계정으로 간편 로그인할 수 있도록 연결합니다.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0"
+                onClick={async (e) => {
+                  const btn = e.currentTarget
+                  btn.disabled = true
+                  try {
                     const supabase = createClient()
                     const { data, error } = await supabase.auth.linkIdentity({
                       provider: 'google',
                       options: {
                         redirectTo: `${window.location.origin}/auth/callback?next=/`,
-                        scopes: 'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
+                        scopes:
+                          'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
                         queryParams: {
                           access_type: 'offline',
-                          prompt: 'consent'
-                        }
-                      }
+                          prompt: 'consent',
+                        },
+                      },
                     })
 
                     if (error) {
-                      alert('구글 계정 연동 요청 중 오류가 발생했습니다: ' + error.message)
+                      toast.error('구글 계정 연결 요청 중 오류가 발생했습니다: ' + error.message)
                       btn.disabled = false
-                      btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-globe2 w-3.5 h-3.5 mr-1.5"><path d="M12 22A10 10 0 0 0 12 2A10 10 0 0 0 12 22Z"></path><path d="M2 12A10 10 0 0 0 22 12A10 10 0 0 0 2 12Z"></path><path d="M12 2c2.68 0 5 4.48 5 10s-2.32 10-5 10-5-4.48-5-10S9.32 2 12 2Z"></path></svg> Google 계정 연동하기'
                       return
                     }
 
@@ -410,16 +488,19 @@ export function ProfileTab() {
                       window.location.href = data.url
                     } else {
                       btn.disabled = false
-                      btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-globe2 w-3.5 h-3.5 mr-1.5"><path d="M12 22A10 10 0 0 0 12 2A10 10 0 0 0 12 22Z"></path><path d="M2 12A10 10 0 0 0 22 12A10 10 0 0 0 2 12Z"></path><path d="M12 2c2.68 0 5 4.48 5 10s-2.32 10-5 10-5-4.48-5-10S9.32 2 12 2Z"></path></svg> Google 계정 연동하기'
                     }
-                  }}
-                >
-                  <Globe2 className="w-3.5 h-3.5 mr-1.5" />
-                  Google 계정 연동하기
-                </Button>
-              </div>
-            )}
-          </div>
+                  } catch {
+                    toast.error('구글 계정 연결 중 오류가 발생했습니다.')
+                    btn.disabled = false
+                  }
+                }}
+              >
+                <Globe2 className="w-3.5 h-3.5 mr-1.5" />
+                Google 로그인 연결하기
+              </Button>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* 보안 섹션 (비밀번호 변경) */}

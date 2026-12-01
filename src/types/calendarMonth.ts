@@ -19,6 +19,8 @@ export type CalendarEventSummary = {
   color: string
   categories: CalendarCategorySummary[]
   editable: boolean
+  isReadOnly?: boolean
+  isRecurring?: boolean
   recurrenceRule: string | null
   parentActivityId: string | null
   originalStartTime: string | null

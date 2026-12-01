@@ -1,6 +1,5 @@
 import { NextResponse, after } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 import {
   startOrResumeJob,
   runExportJob,
@@ -8,6 +7,8 @@ import {
   getLatestJob,
   type JobMode,
 } from '@/lib/google/exportJob'
+import { getJobSoftDeadlineMs, isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
+import { runConnectionSync } from '@/lib/sync/worker'
 
 function errorResponse(error: unknown) {
   const message = error instanceof Error ? error.message : 'Internal Server Error'
@@ -16,16 +17,19 @@ function errorResponse(error: unknown) {
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-// after()로 스케줄한 작업 러너가 이 예산 안에서 돌아간다.
-// 러너는 240초에서 스스로 PAUSED로 내려앉아 강제 종료를 피한다.
 export const maxDuration = 300
 
-/**
- * 구글 캘린더 내보내기 작업의 시작 / 이어하기 / 중단.
- *
- * 응답은 즉시 돌려주고 실제 진행은 after()로 넘긴다. 클라이언트는 작업 행을
- * Realtime으로 구독하므로, 창을 닫거나 다른 화면으로 가도 서버는 계속 진행한다.
- */
+function todayKstMidnightIso(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || ''
+  return new Date(`${get('year')}-${get('month')}-${get('day')}T00:00:00+09:00`).toISOString()
+}
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient()
@@ -38,22 +42,156 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const body = await request.json().catch(() => ({}))
-    const action = body.action || 'start'
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+    const action = typeof body.action === 'string' ? body.action : 'start'
+    const connectionId = typeof body.connectionId === 'string' ? body.connectionId : null
+    const admin = createAdminClient()
 
+    // ── Sync v2 연결별 잡 제어 ──
+    if (isSyncV2Enabled() && connectionId) {
+      const { data: conn, error: connErr } = await admin
+        .from('calendar_connections')
+        .select('id, user_id, provider, engine_version, status')
+        .eq('id', connectionId)
+        .eq('user_id', user.id)
+        .maybeSingle()
+
+      if (connErr && isMissingRelationError(connErr)) {
+        // v2 스키마 미적용 시 v1 경로 폴백
+      } else {
+        if (!conn) {
+          return NextResponse.json({ error: '동기화 연결을 찾을 수 없습니다.' }, { status: 404 })
+        }
+
+        if (action === 'cancel') {
+          const targetJobId = typeof body.jobId === 'string' ? body.jobId : null
+          let cancelQuery = admin
+            .from('calendar_sync_jobs')
+            .update({ status: 'CANCELLED', finished_at: new Date().toISOString() })
+            .eq('connection_id', connectionId)
+            .eq('user_id', user.id)
+            .in('status', ['RUNNING', 'PAUSED'])
+          if (targetJobId) cancelQuery = cancelQuery.eq('id', targetJobId)
+          await cancelQuery
+
+          if (targetJobId) {
+            await admin
+              .from('calendar_sync_outbox')
+              .update({ status: 'CANCELLED', locked_by: null, locked_at: null })
+              .eq('connection_id', connectionId)
+              .eq('job_id', targetJobId)
+              .eq('status', 'PENDING')
+          }
+          return NextResponse.json({ ok: true })
+        }
+
+        const requestedMode = typeof body.mode === 'string' ? body.mode : typeof body.kind === 'string' ? body.kind : 'FULL'
+        const v2Kind =
+          requestedMode === 'RETRY' || requestedMode === 'EXPORT_RETRY'
+            ? 'RETRY'
+            : requestedMode === 'FORCE' || requestedMode === 'EXPORT_FORCE'
+              ? 'FORCE'
+              : requestedMode === 'SEED_PULL'
+                ? 'SEED_PULL'
+                : requestedMode === 'SEED_PUSH'
+                  ? 'SEED_PUSH'
+                  : requestedMode === 'ROUTE_MIGRATE'
+                    ? 'ROUTE_MIGRATE'
+                    : 'FULL'
+
+        const activityIds = Array.isArray(body.activityIds)
+          ? body.activityIds.filter((x): x is string => typeof x === 'string')
+          : null
+
+        if (v2Kind === 'RETRY' && (!activityIds || activityIds.length === 0)) {
+          return NextResponse.json({ error: '재시도할 항목이 없습니다.' }, { status: 400 })
+        }
+
+        const { data: existingActive } = await admin
+          .from('calendar_sync_jobs')
+          .select('*')
+          .eq('connection_id', connectionId)
+          .in('status', ['RUNNING', 'PAUSED'])
+          .maybeSingle()
+
+        let jobRow = existingActive
+        let started = false
+
+        if (existingActive) {
+          if (existingActive.status === 'PAUSED' || action === 'resume') {
+            const { data: resumed } = await admin
+              .from('calendar_sync_jobs')
+              .update({ status: 'RUNNING', heartbeat_at: new Date().toISOString() })
+              .eq('id', existingActive.id)
+              .select('*')
+              .single()
+            jobRow = resumed || existingActive
+            started = true
+          } else {
+            const staleMs = Date.now() - Date.parse(existingActive.heartbeat_at)
+            started = staleMs > 90_000
+          }
+        } else {
+          const rangeMode = body.rangeMode === 'from_now' ? 'from_now' : null
+          const pSince =
+            typeof body.since === 'string'
+              ? body.since
+              : rangeMode === 'from_now'
+                ? todayKstMidnightIso()
+                : null
+
+          const { data: newJobId, error: enqErr } = await admin.rpc('sync_enqueue_job', {
+            p_conn: connectionId,
+            p_kind: v2Kind,
+            p_force: v2Kind === 'FORCE' || v2Kind === 'ROUTE_MIGRATE',
+            p_activity_ids: activityIds,
+            p_since: pSince,
+          })
+          if (enqErr || !newJobId) {
+            throw new Error(enqErr?.message || '동기화 잡 생성에 실패했습니다.')
+          }
+
+          const { data: loadedJob } = await admin
+            .from('calendar_sync_jobs')
+            .select('*')
+            .eq('id', newJobId)
+            .single()
+          jobRow = loadedJob
+          started = jobRow?.status === 'RUNNING'
+        }
+
+        if (started && jobRow) {
+          const deadlineMs = getJobSoftDeadlineMs()
+          after(async () => {
+            try {
+              await runConnectionSync(connectionId, 'job', {
+                jobId: jobRow.id,
+                deadlineMs,
+              })
+            } catch (err) {
+              console.error('[sync/job v2] runner crashed:', err)
+            }
+          })
+        }
+
+        return NextResponse.json({ ok: true, job: jobRow, started })
+      }
+    }
+
+    // ── Legacy v1 경로 ──
     if (action === 'cancel') {
-      if (!body.jobId) {
+      if (typeof body.jobId !== 'string' || !body.jobId) {
         return NextResponse.json({ error: 'jobId가 필요합니다.' }, { status: 400 })
       }
       await cancelJob(user.id, body.jobId)
       return NextResponse.json({ ok: true })
     }
 
-    // FORCE = 미러 세이프 재전송. 내용이 그대로여도 전부 다시 보내 구글의 updated를 갱신한다
-    // (네이버처럼 구글을 주기적으로 당겨 가는 미러가 놓친 일정을 되살리는 유일한 수단).
     const mode: JobMode =
       body.mode === 'RETRY' ? 'RETRY' : body.mode === 'FORCE' ? 'FORCE' : 'FULL'
-    const activityIds: string[] = Array.isArray(body.activityIds) ? body.activityIds : []
+    const activityIds: string[] = Array.isArray(body.activityIds)
+      ? body.activityIds.filter((x): x is string => typeof x === 'string')
+      : []
 
     if (mode === 'RETRY' && activityIds.length === 0) {
       return NextResponse.json({ error: '재시도할 항목이 없습니다.' }, { status: 400 })
@@ -65,7 +203,6 @@ export async function POST(request: Request) {
       restart: body.restart === true,
     })
 
-    // 이미 다른 인스턴스가 돌고 있으면 또 띄우지 않는다(구글 쿼터 낭비 + 중복 쓰기).
     if (started) {
       after(async () => {
         try {
@@ -83,9 +220,6 @@ export async function POST(request: Request) {
   }
 }
 
-/**
- * 현재 작업 상태. Realtime을 쓸 수 없는 환경(구독 실패, 첫 로드)의 폴백이다.
- */
 export async function GET() {
   try {
     const supabase = await createClient()
@@ -98,8 +232,39 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const job = await getLatestJob(createAdminClient(), user.id)
-    return NextResponse.json({ job })
+    const admin = createAdminClient()
+
+    if (isSyncV2Enabled()) {
+      const { data: v2Jobs, error: v2Err } = await admin
+        .from('calendar_sync_jobs')
+        .select('*, calendar_connections(provider, account_display)')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(20)
+
+      if (!v2Err && v2Jobs) {
+        // 연결별 최신 잡 1건씩 정리
+        const byConn = new Map<string, (typeof v2Jobs)[number]>()
+        for (const row of v2Jobs) {
+          if (!byConn.has(row.connection_id)) {
+            byConn.set(row.connection_id, row)
+          }
+        }
+        const jobs = Array.from(byConn.values())
+        const v1Fallback = jobs.length === 0 ? await getLatestJob(admin, user.id) : null
+        return NextResponse.json({
+          jobs,
+          job: jobs[0] || v1Fallback,
+        })
+      }
+
+      if (v2Err && !isMissingRelationError(v2Err)) {
+        console.warn('[sync/job GET] v2 query warn:', v2Err.message)
+      }
+    }
+
+    const job = await getLatestJob(admin, user.id)
+    return NextResponse.json({ job, jobs: [] })
   } catch (error) {
     console.error('[sync/job] GET error:', error)
     return errorResponse(error)

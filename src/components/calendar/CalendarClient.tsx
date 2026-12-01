@@ -1,9 +1,12 @@
 'use client'
 
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react'
 import Image from 'next/image'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useSwipeable } from 'react-swipeable'
+import { toast } from 'sonner'
 import { useCalendarStore, type ViewMode } from '@/store/useCalendarStore'
+import { useSyncConnections } from '@/hooks/useCalendarQueries'
 import { Button } from '@/components/ui/button'
 import { Plus, Tags, Database, LogOut, Calendar as CalendarIcon, DownloadCloud, Gift, Sparkles, ChevronDown, Archive, NotebookPen, Trash2, Settings, Home, Puzzle, Globe2, Utensils, GraduationCap } from 'lucide-react'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
@@ -70,9 +73,63 @@ type CalendarViewMode = (typeof CALENDAR_VIEWS)[number]
 type MajorView = ViewMode | 'CALENDAR_GROUP'
 const MAJOR_VIEWS: readonly MajorView[] = [
   'home', 'school_meals', 'CALENDAR_GROUP', 'school_schedule', 'academic_data',
-  'archive_agenda', 'anniversary', 'google_sync', 'archive_notes',
+  'archive_agenda', 'anniversary', 'integrations', 'archive_notes',
   'insights', 'template_center', 'tidy_stats', 'shookshok_stats', 'nice_import', 'tags', 'trash',
 ]
+
+function IntegrationQuerySync() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const queryClient = useQueryClient()
+  const setViewMode = useCalendarStore((s) => s.setViewMode)
+
+  useEffect(() => {
+    if (!searchParams) return
+    const panel = searchParams.get('panel')
+    const result = searchParams.get('result')
+    const tab = searchParams.get('tab')
+    const success = searchParams.get('success')
+    const error = searchParams.get('error')
+
+    const isIntegrationRedirect =
+      panel === 'integrations' ||
+      tab === 'profile' && (Boolean(success) || error === 'google_auth_failed') ||
+      result === 'google_linked' ||
+      result === 'google_linked_mirror_check'
+
+    if (!isIntegrationRedirect && !error) return
+
+    if (error && error !== 'identity_already_linked') {
+      toast.error(
+        error === 'google_auth_failed'
+          ? 'Google 캘린더 인증에 실패했습니다. 다시 시도해 주세요.'
+          : `연동 중 오류가 발생했습니다: ${error}`
+      )
+      if (panel === 'integrations' || tab === 'profile') {
+        setViewMode('integrations')
+      }
+      router.replace('/', { scroll: false })
+      return
+    }
+
+    if (result === 'google_linked' || result === 'google_linked_mirror_check' || success === 'google_linked') {
+      setViewMode('integrations')
+      void queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
+      void queryClient.invalidateQueries({ queryKey: ['userProfile'] })
+      toast.success(
+        result === 'google_linked_mirror_check'
+          ? 'Google 캘린더가 연결되었습니다. 동기화가 완료되면 네이버 중복 방지 확인 창이 열립니다.'
+          : 'Google 캘린더 계정이 연결되었습니다.'
+      )
+      router.replace('/', { scroll: false })
+    } else if (panel === 'integrations') {
+      setViewMode('integrations')
+      router.replace('/', { scroll: false })
+    }
+  }, [searchParams, router, setViewMode, queryClient])
+
+  return null
+}
 
 function isCalendarViewMode(mode: ViewMode): mode is CalendarViewMode {
   return (CALENDAR_VIEWS as readonly ViewMode[]).includes(mode)
@@ -108,7 +165,18 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
   const deletingEventId = useCalendarStore(s => s.deletingEventId)
   const editingCategory = useCalendarStore(s => s.editingCategory)
   const syncJob = useSyncJobStore(s => s.job)
+  const jobsByConnection = useSyncJobStore(s => s.jobsByConnection)
   const isSyncPanelOpen = useSyncJobStore(s => s.isPanelOpen)
+  const hasAnyInFlightSyncJob = Object.values(jobsByConnection).some((j) => isJobInFlight(j.status))
+
+  const { data: hubState } = useSyncConnections(true)
+  const syncStatusDot: 'critical' | 'warning' | null = hubState?.connections.some(
+    (c) => c.status === 'needs_reauth' || c.status === 'paused' || c.errorCount > 0
+  )
+    ? 'critical'
+    : hubState?.mirrorGatePending
+      ? 'warning'
+      : null
 
   // --- 스와이프 전역 모바일 뷰 전환 (Swipe Navigation) 상태 ---
   // 마지막으로 보던 캘린더 하위 뷰 기억
@@ -155,7 +223,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
 
   const isHome = viewMode === 'home'
   const isSchoolMeals = viewMode === 'school_meals'
-  const isCalendarMenuOpen = ['monthly', 'weekly', 'list', 'semester', 'archive_agenda', 'anniversary', 'google_sync', 'school_schedule', 'academic_data'].includes(viewMode)
+  const isCalendarMenuOpen = ['monthly', 'weekly', 'list', 'semester', 'archive_agenda', 'anniversary', 'integrations', 'google_sync', 'school_schedule', 'academic_data'].includes(viewMode)
   const isMyCalendarActive = ['monthly', 'weekly', 'list', 'semester'].includes(viewMode)
   const isArchiveMenuOpen = viewMode === 'archive_notes'
   const isDataCenterMenuOpen = ['insights', 'nice_import', 'tags', 'trash', 'template_center', ...(canViewTidyStats ? ['tidy_stats', 'shookshok_stats'] : [])].includes(viewMode)
@@ -201,11 +269,21 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
   const handleMonthlyEventOpen = useCallback((summary: CalendarEventSummary) => {
     const placeholder = calendarSummaryToActivity(summary)
     openEventDetail(placeholder)
-    void loadMonthlyDetail(summary).then(detail => {
-      if (detail && useCalendarStore.getState().selectedEventDetail?.id === summary.instanceId) {
-        openEventDetail(detail)
-      }
-    }).catch(console.error)
+    void loadMonthlyDetail(summary)
+      .then((detail) => {
+        if (useCalendarStore.getState().selectedEventDetail?.id !== summary.instanceId) return
+        if (detail) {
+          openEventDetail(detail)
+        } else {
+          openEventDetail({ ...placeholder, calendar_detail_error: true })
+        }
+      })
+      .catch((err) => {
+        console.error(err)
+        if (useCalendarStore.getState().selectedEventDetail?.id === summary.instanceId) {
+          openEventDetail({ ...placeholder, calendar_detail_error: true })
+        }
+      })
   }, [loadMonthlyDetail, openEventDetail])
 
   useEffect(() => {
@@ -242,7 +320,9 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
         .on('postgres_changes', { event: '*', schema: 'public', table: 'activities' }, () =>
           debounce('activities', () => invalidate([['activities'], ['calendar-month'], ['pendingActivities'], ['deleted_activities']])))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_category_map' }, () =>
-          debounce('activities', () => invalidate([['activities'], ['calendar-month']])))
+          debounce('activities', () => invalidate([['activities'], ['calendar-month'], ['pendingActivities']])))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_exdates' }, () =>
+          debounce('exdates', () => invalidate([['activities'], ['calendar-month']])))
         // 카테고리
         .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () =>
           debounce('categories', () => invalidate([['categories'], ['activities'], ['calendar-month']])))
@@ -303,9 +383,53 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
     }
   }, [queryClient])
 
-  // A3: 다른 기기/탭에서 작업 후 이 창으로 복귀하면 Zustand 기반 탭 데이터를 다시 불러온다.
-  // (React Query 기반 탭은 QueryProvider의 refetchOnWindowFocus가 자동 처리)
+  const hasAnyActiveConnRef = useRef(false)
   useEffect(() => {
+    hasAnyActiveConnRef.current = Boolean(hubState?.hasAnyActiveConnection)
+  }, [hubState?.hasAnyActiveConnection])
+
+  const focusKickInFlightRef = useRef(false)
+  const lastFocusKickAtRef = useRef(0)
+
+  // 포커스 복귀 및 네트워크 재연결 시:
+  // - React Query는 QueryProvider에서 refetchOnWindowFocus=false, refetchOnReconnect=true로 설정됨
+  // - Zustand 기반 탭(Agenda/Notes)을 즉시 갱신하고, 활성 외부 연동이 있으면 90초 쿨다운 + 무음 포커스 풀 실행
+  useEffect(() => {
+    let onlineDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+    const triggerFocusSyncKick = async () => {
+      if (!hasAnyActiveConnRef.current) return
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      if (focusKickInFlightRef.current) return
+      const now = Date.now()
+      if (now - lastFocusKickAtRef.current < 90_000) return
+
+      focusKickInFlightRef.current = true
+      lastFocusKickAtRef.current = now
+      try {
+        const res = await fetch('/api/calendar/sync/kick', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: 'focus' }),
+        })
+        if (!res.ok) return
+        const data = (await res.json().catch(() => ({}))) as {
+          changedCount?: number
+          needsReauthProviders?: string[]
+        }
+        if ((data.changedCount ?? 0) > 0) {
+          await invalidateQueryRoots(queryClient, ['activities', 'calendar-month', 'pendingActivities'])
+        }
+        if (data.needsReauthProviders && data.needsReauthProviders.length > 0) {
+          await invalidateQueryRoots(queryClient, ['syncConnections', 'userProfile'])
+        }
+      } catch {
+        // 포커스 풀 일시 오류는 무음 처리 (사용자 작업 방해 금지)
+      } finally {
+        focusKickInFlightRef.current = false
+      }
+    }
+
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
       const vm = useCalendarStore.getState().viewMode
@@ -315,14 +439,26 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
       if (vm === 'archive_notes') {
         void import('@/store/useArchiveStore').then(module => module.useArchiveStore.getState().fetchTabs())
       }
+      void triggerFocusSyncKick()
     }
+
+    const onOnline = () => {
+      if (onlineDebounceTimer) clearTimeout(onlineDebounceTimer)
+      onlineDebounceTimer = setTimeout(() => {
+        void triggerFocusSyncKick()
+      }, 1500)
+    }
+
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', onVisible)
+    window.addEventListener('online', onOnline)
     return () => {
+      if (onlineDebounceTimer) clearTimeout(onlineDebounceTimer)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
+      window.removeEventListener('online', onOnline)
     }
-  }, [])
+  }, [queryClient])
 
   // 인접 월(이전/다음 달) 프리패치 로직 (전략 4)
   useEffect(() => {
@@ -495,15 +631,24 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                       </button>
 
                       <button 
-                        onClick={() => setViewMode('google_sync')}
+                        onClick={() => setViewMode('integrations')}
                         className={`w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-300 flex items-center gap-2.5 ${
-                          viewMode === 'google_sync' 
+                          viewMode === 'integrations' || viewMode === 'google_sync'
                           ? 'bg-emerald-50/70 text-emerald-700 shadow-sm' 
                           : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
                         }`}
                       >
-                        <Globe2 className={`w-3.5 h-3.5 ${viewMode === 'google_sync' ? 'text-emerald-600' : 'text-muted-foreground/50'}`} />
-                        구글 계정/캘린더 연동
+                        <Globe2 className={`w-3.5 h-3.5 shrink-0 ${viewMode === 'integrations' || viewMode === 'google_sync' ? 'text-emerald-600' : 'text-muted-foreground/50'}`} />
+                        <span className="flex-1 truncate">외부 캘린더 연동</span>
+                        {syncStatusDot && (
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              syncStatusDot === 'critical'
+                                ? 'bg-rose-500 animate-pulse'
+                                : 'bg-amber-500 animate-pulse'
+                            }`}
+                          />
+                        )}
                       </button>
                     </div>
                   </motion.div>
@@ -732,7 +877,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                 {viewMode === 'shookshok_stats' && (canViewTidyStats ? <ShookshokStatsDashboard /> : <p className="p-6 text-muted-foreground">이 계정에는 통계 열람 권한이 없습니다.</p>)}
                 {viewMode === 'nice_import' && <NiceImportView />}
                 {viewMode === 'anniversary' && <AnniversarySettingsView />}
-                {viewMode === 'google_sync' && <GoogleSyncTab />}
+                {(viewMode === 'integrations' || viewMode === 'google_sync') && <GoogleSyncTab />}
                 {viewMode === 'insights' && (
                   <div className="min-h-full bg-background rounded-xl md:rounded-3xl p-2 md:p-6 overflow-x-hidden">
                     <InsightsClient />
@@ -794,7 +939,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
           type="button"
           aria-label="새 일정 추가"
           onClick={() => openAddEvent(currentDate)}
-          className="absolute bottom-24 md:bottom-10 right-6 md:right-10 w-14 h-14 md:w-16 md:h-16 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-apple-float hover:scale-105 transition-transform flex items-center justify-center z-50"
+          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-10 right-5 md:right-10 w-14 h-14 md:w-16 md:h-16 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-apple-float hover:scale-105 transition-transform flex items-center justify-center z-50"
         >
           <Plus className="w-6 h-6 md:w-8 md:h-8" />
         </button>
@@ -848,10 +993,13 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
       {/* Confetti Animation wrapper */}
       <AnniversaryConfetti />
 
-      {/* 구글 동기화 진행 표시 — 앱 셸에 상주하므로 어떤 화면으로 이동해도 유지된다.
-          작업 자체는 서버가 진행하므로 이 UI를 닫아도 동기화는 멈추지 않는다. */}
-      {isSyncPanelOpen && syncJob && <SyncProgressModal />}
-      {syncJob && isJobInFlight(syncJob.status) && <SyncStatusPill />}
+      {/* 동기화 진행 표시 — 앱 셸에 상주하므로 어떤 화면으로 이동해도 유지된다. */}
+      {isSyncPanelOpen && (syncJob || Object.keys(jobsByConnection).length > 0) && <SyncProgressModal />}
+      {hasAnyInFlightSyncJob && <SyncStatusPill />}
+
+      <Suspense fallback={null}>
+        <IntegrationQuerySync />
+      </Suspense>
 
       {/* Global Add Event Dialog - always mounted so it can be opened from any view (e.g. archive agenda "캘린더에 등록") */}
       {isAddEventOpen && <AddEventDialog />}

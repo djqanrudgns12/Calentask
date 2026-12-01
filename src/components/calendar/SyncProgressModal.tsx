@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Cloud,
@@ -12,72 +12,127 @@ import {
   AlertTriangle,
   Minus,
   SkipForward,
-  ListChecks,
+  Ban,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useSyncJobStore, isJobInFlight } from '@/store/useSyncJobStore'
+import { useCalendarStore } from '@/store/useCalendarStore'
+import {
+  useSyncJobStore,
+  isJobInFlight,
+  jobSlotKey,
+  type UnifiedSyncJob,
+} from '@/store/useSyncJobStore'
 import { useSyncJobControls } from '@/hooks/useSyncJob'
 import type { SyncJob } from '@/lib/google/exportJob'
+import type { ProviderId } from '@/lib/sync/types'
 
-type LogStatus = 'synced' | 'skipped' | 'failed' | 'task_skipped'
+type LogStatus = 'synced' | 'skipped' | 'failed' | 'task_skipped' | 'failed_retry' | 'failed_permanent' | 'auth'
 
-const STATUS_ICON: Record<LogStatus, string> = {
+const STATUS_ICON: Record<string, string> = {
   synced: '✅',
   skipped: '⏸️',
   failed: '❌',
+  failed_retry: '🔄',
+  failed_permanent: '⛔',
+  auth: '🔐',
   task_skipped: '⏭️',
 }
 
-const STATUS_LABEL: Record<LogStatus, string> = {
+const STATUS_LABEL: Record<string, string> = {
   synced: '동기화 완료',
   skipped: '변경 없음 (건너뜀)',
   failed: '실패',
+  failed_retry: '재시도 대기',
+  failed_permanent: '건너뜀 (영구 오류)',
+  auth: '인증 필요',
   task_skipped: '할 일 (대상 아님)',
 }
 
-const STATUS_CLASS: Record<LogStatus, string> = {
+const STATUS_CLASS: Record<string, string> = {
   synced: 'text-emerald-400',
   skipped: 'text-blue-300',
   failed: 'text-red-400',
+  failed_retry: 'text-amber-300',
+  failed_permanent: 'text-rose-400',
+  auth: 'text-rose-400',
   task_skipped: 'text-slate-500',
 }
 
-/**
- * 구글 캘린더 내보내기 진행 상황 창.
- *
- * 이 창은 **작업을 소유하지 않는다**. 작업은 서버가 진행하고 있고 여기는 그 상태를
- * 비추기만 한다. 그래서 최소화하거나 닫아도 동기화는 계속된다.
- * (예전에는 이 컴포넌트의 while 루프가 곧 동기화였고, 닫으면 abort되어 중단됐다.)
- */
+function providerName(provider?: ProviderId): string {
+  return provider === 'naver_caldav' ? '네이버 캘린더' : 'Google 캘린더'
+}
+
+function runningTitle(job: UnifiedSyncJob): string {
+  const p = providerName(job.provider)
+  switch (job.kind) {
+    case 'SEED_PULL':
+      return `${p} 일정 가져오는 중...`
+    case 'SEED_PUSH':
+      return `${p}로 초기 일정 내보내는 중...`
+    case 'ROUTE_MIGRATE':
+      return `${p} 캘린더 이동 처리 중...`
+    case 'FORCE':
+      return `${p} 전체 재전송 중...`
+    case 'RETRY':
+      return `${p} 실패 항목 재시도 중...`
+    default:
+      return `${p} 동기화 진행 중...`
+  }
+}
+
 export function SyncProgressModal() {
+  const jobsByConnection = useSyncJobStore((s) => s.jobsByConnection)
   const job = useSyncJobStore((s) => s.job)
+  const setActiveSlotKey = useSyncJobStore((s) => s.setActiveSlotKey)
   const isPanelOpen = useSyncJobStore((s) => s.isPanelOpen)
   const closePanel = useSyncJobStore((s) => s.closePanel)
   const isSubmitting = useSyncJobStore((s) => s.isSubmitting)
-  const { start, retryFailed, cancel } = useSyncJobControls()
+  const { start, retryFailed, resume, cancel } = useSyncJobControls()
 
+  const pauseKey = job ? `${job.id}:${job.status}:${job.processed}` : ''
+  const [pauseState, setPauseState] = useState<{ key: string; seconds: number }>({
+    key: '',
+    seconds: 5,
+  })
+  const pauseCountdown = pauseState.key === pauseKey ? pauseState.seconds : 5
   const logEndRef = useRef<HTMLDivElement>(null)
+
+  const jobList = Object.values(jobsByConnection)
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [job?.processed])
 
+  useEffect(() => {
+    if (!isPanelOpen || job?.status !== 'PAUSED' || !pauseKey) return
+    const timer = setInterval(() => {
+      setPauseState((prev) => {
+        const cur = prev.key === pauseKey ? prev.seconds : 5
+        return { key: pauseKey, seconds: cur > 1 ? cur - 1 : 5 }
+      })
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [isPanelOpen, job?.status, pauseKey])
+
   if (!isPanelOpen || !job) return null
 
   const inFlight = isJobInFlight(job.status)
-  const percentage = job.total > 0 ? Math.min(Math.round((job.processed / job.total) * 100), 100) : 0
+  const percentage =
+    job.total > 0 ? Math.min(Math.round((job.processed / job.total) * 100), 100) : 0
   const failedItems = job.failed_items || []
   const recentLog = job.recent_log || []
+  const notBumpedCount = job.not_bumped ?? 0
+  const skippedCount = job.task_skipped ?? job.skipped ?? 0
+  const unchangedCount = job.task_skipped !== undefined ? job.skipped : 0
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200"
+        className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200 max-h-[90dvh] flex flex-col"
       >
-        <div className="p-6 md:p-8 relative">
-          {/* 최소화: 작업은 계속 돌고, 표시만 접는다 */}
+        <div className="p-6 md:p-7 relative overflow-y-auto flex-1 min-h-0">
           <button
             onClick={closePanel}
             title="최소화 (동기화는 계속 진행됩니다)"
@@ -86,24 +141,55 @@ export function SyncProgressModal() {
             <Minus className="w-4 h-4" />
           </button>
 
+          {/* 다중 연결 동시 실행 시 프로바이더 전환 탭 */}
+          {jobList.length > 1 && (
+            <div className="flex items-center justify-center gap-1.5 mb-5 pr-6 flex-wrap">
+              {jobList.map((j) => {
+                const slot = jobSlotKey(j)
+                const isActive = jobSlotKey(job) === slot
+                const pct = j.total > 0 ? Math.min(Math.round((j.processed / j.total) * 100), 100) : 0
+                return (
+                  <button
+                    key={j.id}
+                    type="button"
+                    onClick={() => setActiveSlotKey(slot)}
+                    className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                      isActive
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {j.provider === 'naver_caldav' ? 'Naver' : 'Google'} {pct}%
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
           {/* Header Icons */}
-          <div className="flex items-center justify-center gap-4 mb-6">
-            <div className="w-14 h-14 bg-indigo-50 rounded-full flex items-center justify-center text-indigo-500 shadow-sm">
-              <Cloud className="w-7 h-7" />
+          <div className="flex items-center justify-center gap-4 mb-5">
+            <div className="w-12 h-12 bg-indigo-50 rounded-full flex items-center justify-center text-indigo-500 shadow-sm">
+              <Cloud className="w-6 h-6" />
             </div>
             <div className="text-slate-300">
-              <ArrowRight className={`w-6 h-6 ${inFlight ? 'animate-pulse text-indigo-400' : ''}`} />
+              <ArrowRight className={`w-5 h-5 ${inFlight ? 'animate-pulse text-indigo-400' : ''}`} />
             </div>
-            <div className="w-14 h-14 bg-emerald-50 rounded-full flex items-center justify-center text-emerald-500 shadow-sm">
-              <Calendar className="w-7 h-7" />
+            <div
+              className={`w-12 h-12 rounded-full flex items-center justify-center shadow-sm ${
+                job.provider === 'naver_caldav'
+                  ? 'bg-emerald-50 text-[#03C75A]'
+                  : 'bg-blue-50 text-blue-600'
+              }`}
+            >
+              <Calendar className="w-6 h-6" />
             </div>
           </div>
 
           {/* Title */}
           <div className="text-center mb-4">
-            <h3 className="text-xl font-bold text-slate-900">
-              {job.status === 'RUNNING' && '구글 캘린더로 일정 내보내는 중...'}
-              {job.status === 'PAUSED' && '이어서 진행하는 중...'}
+            <h3 className="text-lg md:text-xl font-bold text-slate-900">
+              {job.status === 'RUNNING' && runningTitle(job)}
+              {job.status === 'PAUSED' && `${providerName(job.provider)} 이어서 진행 대기...`}
               {job.status === 'SUCCEEDED' && job.failed === 0 && '모든 일정이 동기화되었습니다!'}
               {job.status === 'SUCCEEDED' && job.failed > 0 && '일부 일정 동기화 실패'}
               {job.status === 'FAILED' && '동기화 중 오류 발생'}
@@ -111,20 +197,20 @@ export function SyncProgressModal() {
             </h3>
 
             {job.total > 0 && (
-              <p className="text-sm font-medium text-slate-500 mt-2">
+              <p className="text-sm font-medium text-slate-500 mt-1.5">
                 {job.processed} / {job.total} ({percentage}%)
               </p>
             )}
 
             {inFlight && (
-              <p className="text-xs text-slate-400 mt-1.5">
-                창을 닫아도 동기화는 계속 진행됩니다.
+              <p className="text-xs text-slate-400 mt-1">
+                창을 닫아도 동기화는 서버에서 계속 진행됩니다.
               </p>
             )}
           </div>
 
           {/* Progress Bar */}
-          <div className="relative h-4 bg-slate-100 rounded-full overflow-hidden mb-4 shadow-inner">
+          <div className="relative h-3.5 bg-slate-100 rounded-full overflow-hidden mb-4 shadow-inner">
             <motion.div
               className={`absolute top-0 left-0 h-full rounded-full ${
                 job.status === 'FAILED'
@@ -146,7 +232,7 @@ export function SyncProgressModal() {
             )}
           </div>
 
-          {/* Stats — 합계가 처리 건수와 정확히 맞아떨어진다 */}
+          {/* 4-stat grid */}
           <div className="grid grid-cols-4 gap-1.5 text-[11px] font-medium text-slate-600 mb-4">
             <StatCell
               icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />}
@@ -156,12 +242,12 @@ export function SyncProgressModal() {
             <StatCell
               icon={<SkipForward className="w-3.5 h-3.5 text-blue-400" />}
               label="변경 없음"
-              value={job.skipped}
+              value={unchangedCount}
             />
             <StatCell
-              icon={<ListChecks className="w-3.5 h-3.5 text-slate-400" />}
-              label="할 일"
-              value={job.task_skipped}
+              icon={<Ban className="w-3.5 h-3.5 text-slate-400" />}
+              label="건너뜀"
+              value={skippedCount}
             />
             <StatCell
               icon={<XCircle className="w-3.5 h-3.5 text-red-400" />}
@@ -170,27 +256,53 @@ export function SyncProgressModal() {
             />
           </div>
 
+          {notBumpedCount > 0 && (
+            <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <span>
+                강제 재전송 중 Google에서 수정 시각이 갱신되지 않은 항목 {notBumpedCount}건이 있습니다(외부 미러에서는 변경으로 인식되지 않을 수 있습니다).
+              </span>
+            </div>
+          )}
+
+          {job.status === 'PAUSED' && (
+            <div className="mb-4 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2.5 text-xs text-indigo-900 flex items-center justify-between gap-2">
+              <span>실행 시간 분할로 잠시 멈췄습니다. 약 {pauseCountdown}초 후 자동 이어하기됩니다.</span>
+              <Button
+                size="sm"
+                onClick={() => void resume(job.connection_id ?? undefined)}
+                disabled={isSubmitting}
+                className="h-7 px-2.5 text-[11px] shrink-0"
+              >
+                지금 이어하기
+              </Button>
+            </div>
+          )}
+
           {/* 실시간 로그 피드 */}
           {recentLog.length > 0 && (
             <div className="bg-slate-900 rounded-lg p-3 mb-4 max-h-36 overflow-y-auto font-mono text-[11px] leading-relaxed scroll-smooth">
-              {recentLog.map((entry, idx) => (
-                <div
-                  key={`${entry.title}-${idx}`}
-                  className={`flex items-start gap-1.5 py-0.5 ${STATUS_CLASS[entry.status as LogStatus] ?? 'text-slate-400'}`}
-                >
-                  <span className="shrink-0">{STATUS_ICON[entry.status as LogStatus] ?? '•'}</span>
-                  <span className="truncate">
-                    &quot;{entry.title}&quot; → {STATUS_LABEL[entry.status as LogStatus] ?? entry.status}
-                    {entry.error && <span className="text-red-300 ml-1">({entry.error})</span>}
-                  </span>
-                </div>
-              ))}
+              {recentLog.map((entry, idx) => {
+                const st = (entry.status || entry.outcome || 'synced') as LogStatus
+                return (
+                  <div
+                    key={`${entry.title}-${idx}`}
+                    className={`flex items-start gap-1.5 py-0.5 ${STATUS_CLASS[st] ?? 'text-slate-400'}`}
+                  >
+                    <span className="shrink-0">{STATUS_ICON[st] ?? '•'}</span>
+                    <span className="truncate">
+                      &quot;{entry.title || '일정'}&quot; → {STATUS_LABEL[st] ?? st}
+                      {entry.error && <span className="text-red-300 ml-1">({entry.error})</span>}
+                    </span>
+                  </div>
+                )
+              })}
               <div ref={logEndRef} />
             </div>
           )}
 
           {job.status === 'SUCCEEDED' && job.failed === 0 && (
-            <div className="flex items-center justify-center gap-2 text-emerald-600 font-bold mb-2">
+            <div className="flex items-center justify-center gap-2 text-emerald-600 font-bold mb-2 text-sm">
               <CheckCircle2 className="w-5 h-5" />
               동기화가 성공적으로 완료되었습니다!
             </div>
@@ -210,28 +322,31 @@ export function SyncProgressModal() {
                 실패 사유 ({failedItems.length}건)
               </h4>
               <ul className="space-y-1.5">
-                {failedItems.map((item, idx) => (
-                  <li
-                    key={`${item.id}-${idx}`}
-                    className="text-xs text-slate-700 bg-white p-2 rounded shadow-sm border border-red-50"
-                  >
-                    <span className="font-semibold">{item.title}</span>
-                    <p className="text-red-500 mt-0.5 line-clamp-2">{item.error || '알 수 없는 오류'}</p>
-                  </li>
-                ))}
+                {failedItems.map((item, idx) => {
+                  const aid = item.activity_id || item.id || String(idx)
+                  return (
+                    <li
+                      key={`${aid}-${idx}`}
+                      className="text-xs text-slate-700 bg-white p-2 rounded shadow-sm border border-red-50"
+                    >
+                      <span className="font-semibold">{item.title || '일정'}</span>
+                      <p className="text-red-500 mt-0.5 line-clamp-2">{item.error || '알 수 없는 오류'}</p>
+                    </li>
+                  )
+                })}
               </ul>
             </div>
           )}
 
           {/* 액션 */}
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 space-y-2.5">
             {inFlight ? (
               <>
                 <Button onClick={closePanel} className="w-full bg-indigo-600 hover:bg-indigo-700">
                   백그라운드에서 계속하기
                 </Button>
                 <Button
-                  onClick={() => cancel(job.id)}
+                  onClick={() => void cancel(job.id, job.connection_id ?? undefined)}
                   disabled={isSubmitting}
                   variant="outline"
                   className="w-full"
@@ -243,7 +358,12 @@ export function SyncProgressModal() {
               <>
                 {failedItems.length > 0 && (
                   <Button
-                    onClick={() => retryFailed(failedItems.map((i) => i.id).filter(Boolean))}
+                    onClick={() =>
+                      void retryFailed(
+                        failedItems.map((i) => i.activity_id || i.id).filter((x): x is string => Boolean(x)),
+                        job.connection_id ?? undefined
+                      )
+                    }
                     disabled={isSubmitting}
                     className="w-full bg-indigo-600 hover:bg-indigo-700"
                   >
@@ -253,7 +373,9 @@ export function SyncProgressModal() {
                 )}
                 {(job.status === 'FAILED' || job.status === 'CANCELLED') && (
                   <Button
-                    onClick={() => start({ restart: true })}
+                    onClick={() =>
+                      void start({ restart: true, connectionId: job.connection_id ?? undefined })
+                    }
                     disabled={isSubmitting}
                     className="w-full bg-indigo-600 hover:bg-indigo-700"
                   >
@@ -291,26 +413,51 @@ function StatCell({ icon, label, value }: { icon: React.ReactNode; label: string
 }
 
 /**
- * 최소화했을 때 남는 플로팅 표시.
- * 작업이 살아 있는 동안 어느 화면에서도 진행률을 볼 수 있고, 눌러서 다시 펼친다.
+ * 최소화 플로팅 Pill (FAB 비충돌 좌표 + z-[55] 계층 준수).
+ * 2개 잡이 동시 진행 중일 때는 단일 합산 Pill로 묶는다.
  */
 export function SyncStatusPill() {
-  const job = useSyncJobStore((s) => s.job)
+  const jobsByConnection = useSyncJobStore((s) => s.jobsByConnection)
   const isPanelOpen = useSyncJobStore((s) => s.isPanelOpen)
   const openPanel = useSyncJobStore((s) => s.openPanel)
+  const viewMode = useCalendarStore((s) => s.viewMode)
 
-  const visible = !!job && isJobInFlight(job.status) && !isPanelOpen
-  const percentage = job && job.total > 0 ? Math.min(Math.round((job.processed / job.total) * 100), 100) : 0
+  const inFlightJobs = Object.values(jobsByConnection).filter((j) => isJobInFlight(j.status))
+  const visible = inFlightJobs.length > 0 && !isPanelOpen
+
+  const isCalendarView = ['monthly', 'weekly', 'list', 'semester'].includes(viewMode)
+  const positionClass = isCalendarView
+    ? 'bottom-[calc(9.5rem+env(safe-area-inset-bottom))] right-4 md:bottom-10 md:right-28'
+    : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 md:bottom-8 md:right-8'
+
+  let percentage = 0
+  let titleText = ''
+  let subtitleText = ''
+
+  if (inFlightJobs.length > 1) {
+    const sumTotal = inFlightJobs.reduce((acc, j) => acc + Math.max(j.total, 0), 0)
+    const sumProc = inFlightJobs.reduce((acc, j) => acc + Math.max(j.processed, 0), 0)
+    percentage = sumTotal > 0 ? Math.min(Math.round((sumProc / sumTotal) * 100), 100) : 0
+    titleText = `캘린더 ${inFlightJobs.length}곳 동기화 중 · ${percentage}%`
+    subtitleText = `${sumProc} / ${sumTotal}`
+  } else if (inFlightJobs.length === 1) {
+    const single = inFlightJobs[0]
+    percentage =
+      single.total > 0 ? Math.min(Math.round((single.processed / single.total) * 100), 100) : 0
+    const pName = single.provider === 'naver_caldav' ? '네이버 동기화' : '구글 동기화'
+    titleText = `${pName} ${percentage}%`
+    subtitleText = `${single.processed} / ${single.total}`
+  }
 
   return (
     <AnimatePresence>
-      {visible && job && (
+      {visible && (
         <motion.button
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 20 }}
-          onClick={openPanel}
-          className="fixed bottom-24 right-5 z-[90] flex items-center gap-3 pl-3 pr-4 py-2.5 bg-white/90 backdrop-blur-xl border border-slate-200 rounded-full shadow-lg hover:shadow-xl transition-shadow"
+          onClick={() => openPanel(jobSlotKey(inFlightJobs[0]))}
+          className={`fixed ${positionClass} z-[55] flex items-center gap-3 pl-3 pr-4 py-2.5 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-full shadow-lg hover:shadow-xl transition-shadow`}
         >
           <span className="relative flex items-center justify-center w-8 h-8">
             <svg className="w-8 h-8 -rotate-90" viewBox="0 0 32 32">
@@ -329,10 +476,8 @@ export function SyncStatusPill() {
             <RefreshCw className="absolute w-3.5 h-3.5 text-indigo-600 animate-spin" />
           </span>
           <span className="text-left">
-            <span className="block text-xs font-bold text-slate-800">구글 동기화 {percentage}%</span>
-            <span className="block text-[10px] text-slate-500">
-              {job.processed} / {job.total}
-            </span>
+            <span className="block text-xs font-bold text-slate-800">{titleText}</span>
+            <span className="block text-[10px] text-slate-500">{subtitleText}</span>
           </span>
         </motion.button>
       )}

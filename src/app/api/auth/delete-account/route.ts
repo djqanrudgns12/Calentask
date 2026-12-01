@@ -1,20 +1,24 @@
-import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { teardownAllConnectionsBeforeAccountDelete } from '@/lib/sync/worker'
 
-export async function POST(request: Request) {
+export async function POST() {
   try {
     const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: '인증되지 않은 사용자입니다.' }, { status: 401 })
     }
 
-    // Admin Client를 사용하여 사용자 삭제
-    // auth.users에서 삭제되면, public.users의 ON DELETE CASCADE 설정에 의해
-    // 해당 사용자의 모든 데이터(activities, templates 등)가 연쇄적으로 영구 삭제됩니다.
     const adminAuthClient = createAdminClient()
+
+    // D4: CASCADE 삭제 시 activities BEFORE DELETE 트리거 ↔ Outbox FK 충돌을 막기 위해 연결을 먼저 제거한다.
+    await teardownAllConnectionsBeforeAccountDelete(adminAuthClient, user.id)
+
     const { error: deleteError } = await adminAuthClient.auth.admin.deleteUser(user.id)
 
     if (deleteError) {

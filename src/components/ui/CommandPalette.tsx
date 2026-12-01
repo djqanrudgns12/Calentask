@@ -1,17 +1,51 @@
 'use client'
 
 import { Command } from 'cmdk'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { useArchiveStore } from '@/store/useArchiveStore'
 import { useCalendarStore } from '@/store/useCalendarStore'
-import { Calendar, Database, Search } from 'lucide-react'
+import { Calendar, Database, Search, Globe2, RefreshCw, Trash2 } from 'lucide-react'
 
 interface CommandPaletteProps {
   onOpenChange: (open: boolean) => void
 }
 
 export function CommandPalette({ onOpenChange }: CommandPaletteProps) {
+  const queryClient = useQueryClient()
   const { tabs, setActiveTabId } = useArchiveStore()
   const setViewMode = useCalendarStore(s => s.setViewMode)
+
+  const handleKickSyncNow = async () => {
+    onOpenChange(false)
+    const loadingId = toast.loading('외부 캘린더와 동기화하는 중...')
+    try {
+      const res = await fetch('/api/calendar/sync/kick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'refresh' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      toast.dismiss(loadingId)
+      if (!res.ok) {
+        toast.error(data.error || '외부 캘린더 동기화 요청에 실패했습니다.')
+        return
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['activities'] }),
+        queryClient.invalidateQueries({ queryKey: ['calendar-month'] }),
+        queryClient.invalidateQueries({ queryKey: ['syncConnections'] }),
+      ])
+      if ((data.changedCount ?? 0) > 0) {
+        toast.success(`동기화 완료: ${data.changedCount}건의 변경 사항을 반영했습니다.`)
+      } else {
+        toast.success('외부 캘린더와 이미 최신 상태입니다.')
+      }
+    } catch {
+      toast.dismiss(loadingId)
+      toast.error('네트워크 오류로 동기화에 실패했습니다.')
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[20vh] bg-slate-900/50 backdrop-blur-sm" onClick={() => onOpenChange(false)}>
@@ -54,6 +88,33 @@ export function CommandPalette({ onOpenChange }: CommandPaletteProps) {
             >
               <Database className="w-5 h-5 text-indigo-500" />
               아카이브 홈 이동
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                setViewMode('integrations')
+                onOpenChange(false)
+              }}
+              className="flex items-center gap-3 px-3 py-3 mt-1 rounded-xl text-foreground hover:bg-muted cursor-pointer font-medium aria-selected:bg-muted aria-selected:text-emerald-600 transition-colors"
+            >
+              <Globe2 className="w-5 h-5 text-emerald-500" />
+              외부 캘린더 연동
+            </Command.Item>
+            <Command.Item
+              onSelect={handleKickSyncNow}
+              className="flex items-center gap-3 px-3 py-3 mt-1 rounded-xl text-foreground hover:bg-muted cursor-pointer font-medium aria-selected:bg-muted aria-selected:text-indigo-600 transition-colors"
+            >
+              <RefreshCw className="w-5 h-5 text-indigo-500" />
+              지금 외부 캘린더 동기화
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                setViewMode('trash')
+                onOpenChange(false)
+              }}
+              className="flex items-center gap-3 px-3 py-3 mt-1 rounded-xl text-foreground hover:bg-muted cursor-pointer font-medium aria-selected:bg-muted aria-selected:text-rose-600 transition-colors"
+            >
+              <Trash2 className="w-5 h-5 text-rose-500" />
+              휴지통
             </Command.Item>
           </Command.Group>
 

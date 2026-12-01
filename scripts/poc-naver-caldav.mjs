@@ -18,7 +18,7 @@ const REQUEST_TIMEOUT_MS = 15_000
 
 const HELP_TEXT = `
 사용법:
-  node scripts/poc-naver-caldav.mjs [--read-only | --write] [--help]
+  node scripts/poc-naver-caldav.mjs [--read-only | --write | --extended] [--help]
 
 옵션:
   --read-only   (기본값) 100% 읽기 전용 프로브만 실행합니다.
@@ -26,6 +26,8 @@ const HELP_TEXT = `
                 7일 이내 calendar-query(ETag 개수만)를 점검합니다.
   --write       읽기 프로브 + 고유 테스트 일정 1건(calentask-poc-<uuid>) 왕복 검증 후
                 finally 블록에서 무조건 DELETE로 원복합니다.
+  --extended    --write + P3-0 확장 프로브(P-1~P-8: PROPFIND getetag, VALARM/LOCATION/ATTENDEE 보존,
+                반복 RRULE+EXDATE+RECURRENCE-ID+time-range, 유효 If-Match, multiget, 메타) 후 원복합니다.
   -h, --help    이 도움말을 표시하고 종료합니다.
 
 인증 입력:
@@ -52,13 +54,16 @@ function parseCliArgs(argv) {
     } else if (arg === '--write') {
       sawWrite = true
       mode = 'write'
+    } else if (arg === '--extended') {
+      sawWrite = true
+      mode = 'extended'
     } else {
       throw new Error(`알 수 없는 옵션입니다: ${arg}`)
     }
   }
 
   if (sawReadOnly && sawWrite) {
-    throw new Error('--read-only 와 --write 는 동시에 지정할 수 없습니다.')
+    throw new Error('--read-only 와 --write/--extended 는 동시에 지정할 수 없습니다.')
   }
 
   return { help: false, mode }
@@ -349,6 +354,55 @@ function buildPocIcs({ uid, summary, ymd, sequence }) {
   ].join('\r\n')
 }
 
+function buildPocExtendedIcs({ uid, summary, ymdMaster, ymdSecond, ymdExdate, sequence }) {
+  const stamp = formatIcalUtc(new Date())
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Calentask//Naver CalDAV PoC//KO',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VTIMEZONE',
+    'TZID:Asia/Seoul',
+    'BEGIN:STANDARD',
+    'DTSTART:19700101T000000',
+    'TZNAME:KST',
+    'TZOFFSETFROM:+0900',
+    'TZOFFSETTO:+0900',
+    'END:STANDARD',
+    'END:VTIMEZONE',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${stamp}`,
+    `SEQUENCE:${sequence}`,
+    `DTSTART;TZID=Asia/Seoul:${ymdMaster}T030000`,
+    `DTEND;TZID=Asia/Seoul:${ymdMaster}T033000`,
+    `SUMMARY:${summary}`,
+    'LOCATION:PoC 회의실 301호',
+    'ATTENDEE;CN=PoC Tester;PARTSTAT=NEEDS-ACTION:mailto:poc-noreply@example.invalid',
+    'RRULE:FREQ=DAILY;COUNT=4',
+    `EXDATE;TZID=Asia/Seoul:${ymdExdate}T030000`,
+    'STATUS:CONFIRMED',
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Reminder',
+    'TRIGGER:-PT15M',
+    'END:VALARM',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${stamp}`,
+    `SEQUENCE:${sequence}`,
+    `RECURRENCE-ID;TZID=Asia/Seoul:${ymdSecond}T030000`,
+    `DTSTART;TZID=Asia/Seoul:${ymdSecond}T040000`,
+    `DTEND;TZID=Asia/Seoul:${ymdSecond}T043000`,
+    `SUMMARY:${summary} (예외회차)`,
+    'STATUS:CONFIRMED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n')
+}
+
 async function run() {
   const { help, mode } = parseCliArgs(process.argv.slice(2))
   if (help) {
@@ -356,7 +410,15 @@ async function run() {
     return
   }
 
-  console.error(`\n[Calentask Naver CalDAV PoC] 실행 모드: ${mode === 'write' ? '읽기 + 1건 쓰기 왕복 후 자동 삭제(--write)' : '100% 읽기 전용(--read-only)'}`)
+  console.error(
+    `\n[Calentask Naver CalDAV PoC] 실행 모드: ${
+      mode === 'extended'
+        ? '읽기 + P-1~P-8 확장 왕복 후 자동 삭제(--extended)'
+        : mode === 'write'
+          ? '읽기 + 1건 쓰기 왕복 후 자동 삭제(--write)'
+          : '100% 읽기 전용(--read-only)'
+    }`
+  )
 
   const rawId = process.env.NAVER_ID?.trim() || (await promptLine('네이버 ID (예: myid 또는 myid@naver.com): '))
   const { shortId, fullEmail } = normalizeNaverId(rawId)
@@ -442,7 +504,7 @@ async function run() {
       calendarQuery7dEtagCount: null,
     },
     writeRoundTrip:
-      mode === 'write'
+      mode === 'write' || mode === 'extended'
         ? {
             attempted: false,
             targetCalendarAlias: null,
@@ -676,8 +738,8 @@ async function run() {
         summary.readQuery.calendarQuery7dEtagCount = parsedQuery.responses.filter((r) => r.etag).length
       }
 
-      // ── 5. (--write) 안전 쓰기 왕복 검증 ──
-      if (mode === 'write') {
+      // ── 5. (--write / --extended) 안전 쓰기 왕복 검증 ──
+      if (mode === 'write' || mode === 'extended') {
         const wr = summary.writeRoundTrip
         wr.attempted = true
         wr.targetCalendarAlias = targetCal.alias
@@ -758,6 +820,106 @@ async function run() {
             if (nextEtag) {
               wr.etagChangedAfterUpdate = Boolean(currentEtag && nextEtag !== currentEtag)
               currentEtag = nextEtag
+            }
+
+            if (mode === 'extended') {
+              // P-1~P-8 확장 실측 (고유 UID 1건 + finally DELETE 안전 규약 유지, 일정 내용 미출력)
+              const propZeroXml = `<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:" xmlns:CS="http://calendarserver.org/ns/" xmlns:A="http://apple.com/ns/ical/"><D:prop><D:getetag/><D:displayname/><A:calendar-color/></D:prop></D:propfind>`
+              const pRes = await davRequest('PROPFIND', resourceUrl, {
+                headers: { Depth: '0', 'Content-Type': 'application/xml; charset=utf-8' },
+                body: propZeroXml,
+              })
+              const cPropRes = await davRequest('PROPFIND', targetCal.href, {
+                headers: { Depth: '0', 'Content-Type': 'application/xml; charset=utf-8' },
+                body: propZeroXml,
+              })
+              const multigetXml = `<?xml version="1.0" encoding="utf-8"?><C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/><C:calendar-data/></D:prop><D:href>${new URL(resourceUrl).pathname}</D:href></C:calendar-multiget>`
+              const mgRes = await davRequest('REPORT', targetCal.href, {
+                headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
+                body: multigetXml,
+              })
+              const mgParsed = parseMultistatus(mgRes.body, targetCal.href)
+              const pParsed = parseMultistatus(pRes.body, resourceUrl)
+              const cParsed = parseMultistatus(cPropRes.body, targetCal.href)
+
+              const validMatchHeaders = { 'Content-Type': 'text/calendar; charset=utf-8' }
+              if (currentEtag) validMatchHeaders['If-Match'] = currentEtag
+              const validMatchRes = currentEtag
+                ? await davRequest('PUT', resourceUrl, {
+                    headers: validMatchHeaders,
+                    body: buildPocIcs({ uid, summary: updatedSummary, ymd, sequence: 2 }),
+                  })
+                : null
+
+              if (validMatchRes?.etag) currentEtag = validMatchRes.etag
+
+              // P-4 / P-5: VALARM + LOCATION + ATTENDEE + 반복(RRULE+EXDATE+RECURRENCE-ID) + 과거 시작 time-range
+              const ymdMaster = getKstYmdAfterDays(-3)
+              const ymdSecond = getKstYmdAfterDays(-2)
+              const ymdExdate = getKstYmdAfterDays(-1)
+              const extIcs = buildPocExtendedIcs({
+                uid,
+                summary: '[Calentask PoC] 확장반복테스트',
+                ymdMaster,
+                ymdSecond,
+                ymdExdate,
+                sequence: 3,
+              })
+              const extPutHeaders = { 'Content-Type': 'text/calendar; charset=utf-8' }
+              if (currentEtag) extPutHeaders['If-Match'] = currentEtag
+              const extPutRes = await davRequest('PUT', resourceUrl, {
+                headers: extPutHeaders,
+                body: extIcs,
+              })
+              if (extPutRes.etag) currentEtag = extPutRes.etag
+
+              const extGetRes = await davRequest('GET', resourceUrl)
+              if (extGetRes.etag) currentEtag = extGetRes.etag
+              const extUnfolded = (extGetRes.body || '').replace(/\r?\n[ \t]/g, '')
+
+              // 오늘 ~ +3일 time-range 조회로 3일 전 시작 반복이 반환되는지 확인(ETag만 요청)
+              const rangeStart = new Date()
+              const rangeEnd = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+              const recurQueryXml = `<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop><D:getetag/></D:prop>
+  <C:filter>
+    <C:comp-filter name="VCALENDAR">
+      <C:comp-filter name="VEVENT">
+        <C:time-range start="${formatIcalUtc(rangeStart)}" end="${formatIcalUtc(rangeEnd)}"/>
+      </C:comp-filter>
+    </C:comp-filter>
+  </C:filter>
+</C:calendar-query>`
+              const recurQueryRes = await davRequest('REPORT', targetCal.href, {
+                headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
+                body: recurQueryXml,
+              })
+              const recurQueryParsed = parseMultistatus(recurQueryRes.body, targetCal.href)
+              const targetPathname = new URL(resourceUrl).pathname
+              const pastMasterMatchedInWindow = recurQueryParsed.responses.some(
+                (r) => r.href && new URL(r.href).pathname === targetPathname
+              )
+
+              summary.extended = {
+                p1_propfindGetetagPresent: Boolean(pParsed.responses[0]?.etag),
+                p4_extPutStatus: extPutRes.status,
+                p4_preservedLocation: /LOCATION:/i.test(extUnfolded),
+                p4_preservedAttendee: /ATTENDEE[;:]/i.test(extUnfolded),
+                p4_preservedValarm: /BEGIN:VALARM/i.test(extUnfolded),
+                p5_preservedRrule: /RRULE:/i.test(extUnfolded),
+                p5_preservedExdate: /EXDATE[;:]/i.test(extUnfolded),
+                p5_preservedRecurrenceId: /RECURRENCE-ID[;:]/i.test(extUnfolded),
+                p5_pastMasterMatchedInFutureWindow: pastMasterMatchedInWindow,
+                p6_validIfMatchStatus: validMatchRes ? validMatchRes.status : null,
+                p7_multigetStatus: mgRes.status,
+                p7_multigetReturnedData: Boolean(
+                  mgParsed.responses[0]?.rawXml?.includes('calendar-data') || mgRes.body.includes('calendar-data')
+                ),
+                p8_hasDisplayName: Boolean(cPropRes.body.includes('displayname')),
+                p8_hasCalendarColor: Boolean(cPropRes.body.includes('calendar-color')),
+                p8_calendarCount: cParsed.responses.length,
+              }
             }
           }
         } catch (err) {

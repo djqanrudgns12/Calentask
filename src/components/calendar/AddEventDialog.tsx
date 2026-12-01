@@ -5,10 +5,11 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { X, Plus, Pencil, Zap, Link as LinkIcon, Image as ImageIcon, FileText, Paperclip, ToggleRight, Play, Square, Clock, Tag, Palette, AlignLeft, Upload, Bell, RefreshCcw } from 'lucide-react'
-import { useCategories, useCreateActivity, useUpdateActivity, useCreateCategory, useDeleteCategory } from '@/hooks/useCalendarQueries'
-import { updateRecurringActivity } from '@/app/actions/calendar'
+import { X, Plus, Pencil, Zap, Link as LinkIcon, Image as ImageIcon, FileText, Paperclip, ToggleRight, Play, Square, Clock, Tag, Palette, AlignLeft, Upload, Bell, RefreshCcw, Lock, AlertTriangle } from 'lucide-react'
+import { useCategories, useCreateActivity, useUpdateActivity, useUpdateRecurringActivity, useCreateCategory, useDeleteCategory } from '@/hooks/useCalendarQueries'
 import { format, parseISO } from 'date-fns'
+import { describeRRuleKo, isSimpleRRule, parseMasterActivityId } from '@/lib/sync/rrule'
+import { toZonedYmd } from '@/lib/google/eventTime'
 import { Popover, PopoverContent, PopoverTrigger, PopoverHeader, PopoverTitle } from '@/components/ui/popover'
 import { createClient } from '@/lib/supabase/client'
 import { useActivityTemplates } from '@/hooks/useInsightsQueries'
@@ -105,9 +106,13 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [recurrence, setRecurrence] = useState<string>('NONE')
+  const [originalRawRRule, setOriginalRawRRule] = useState<string | null>(null)
   const [isRecurrenceOpen, setIsRecurrenceOpen] = useState(false)
   const [editMode, setEditMode] = useState<'THIS_EVENT' | 'THIS_AND_FOLLOWING' | 'ALL_EVENTS'>('THIS_EVENT')
   const [originalStartTime, setOriginalStartTime] = useState<string | null>(null)
+  const [isAddingLink, setIsAddingLink] = useState(false)
+  const [newLinkUrl, setNewLinkUrl] = useState('')
+  const [newLinkName, setNewLinkName] = useState('')
 
   /* ── 자동 시간 교정 ── */
   useEffect(() => {
@@ -128,16 +133,37 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
   const { data: templates = [] } = useActivityTemplates()
   const { mutate: createActivity, isPending: isCreating } = useCreateActivity()
   const { mutate: updateActivity, isPending: isUpdating } = useUpdateActivity()
+  const { mutateAsync: updateRecurring, isPending: isUpdatingRecurring } = useUpdateRecurringActivity()
   const { mutate: createCategory } = useCreateCategory()
   const { mutate: deleteCategory } = useDeleteCategory()
 
   /* ── 초기화 ── */
   useEffect(() => {
     if (!isAddEventOpen) return
+    setIsAddingLink(false)
+    setNewLinkUrl('')
+    setNewLinkName('')
     if (editingEvent) {
-      const s = parseISO(editingEvent.start_time), e = parseISO(editingEvent.end_time)
-      setStartDate(format(s, 'yyyy-MM-dd')); setStartTime(format(s, 'HH:mm'))
-      setEndDate(format(e, 'yyyy-MM-dd')); setEndTime(format(e, 'HH:mm'))
+      const s = parseISO(editingEvent.start_time)
+      const e = parseISO(editingEvent.end_time)
+      setStartDate(editingEvent.is_all_day ? toZonedYmd(editingEvent.start_time, 'Asia/Seoul') : format(s, 'yyyy-MM-dd'))
+      setStartTime(format(s, 'HH:mm'))
+      // 종일 다중일 이벤트는 end_time이 +1일 00:00 또는 해당일 23:59:59일 수 있음
+      if (editingEvent.is_all_day) {
+        const endDateIso = editingEvent.end_time
+        const kstHhMm = new Date(Date.parse(endDateIso) + 9 * 60 * 60 * 1000).toISOString().slice(11, 19)
+        const kstEndYmd = toZonedYmd(endDateIso, 'Asia/Seoul')
+        const kstStartYmd = toZonedYmd(editingEvent.start_time, 'Asia/Seoul')
+        if (kstHhMm === '00:00:00' && kstEndYmd > kstStartYmd) {
+          const prevDay = new Date(Date.parse(`${kstEndYmd}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+          setEndDate(prevDay >= kstStartYmd ? prevDay : kstStartYmd)
+        } else {
+          setEndDate(kstEndYmd >= kstStartYmd ? kstEndYmd : kstStartYmd)
+        }
+      } else {
+        setEndDate(format(e, 'yyyy-MM-dd'))
+      }
+      setEndTime(format(e, 'HH:mm'))
       setTitle(editingEvent.title); setIsAllDay(editingEvent.is_all_day)
       setSelectedCategories(editingEvent.categories?.map(c => c.id) || [])
       setCustomColor(editingEvent.hex_color); setMemo(editingEvent.memo || '')
@@ -150,19 +176,25 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       setReminderMinutes(initialReminder)
       setIsAddingCategory(false); setNewCategoryName('')
       
-      // 반복 일정 상태 초기화
-      const rrule = (editingEvent as any).recurrence_rule
+      // 반복 일정 상태 초기화 (단순 4종 외 복합 RRULE은 KEEP_ORIGINAL로 보존)
+      const rrule = editingEvent.recurrence_rule || null
+      setOriginalRawRRule(rrule)
       if (rrule) {
-        if (rrule.includes('DAILY')) setRecurrence('DAILY')
-        else if (rrule.includes('WEEKLY')) setRecurrence('WEEKLY')
-        else if (rrule.includes('MONTHLY')) setRecurrence('MONTHLY')
-        else if (rrule.includes('YEARLY')) setRecurrence('YEARLY')
-        else setRecurrence('NONE')
+        if (!isSimpleRRule(rrule)) {
+          setRecurrence('KEEP_ORIGINAL')
+        } else {
+          const upper = rrule.toUpperCase()
+          if (upper.includes('FREQ=DAILY')) setRecurrence('DAILY')
+          else if (upper.includes('FREQ=WEEKLY')) setRecurrence('WEEKLY')
+          else if (upper.includes('FREQ=MONTHLY')) setRecurrence('MONTHLY')
+          else if (upper.includes('FREQ=YEARLY')) setRecurrence('YEARLY')
+          else setRecurrence('KEEP_ORIGINAL')
+        }
       } else {
         setRecurrence('NONE')
       }
       setEditMode('THIS_EVENT')
-      setOriginalStartTime((editingEvent as any).original_start_time || editingEvent.start_time)
+      setOriginalStartTime(editingEvent.original_start_time || editingEvent.start_time)
     } else {
       let iS: Date | null = null, iE: Date | null = null
       if (prefillEventData?.start_time) { iS = new Date(prefillEventData.start_time); iE = new Date(iS.getTime() + 3600000) }
@@ -187,6 +219,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       setCustomColor(null); setMemo(prefillEventData?.memo || ''); setTemplateId(null)
       setAttachments([]); setIsAddingCategory(false); setNewCategoryName(''); setIsTemplateOpen(false)
       setReminderMinutes(null)
+      setOriginalRawRRule(null)
       setIsAlsoAgenda(false); setRecurrence('NONE'); setEditMode('THIS_EVENT'); setOriginalStartTime(null)
     }
   }, [isAddEventOpen, addEventDate, prefillEventData, editingEvent])
@@ -206,15 +239,18 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
   const handleAddCategorySubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!newCategoryName.trim()) return
-    if (categories.some(c => c.name === newCategoryName.trim())) return alert('이미 존재하는 카테고리 이름입니다.')
+    if (categories.some(c => c.name === newCategoryName.trim())) {
+      toast.error('이미 존재하는 카테고리 이름입니다.')
+      return
+    }
     const used = categories.map(c => c.hex_color), avail = COLOR_SWATCHES.filter(c => !used.includes(c))
     createCategory({ name: newCategoryName.trim(), hexColor: avail[0] || '#007AFF' })
     setNewCategoryName(''); setIsAddingCategory(false)
   }
   const handleDeleteCategory = (e: React.MouseEvent, id: string) => {
     e.stopPropagation()
-    if (!window.confirm('정말 이 카테고리를 삭제하시겠습니까?')) return
     deleteCategory(id); setSelectedCategories(p => p.filter(c => c !== id))
+    toast.success('카테고리를 삭제했습니다.')
   }
   const handleLoadTemplate = (t: ActivityTemplate) => {
     setTitle(t.title)
@@ -228,11 +264,16 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
     setIsTemplateOpen(false)
   }
 
-  const handleAddLink = () => {
-    const url = prompt('링크 URL을 입력하세요')
-    if (!url) return
-    const name = prompt('링크 이름을 입력하세요', '새 링크') || '링크'
-    setAttachments(p => [...p, { id: crypto.randomUUID(), type: 'link', url, name }])
+  const handleAddLinkSubmit = () => {
+    const trimmedUrl = newLinkUrl.trim()
+    if (!trimmedUrl) {
+      toast.error('링크 URL을 입력해 주세요.')
+      return
+    }
+    setAttachments(p => [...p, { id: crypto.randomUUID(), type: 'link', url: trimmedUrl, name: newLinkName.trim() || '링크' }])
+    setNewLinkUrl('')
+    setNewLinkName('')
+    setIsAddingLink(false)
   }
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -261,7 +302,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       setAttachments(p => [...p, { id: crypto.randomUUID(), type, url: publicUrl, name: file.name }])
     } catch (error) {
       console.error('Upload error:', error)
-      alert('파일 업로드에 실패했습니다.')
+      toast.error('파일 업로드에 실패했습니다.')
     } finally {
       setIsUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -270,9 +311,16 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault()
+    if (!title.trim()) {
+      toast.error('일정 제목을 입력해 주세요.')
+      return
+    }
     const sO = isAllDay ? new Date(`${startDate}T00:00:00`) : new Date(`${startDate}T${startTime}:00`)
-    const eO = isAllDay ? new Date(`${startDate}T23:59:59`) : new Date(`${endDate}T${endTime}:00`)
-    if (sO.getTime() >= eO.getTime()) return alert('종료는 시작보다 이후여야 합니다.')
+    const eO = isAllDay ? new Date(`${endDate}T23:59:59`) : new Date(`${endDate}T${endTime}:00`)
+    if (sO.getTime() >= eO.getTime()) {
+      toast.error('종료는 시작보다 이후여야 합니다.')
+      return
+    }
 
     const reminders = reminderMinutes !== null ? [{ method: 'popup', minutes: reminderMinutes }] : []
     const payload = { title, start_time: sO.toISOString(), end_time: eO.toISOString(), is_all_day: isAllDay, type: 'EVENT' as const, memo, hex_color: customColor, template_id: templateId, attachments, reminders, parent_activity_id: null, original_start_time: null }
@@ -293,6 +341,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
 
     const getRRuleString = (type: string) => {
       switch(type) {
+        case 'KEEP_ORIGINAL': return originalRawRRule
         case 'DAILY': return 'FREQ=DAILY'
         case 'WEEKLY': return 'FREQ=WEEKLY'
         case 'MONTHLY': return 'FREQ=MONTHLY'
@@ -303,11 +352,16 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
     const finalPayload = { ...payload, recurrence_rule: getRRuleString(recurrence) }
 
     if (editingEvent) {
-      if ((editingEvent as any).recurrence_rule || (editingEvent as any).parent_activity_id) {
-        // 합성 ID(예: uuid_timestamp)인 경우 실제 부모 ID를 추출
-        const realId = editingEvent.id.includes('_') ? editingEvent.id.split('_').slice(0, 5).join('-') : editingEvent.id
-        // Use custom action for recurring events
-        updateRecurringActivity(realId, finalPayload as any, selectedCategories, editMode, originalStartTime!).then(() => onSuccessAction()).catch(e => toast.error(e.message))
+      if (editingEvent.recurrence_rule || editingEvent.parent_activity_id) {
+        // 합성 ID(예: uuid_timestamp)인 경우 split('_')[0]으로 실제 마스터 ID 추출 (P0)
+        const realId = parseMasterActivityId(editingEvent.id)
+        updateRecurring({
+          activityId: realId,
+          payload: finalPayload as any,
+          categoryIds: selectedCategories,
+          editMode,
+          originalStartTime: originalStartTime!,
+        }).then(() => onSuccessAction()).catch(err => toast.error(err.message))
       } else {
         updateActivity({ id: editingEvent.id, payload: finalPayload, categoryIds: selectedCategories }, { onSuccess: onSuccessAction })
       }
@@ -341,28 +395,62 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
 
         {/* ── SCROLL AREA ── */}
         <div ref={scrollRef} onFocusCapture={handleFocusScroll} className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-4 hide-scrollbar">
-
-
-          {editingEvent && ((editingEvent as any).recurrence_rule || (editingEvent as any).parent_activity_id) && (
-            <div className={`${CARD} px-5 py-4 bg-orange-50/50 border-orange-100/50`}>
-              <span className={`${LABEL} block mb-3 text-orange-800`}><RefreshCcw className="w-4 h-4 mr-1.5 text-orange-600" />반복 일정 수정 옵션</span>
-              <div className="flex flex-col gap-2">
-                {[
-                  { value: 'THIS_EVENT', label: '이 회차만', desc: '선택한 일정만 예외로 수정합니다.' },
-                  { value: 'THIS_AND_FOLLOWING', label: '이후 모든 일정', desc: '이 일정을 포함해 앞으로의 일정을 수정합니다.' },
-                  { value: 'ALL_EVENTS', label: '모든 일정', desc: '과거와 미래의 모든 일정을 한 번에 수정합니다.' }
-                ].map(opt => (
-                  <label key={opt.value} className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${editMode === opt.value ? 'bg-white border-orange-300 shadow-sm' : 'bg-transparent border-transparent hover:bg-orange-100/50'}`}>
-                    <input type="radio" name="editMode" value={opt.value} checked={editMode === opt.value} onChange={() => setEditMode(opt.value as any)} className="mt-0.5 accent-orange-500" />
-                    <div className="flex flex-col">
-                      <span className="text-[13px] font-bold text-orange-900">{opt.label}</span>
-                      <span className="text-[11px] text-orange-700/80 mt-0.5">{opt.desc}</span>
-                    </div>
-                  </label>
-                ))}
-              </div>
+          {editingEvent?.isReadOnly && editingEvent.calendar_source !== 'academic' && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 flex items-start gap-2">
+              <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <span>
+                읽기 전용 외부 캘린더 일정입니다. 수정·삭제는 Calentask에만 반영되며 원격 변경 시 덮어쓰일 수 있습니다.
+              </span>
             </div>
           )}
+
+          {editingEvent && (editingEvent.recurrence_rule || editingEvent.parent_activity_id) && (() => {
+            const exceptionTotal = (editingEvent.overrideCount ?? 0) + (editingEvent.exdateCount ?? 0)
+            const isFirstOcc = Boolean(
+              !editingEvent.parent_activity_id &&
+              !editingEvent.id.includes('_') &&
+              editingEvent.start_time === (editingEvent.original_start_time || editingEvent.start_time)
+            )
+            const nextRule = recurrence === 'KEEP_ORIGINAL' ? originalRawRRule : (recurrence === 'NONE' ? null : `FREQ=${recurrence}`)
+            const shapeChanged = nextRule !== originalRawRRule || isAllDay !== editingEvent.is_all_day
+
+            return (
+              <div className={`${CARD} px-5 py-4 bg-orange-50/50 border-orange-100/50`}>
+                <span className={`${LABEL} block mb-3 text-orange-800`}><RefreshCcw className="w-4 h-4 mr-1.5 text-orange-600" />반복 일정 수정 옵션</span>
+                <div className="flex flex-col gap-2">
+                  {[
+                    { value: 'THIS_EVENT', label: '이 회차만', desc: '선택한 일정만 예외로 수정합니다.' },
+                    {
+                      value: 'THIS_AND_FOLLOWING',
+                      label: '이후 모든 일정',
+                      desc: isFirstOcc
+                        ? "첫 번째 회차이므로 '모든 일정' 수정으로 적용됩니다."
+                        : shapeChanged
+                          ? exceptionTotal > 0
+                            ? `형태 변경 시 이후 개별 수정/삭제된 회차 ${exceptionTotal}건이 초기화됩니다.`
+                            : '이 회차부터 새로운 반복 일정으로 분리합니다.'
+                          : '이후 개별 수정·삭제 기록도 새 반복 일정으로 함께 옮겨집니다.',
+                    },
+                    {
+                      value: 'ALL_EVENTS',
+                      label: '모든 일정',
+                      desc: shapeChanged && exceptionTotal > 0
+                        ? `반복 형태/시간을 바꾸면 개별 수정/삭제된 회차 ${exceptionTotal}건이 초기화됩니다.`
+                        : '과거와 미래의 모든 일정을 한 번에 수정합니다.',
+                    }
+                  ].map(opt => (
+                    <label key={opt.value} className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${editMode === opt.value ? 'bg-white border-orange-300 shadow-sm' : 'bg-transparent border-transparent hover:bg-orange-100/50'}`}>
+                      <input type="radio" name="editMode" value={opt.value} checked={editMode === opt.value} onChange={() => setEditMode(opt.value as any)} className="mt-0.5 accent-orange-500" />
+                      <div className="flex flex-col">
+                        <span className="text-[13px] font-bold text-orange-900">{opt.label}</span>
+                        <span className="text-[11px] text-orange-700/80 mt-0.5">{opt.desc}</span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )
+          })()}
 
           {/* ▸ 제목 카드 */}
           <div className={`${CARD} px-5 py-4 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-shadow`}>
@@ -398,12 +486,12 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
               </div>
             </div>
 
-            {/* 종료 — flex-nowrap 강제, 모바일 대응을 위한 달력 아이콘 및 여백 최소화 */}
-            <div className={`flex items-center justify-between py-3 ${!isAllDay ? '' : 'opacity-40 pointer-events-none'}`} style={{ borderBottom: !isAllDay ? '1px solid rgba(0,0,0,0.04)' : 'none' }}>
+            {/* 종료 — 종일 다중일 편집 허용 */}
+            <div className="flex items-center justify-between py-3" style={{ borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
               <span className={`${LABEL} shrink-0 min-w-[44px]`}><Square className="w-3.5 h-3.5 mr-1 md:mr-1.5 text-muted-foreground" />종료</span>
               <div className="flex items-center gap-1 sm:gap-2 flex-nowrap shrink-0">
-                <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required={!isAllDay} disabled={isAllDay}
-                  className="bg-muted/60 hover:bg-muted text-foreground font-medium text-[12px] sm:text-[13px] tracking-tight rounded-xl px-1.5 sm:px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 disabled:opacity-50 transition-colors w-[110px] sm:w-[125px] shrink-0 [&::-webkit-calendar-picker-indicator]:scale-[0.8] [&::-webkit-calendar-picker-indicator]:-ml-1.5" />
+                <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required
+                  className="bg-muted/60 hover:bg-muted text-foreground font-medium text-[12px] sm:text-[13px] tracking-tight rounded-xl px-1.5 sm:px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-colors w-[110px] sm:w-[125px] shrink-0 [&::-webkit-calendar-picker-indicator]:scale-[0.8] [&::-webkit-calendar-picker-indicator]:-ml-1.5" />
                 {!isAllDay && (
                   <div className="w-[90px] sm:w-[105px] shrink-0">
                     <TimeSelect value={endTime} onChange={setEndTime} required className="!w-full !h-[34px] !text-[12px] sm:!text-[13px] !rounded-xl !bg-muted/60 hover:!bg-muted !border-0 transition-colors" />
@@ -413,25 +501,54 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
             </div>
 
 
-            {/* 반복 옵션 */}
-            <div className="flex items-center justify-between pt-3 pb-1" style={{ borderTop: '1px solid rgba(0,0,0,0.04)' }}>
-              <span className={LABEL}><RefreshCcw className="w-4 h-4 mr-1.5 text-muted-foreground" />반복</span>
-              <Popover open={isRecurrenceOpen} onOpenChange={setIsRecurrenceOpen}>
-                <PopoverTrigger render={
-                  <button type="button" className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-bold bg-muted/60 hover:bg-muted text-foreground rounded-xl transition-colors">
-                    {recurrence === 'NONE' ? '반복 안 함' : recurrence === 'DAILY' ? '매일' : recurrence === 'WEEKLY' ? '매주' : recurrence === 'MONTHLY' ? '매월' : '매년'}
-                    <span className="text-[10px] opacity-60">▼</span>
-                  </button>
-                } />
-                <PopoverContent align="end" className="w-40 p-1.5 shadow-xl border-border rounded-2xl bg-card z-[110]">
-                  {['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].map(r => (
-                    <button key={r} type="button" onClick={() => { setRecurrence(r); setIsRecurrenceOpen(false) }}
-                      className={`w-full text-left px-3 py-2 text-[13px] font-semibold rounded-xl transition-colors ${recurrence === r ? 'bg-[#007AFF]/10 text-[#007AFF]' : 'hover:bg-muted text-foreground'}`}>
-                      {r === 'NONE' ? '반복 안 함' : r === 'DAILY' ? '매일' : r === 'WEEKLY' ? '매주' : r === 'MONTHLY' ? '매월' : '매년'}
+            {/* 반복 옵션 (복합 RRULE KEEP_ORIGINAL 지원) */}
+            <div className="pt-3 pb-1" style={{ borderTop: '1px solid rgba(0,0,0,0.04)' }}>
+              <div className="flex items-center justify-between">
+                <span className={LABEL}><RefreshCcw className="w-4 h-4 mr-1.5 text-muted-foreground" />반복</span>
+                <Popover open={isRecurrenceOpen} onOpenChange={setIsRecurrenceOpen}>
+                  <PopoverTrigger render={
+                    <button type="button" className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-bold bg-muted/60 hover:bg-muted text-foreground rounded-xl transition-colors max-w-[230px] truncate">
+                      <span className="truncate">
+                        {recurrence === 'KEEP_ORIGINAL'
+                          ? `기존 유지 (${describeRRuleKo(originalRawRRule)})`
+                          : recurrence === 'NONE'
+                            ? '반복 안 함'
+                            : recurrence === 'DAILY'
+                              ? '매일'
+                              : recurrence === 'WEEKLY'
+                                ? '매주'
+                                : recurrence === 'MONTHLY'
+                                  ? '매월'
+                                  : '매년'}
+                      </span>
+                      <span className="text-[10px] opacity-60 shrink-0">▼</span>
                     </button>
-                  ))}
-                </PopoverContent>
-              </Popover>
+                  } />
+                  <PopoverContent align="end" className="w-56 p-1.5 shadow-xl border-border rounded-2xl bg-card z-[110]">
+                    {originalRawRRule && !isSimpleRRule(originalRawRRule) && (
+                      <button
+                        type="button"
+                        onClick={() => { setRecurrence('KEEP_ORIGINAL'); setIsRecurrenceOpen(false) }}
+                        className={`w-full text-left px-3 py-2 text-[12px] font-semibold rounded-xl transition-colors ${recurrence === 'KEEP_ORIGINAL' ? 'bg-[#007AFF]/10 text-[#007AFF]' : 'hover:bg-muted text-foreground'}`}
+                      >
+                        기존 반복 규칙 유지 ({describeRRuleKo(originalRawRRule)})
+                      </button>
+                    )}
+                    {['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].map(r => (
+                      <button key={r} type="button" onClick={() => { setRecurrence(r); setIsRecurrenceOpen(false) }}
+                        className={`w-full text-left px-3 py-2 text-[13px] font-semibold rounded-xl transition-colors ${recurrence === r ? 'bg-[#007AFF]/10 text-[#007AFF]' : 'hover:bg-muted text-foreground'}`}>
+                        {r === 'NONE' ? '반복 안 함' : r === 'DAILY' ? '매일' : r === 'WEEKLY' ? '매주' : r === 'MONTHLY' ? '매월' : '매년'}
+                      </button>
+                    ))}
+                  </PopoverContent>
+                </Popover>
+              </div>
+              {originalRawRRule && !isSimpleRRule(originalRawRRule) && recurrence !== 'KEEP_ORIGINAL' && (
+                <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800 flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                  <span>외부 복합 반복 규칙({describeRRuleKo(originalRawRRule)})이 단순 반복 설정으로 대체됩니다.</span>
+                </div>
+              )}
             </div>
 
             {/* 소요시간 */}
@@ -623,13 +740,34 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                     className="flex items-center gap-2 px-3 py-2 text-[13px] font-medium rounded-lg hover:bg-muted transition-colors text-foreground">
                     <Upload className="w-4 h-4" /> 내 컴퓨터에서 업로드
                   </button>
-                  <button type="button" onClick={handleAddLink}
+                  <button type="button" onClick={() => setIsAddingLink((v) => !v)}
                     className="flex items-center gap-2 px-3 py-2 text-[13px] font-medium rounded-lg hover:bg-muted transition-colors text-foreground">
                     <LinkIcon className="w-4 h-4" /> URL 링크 추가
                   </button>
                 </div>
               </PopoverContent>
             </Popover>
+            {isAddingLink && (
+              <div className="mt-2 p-3 rounded-xl border border-border bg-muted/30 space-y-2">
+                <Input
+                  value={newLinkUrl}
+                  onChange={(e) => setNewLinkUrl(e.target.value)}
+                  placeholder="https://example.com"
+                  className="h-8 text-xs"
+                />
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={newLinkName}
+                    onChange={(e) => setNewLinkName(e.target.value)}
+                    placeholder="링크 이름 (예: 회의록)"
+                    className="h-8 text-xs flex-1"
+                  />
+                  <Button type="button" size="sm" onClick={handleAddLinkSubmit} className="h-8 px-3 text-xs">
+                    추가
+                  </Button>
+                </div>
+              </div>
+            )}
             <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" />
           </div>
 
@@ -656,9 +794,9 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
             className="text-muted-foreground hover:text-foreground hover:bg-muted rounded-full px-5 h-10 text-[15px] font-medium">
             취소
           </Button>
-          <Button type="button" onClick={() => handleSubmit()} disabled={isCreating || isUpdating}
+          <Button type="button" onClick={() => handleSubmit()} disabled={isCreating || isUpdating || isUpdatingRecurring}
             className="bg-[#007AFF] hover:bg-[#0056b3] text-white rounded-full px-7 h-10 text-[15px] font-bold shadow-lg shadow-[#007AFF]/25 transition-all active:scale-95 disabled:opacity-50">
-            {isCreating || isUpdating ? '저장 중...' : '저장'}
+            {isCreating || isUpdating || isUpdatingRecurring ? '저장 중...' : '저장'}
           </Button>
         </div>
       </DialogContent>

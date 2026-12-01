@@ -1,154 +1,227 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, ChevronLeft, ChevronRight, Smartphone, Monitor, Check } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Smartphone, Monitor, Check, AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import type { SyncMode } from '@/app/actions/syncIntegrations'
 
 type GuideType = 'ios' | 'android' | 'desktop' | null
+type GuideMockupSpec = {
+  kind: 'setup' | 'warning' | 'ios' | 'android' | 'desktop'
+  step: number
+}
+
+interface GuideStep {
+  title: string
+  content: string
+  mockup: GuideMockupSpec
+}
 
 interface Props {
   type: GuideType
+  syncMode?: SyncMode
   isOpen: boolean
   onClose: () => void
 }
 
-// ─────────────────────────────────────────────────────────
-// 가이드 데이터: 각 플랫폼 7단계
-// 대본은 초등교사/직장인 대상 — 정중하고 명확한 존댓말 톤
-// step 0~2: 공통 (네이버 캘린더 설치 + 구글 연동)
-// step 3~6: 플랫폼별 (위젯 설치)
-// ─────────────────────────────────────────────────────────
-const GUIDE_DATA = {
-  ios: {
-    icon: Smartphone,
-    title: 'iOS 위젯 연동 가이드',
-    color: 'from-blue-600 to-indigo-600',
-    steps: [
-      {
-        title: '네이버 캘린더 앱을 설치해 주세요',
-        content:
-          'App Store에서 **네이버 캘린더**를 검색하여 설치합니다.\n\n설치가 완료되면 앱을 열고 **네이버 아이디로 로그인**해 주세요.\n\n💡 *이미 설치되어 있다면 이 단계는 건너뛰셔도 됩니다.*',
-      },
-      {
-        title: '구글 캘린더와 연결해 주세요',
-        content:
-          '네이버 캘린더 앱에서 아래 순서대로 진행해 주세요.\n\n① 왼쪽 상단 **☰ 메뉴** 아이콘을 누릅니다.\n② 메뉴 하단의 **⚙️ 설정**을 누릅니다.\n③ **캘린더 계정 추가하기**를 누릅니다.\n④ 목록에서 **Google**을 선택합니다.\n⑤ Calentask에 연동한 **동일한 구글 계정**으로 로그인합니다.\n\n⚠️ *반드시 Calentask에 연결한 구글 계정과 같은 계정으로 로그인하셔야 합니다.*',
-      },
-      {
-        title: '일정이 표시되는지 확인해 주세요',
-        content:
-          '연동이 완료되면 네이버 캘린더 앱으로 돌아가 주세요.\nCalentask에서 등록한 일정이 네이버 캘린더에 표시되어야 합니다.\n\n첫 동기화에는 **1~2분 정도** 걸릴 수 있으니, 잠시 기다린 뒤 앱을 아래로 당겨 새로고침해 보세요.\n\n✅ *일정이 보이면 연동이 완료된 것입니다!*',
-      },
-      {
-        title: '홈 화면을 편집 모드로 전환해 주세요',
-        content:
-          '아이폰 홈 화면에서 **아이콘이 없는 빈 공간**을 **2초 정도 꾹 길게** 눌러 주세요.\n\n앱 아이콘들이 흔들리기 시작하면 편집 모드에 진입한 것입니다.\n화면 왼쪽 상단에 나타나는 **[+] 버튼**을 눌러 주세요.\n\n💡 *아이콘이 흔들리지 않으면 빈 공간이 아닌 앱 아이콘을 누른 것일 수 있습니다.*',
-      },
-      {
-        title: "위젯 목록에서 '네이버 캘린더'를 찾아 주세요",
-        content:
-          "위젯 갤러리가 열리면 상단 **검색창**에 **'네이버 캘린더'**라고 입력합니다.\n\n검색 결과에서 **네이버 캘린더** 앱을 선택하면 사용 가능한 위젯 목록이 나타납니다.\n\n💡 *목록에 네이버 캘린더가 보이지 않는다면, 앱이 최신 버전인지 확인하고 기기를 한 번 재시작해 보세요.*",
-      },
-      {
-        title: '마음에 드는 위젯을 골라 주세요',
-        content:
-          '네이버 캘린더는 다양한 위젯을 제공합니다.\n좌우로 넘기면서 원하는 형태를 선택해 주세요.\n\n• **목록형** — 오늘의 일정을 리스트로 표시\n• **미니 달력** — 작은 크기의 월간 달력\n• **달력형** — 큰 크기의 월간 달력 + 일정 표시\n• **D-day** — 중요한 날까지 남은 일수 표시\n\n💡 *가장 추천하는 위젯은 **달력형 (큰 사이즈)**입니다.*',
-      },
-      {
-        title: '위젯을 배치하고 캘린더를 선택해 주세요',
-        content:
-          '위젯이 홈 화면에 추가되었습니다! 🎉\n원하는 위치로 **끌어서 이동**시켜 주세요.\n\n마지막으로 중요한 설정이 남았습니다:\n\n① 방금 추가한 위젯을 **길게 누릅니다**.\n② 메뉴에서 **위젯 편집**을 선택합니다.\n③ 표시할 캘린더 목록에서 **구글 연동 캘린더(Calentask)**를 체크합니다.\n\n✅ *이제 홈 화면에서 바로 일정을 확인할 수 있습니다!*',
-      },
-    ],
-  },
-  android: {
-    icon: Smartphone,
-    title: 'Android 위젯 연동 가이드',
-    color: 'from-emerald-500 to-teal-600',
-    steps: [
-      {
-        title: '네이버 캘린더 앱을 설치해 주세요',
-        content:
-          'Play Store에서 **네이버 캘린더**를 검색하여 설치합니다.\n\n설치가 완료되면 앱을 열고 **네이버 아이디로 로그인**해 주세요.\n\n💡 *이미 설치되어 있다면 이 단계는 건너뛰셔도 됩니다.*',
-      },
-      {
-        title: '구글 캘린더와 연결해 주세요',
-        content:
-          '네이버 캘린더 앱에서 아래 순서대로 진행해 주세요.\n\n① 왼쪽 상단 **☰ 메뉴** 아이콘을 누릅니다.\n② 메뉴 하단의 **⚙️ 설정**을 누릅니다.\n③ **캘린더 계정 추가하기**를 누릅니다.\n④ 목록에서 **Google**을 선택합니다.\n⑤ Calentask에 연동한 **동일한 구글 계정**으로 로그인합니다.\n\n⚠️ *반드시 Calentask에 연결한 구글 계정과 같은 계정으로 로그인하셔야 합니다.*',
-      },
-      {
-        title: '일정이 표시되는지 확인해 주세요',
-        content:
-          '연동이 완료되면 네이버 캘린더 앱으로 돌아가 주세요.\nCalentask에서 등록한 일정이 네이버 캘린더에 표시되어야 합니다.\n\n첫 동기화에는 **1~2분 정도** 걸릴 수 있으니, 잠시 기다린 뒤 앱을 아래로 당겨 새로고침해 보세요.\n\n✅ *일정이 보이면 연동이 완료된 것입니다!*',
-      },
-      {
-        title: '홈 화면에서 위젯 메뉴를 열어 주세요',
-        content:
-          '스마트폰 홈 화면에서 **아이콘이 없는 빈 공간**을 **2초 정도 꾹 길게** 눌러 주세요.\n\n화면 하단에 메뉴가 나타나면, 🧩 **위젯** 버튼을 눌러 주세요.\n\n💡 *기기에 따라 메뉴 위치가 다를 수 있습니다. 갤럭시는 하단, 다른 기기는 상단에 나타날 수 있어요.*',
-      },
-      {
-        title: '네이버 캘린더 위젯을 찾아 주세요',
-        content:
-          "위젯 목록이 열리면 **아래로 스크롤**하거나 상단 검색창에 **'네이버 캘린더'**를 입력합니다.\n\n네이버 캘린더를 찾아서 터치하면 사용 가능한 위젯 종류가 펼쳐집니다.\n\n💡 *목록이 앱 이름 순(가나다 순)으로 정렬되어 있으니 'ㄴ' 부근에서 찾으시면 빠르게 찾을 수 있습니다.*",
-      },
-      {
-        title: '위젯을 홈 화면에 배치해 주세요',
-        content:
-          '원하는 위젯 스타일을 선택한 뒤, **길게 눌러서 홈 화면**으로 끌어다 놓으세요.\n\n• **오늘 (1×1)** — 오늘 날짜만 표시\n• **미니 달력 (2×2)** — 작은 달력\n• **일정 목록 (4×1)** — 오늘의 일정을 가로로 표시\n• **월별 달력 (4×4)** — 한 달 전체를 보여주는 큰 달력\n\n💡 *가장 추천하는 크기는 **월별 달력 (4×4)**입니다.*',
-      },
-      {
-        title: '위젯의 디자인을 꾸며 보세요',
-        content:
-          '위젯을 배치하면 **스타일 설정 화면**이 자동으로 나타납니다.\n\n🎨 **스타일** — 기본형, 화이트, 유리(Glass), 블랙라인 등\n🔲 **투명도** — 슬라이더를 움직여 0%~100% 조절\n\n설정이 끝나면 **확인** 버튼을 눌러 완료해 주세요.\n\n💡 *나중에 스타일을 바꾸고 싶으시면, 위젯 오른쪽 상단의 ⚙️ 톱니바퀴를 누르면 됩니다.*\n\n✅ *이제 홈 화면에서 바로 일정을 확인할 수 있습니다!*',
-      },
-    ],
-  },
-  desktop: {
+function buildGuideSteps(platform: 'ios' | 'android' | 'desktop', mode: SyncMode): {
+  icon: typeof Smartphone
+  title: string
+  color: string
+  steps: GuideStep[]
+} {
+  const effectiveMode = mode === 'naver_direct' ? 'naver_direct' : mode === 'both' ? 'both' : 'google_only'
+
+  const installStep: GuideStep = {
+    title: '네이버 캘린더 앱을 설치해 주세요',
+    content:
+      platform === 'desktop'
+        ? '스마트폰(아이폰 또는 안드로이드)이나 PC 브라우저에서 **네이버 캘린더**를 엽니다.\n\n**같은 네이버 아이디로 로그인**해 주세요.\n\n💡 *이미 로그인되어 있다면 다음 단계로 넘어가셔도 됩니다.*'
+        : 'App Store 또는 Play Store에서 **네이버 캘린더**를 검색하여 설치합니다.\n\n설치가 완료되면 앱을 열고 **네이버 아이디로 로그인**해 주세요.\n\n💡 *이미 설치되어 있다면 이 단계는 건너뛰셔도 됩니다.*',
+    mockup: { kind: 'setup', step: 0 },
+  }
+
+  const setupSteps: GuideStep[] =
+    effectiveMode === 'naver_direct'
+      ? [
+          installStep,
+          {
+            title: 'Calentask 연동 일정이 바로 표시됩니다',
+            content:
+              '네이버 캘린더가 **Calentask에 직접 연동**되어 있으므로 별도의 Google 계정을 추가할 필요가 없습니다.\n\n네이버 캘린더 앱을 아래로 당겨 새로고침하면 등록한 일정이 즉시 나타납니다.\n\n✅ *일정이 보이면 바로 위젯을 배치할 수 있습니다!*',
+            mockup: { kind: 'setup', step: 2 },
+          },
+        ]
+      : effectiveMode === 'both'
+        ? [
+            installStep,
+            {
+              title: '주의: 네이버 앱에 Google 계정을 추가하지 마세요',
+              content:
+                'Calentask가 **Google**과 **네이버**에 각각 직접 동기화하고 있습니다.\n\n네이버 캘린더 앱에 Google 계정까지 구독 연결하면 같은 일정이 **2개씩 중복 표시**될 수 있습니다.\n\n⚠️ *이미 네이버 앱에 Google 계정이 연결되어 있다면 [설정 → 외부 캘린더]에서 해제해 주세요.*',
+              mockup: { kind: 'warning', step: 0 },
+            },
+            {
+              title: '네이버 앱에서 일정을 확인해 주세요',
+              content:
+                '네이버 캘린더 앱을 열고 아래로 당겨 새로고침하면 Calentask에서 내보낸 일정이 표시됩니다.\n\n✅ *일정이 중복 없이 보이면 위젯 설정 준비가 완료되었습니다!*',
+              mockup: { kind: 'setup', step: 2 },
+            },
+          ]
+        : [
+            installStep,
+            {
+              title: '구글 캘린더와 연결해 주세요',
+              content:
+                '네이버 캘린더 앱에서 아래 순서대로 진행해 주세요.\n\n① 왼쪽 상단 **☰ 메뉴** 아이콘을 누릅니다.\n② 메뉴 하단의 **⚙️ 설정**을 누릅니다.\n③ **캘린더 계정 추가하기**를 누릅니다.\n④ 목록에서 **Google**을 선택합니다.\n⑤ Calentask에 연동한 **동일한 구글 계정**으로 로그인합니다.\n\n⚠️ *반드시 Calentask에 연결한 구글 계정과 같은 계정으로 로그인하셔야 합니다.*',
+              mockup: { kind: 'setup', step: 1 },
+            },
+            {
+              title: '일정이 표시되는지 확인해 주세요',
+              content:
+                '연동이 완료되면 네이버 캘린더 앱으로 돌아가 주세요.\nCalentask에서 등록한 일정이 네이버 캘린더에 표시되어야 합니다.\n\n첫 동기화에는 **1~2분 정도** 걸릴 수 있으니, 잠시 기다린 뒤 앱을 아래로 당겨 새로고침해 보세요.\n\n✅ *일정이 보이면 연동이 완료된 것입니다!*',
+              mockup: { kind: 'setup', step: 2 },
+            },
+          ]
+
+  if (platform === 'ios') {
+    const calendarPickPhrase =
+      effectiveMode === 'naver_direct'
+        ? '**Calentask와 연동한 네이버 캘린더**'
+        : '**구글 연동 캘린더(Calentask)**'
+    return {
+      icon: Smartphone,
+      title: 'iOS 위젯 연동 가이드',
+      color: 'from-blue-600 to-indigo-600',
+      steps: [
+        ...setupSteps,
+        {
+          title: '홈 화면을 편집 모드로 전환해 주세요',
+          content:
+            '아이폰 홈 화면에서 **아이콘이 없는 빈 공간**을 **2초 정도 꾹 길게** 눌러 주세요.\n\n앱 아이콘들이 흔들리기 시작하면 편집 모드에 진입한 것입니다.\n화면 왼쪽 상단에 나타나는 **[+] 버튼**을 눌러 주세요.',
+          mockup: { kind: 'ios', step: 0 },
+        },
+        {
+          title: "위젯 목록에서 '네이버 캘린더'를 찾아 주세요",
+          content:
+            "위젯 갤러리가 열리면 상단 **검색창**에 **'네이버 캘린더'**라고 입력합니다.\n\n검색 결과에서 **네이버 캘린더** 앱을 선택하면 사용 가능한 위젯 목록이 나타납니다.",
+          mockup: { kind: 'ios', step: 1 },
+        },
+        {
+          title: '마음에 드는 위젯을 골라 주세요',
+          content:
+            '좌우로 넘기면서 원하는 형태를 선택해 주세요.\n\n• **목록형** — 오늘의 일정 리스트\n• **미니 달력** — 작은 월간 달력\n• **달력형** — 큰 월간 달력 + 일정 표시\n• **D-day** — 남은 일수 표시',
+          mockup: { kind: 'ios', step: 2 },
+        },
+        {
+          title: '위젯을 배치하고 캘린더를 선택해 주세요',
+          content: `위젯이 홈 화면에 추가되었습니다! 🎉\n원하는 위치로 **끌어서 이동**시켜 주세요.\n\n① 추가한 위젯을 **길게 누릅니다**.\n② 메뉴에서 **위젯 편집**을 선택합니다.\n③ 표시할 캘린더 목록에서 ${calendarPickPhrase}를 체크합니다.\n\n✅ *이제 홈 화면에서 바로 일정을 확인할 수 있습니다!*`,
+          mockup: { kind: 'ios', step: 3 },
+        },
+      ],
+    }
+  }
+
+  if (platform === 'android') {
+    return {
+      icon: Smartphone,
+      title: 'Android 위젯 연동 가이드',
+      color: 'from-emerald-500 to-teal-600',
+      steps: [
+        ...setupSteps,
+        {
+          title: '홈 화면에서 위젯 메뉴를 열어 주세요',
+          content:
+            '스마트폰 홈 화면에서 **아이콘이 없는 빈 공간**을 **2초 정도 꾹 길게** 눌러 주세요.\n\n화면 하단에 메뉴가 나타나면 🧩 **위젯** 버튼을 눌러 주세요.',
+          mockup: { kind: 'android', step: 0 },
+        },
+        {
+          title: '네이버 캘린더 위젯을 찾아 주세요',
+          content:
+            "위젯 목록이 열리면 아래로 스크롤하거나 검색창에 **'네이버 캘린더'**를 입력하고 터치합니다.",
+          mockup: { kind: 'android', step: 1 },
+        },
+        {
+          title: '위젯을 홈 화면에 배치해 주세요',
+          content:
+            '원하는 위젯 스타일을 선택한 뒤 **길게 눌러서 홈 화면**으로 끌어다 놓으세요.\n\n💡 *가장 추천하는 크기는 **월별 달력 (4×4)**입니다.*',
+          mockup: { kind: 'android', step: 2 },
+        },
+        {
+          title: '위젯의 디자인을 꾸며 보세요',
+          content:
+            '🎨 **스타일** — 기본형, 화이트, 유리(Glass), 블랙라인 등\n🔲 **투명도** — 0%~100% 조절\n\n설정이 끝나면 **확인** 버튼을 눌러 완료해 주세요.\n\n✅ *이제 홈 화면에서 바로 일정을 확인할 수 있습니다!*',
+          mockup: { kind: 'android', step: 3 },
+        },
+      ],
+    }
+  }
+
+  return {
     icon: Monitor,
     title: '데스크톱 연동 가이드',
     color: 'from-slate-700 to-slate-900',
     steps: [
-      {
-        title: '네이버 캘린더 앱을 설치해 주세요',
-        content:
-          '스마트폰(아이폰 또는 안드로이드)에서 **네이버 캘린더** 앱을 먼저 설치합니다.\nApp Store 또는 Play Store에서 검색하여 설치할 수 있습니다.\n\n설치 후 앱을 열고 **네이버 아이디로 로그인**해 주세요.\n\n💡 *이미 설치되어 있다면 이 단계는 건너뛰셔도 됩니다.*',
-      },
-      {
-        title: '구글 캘린더와 연결해 주세요',
-        content:
-          '네이버 캘린더 앱에서 아래 순서대로 진행해 주세요.\n\n① 왼쪽 상단 **☰ 메뉴** 아이콘을 누릅니다.\n② 메뉴 하단의 **⚙️ 설정**을 누릅니다.\n③ **캘린더 계정 추가하기**를 누릅니다.\n④ 목록에서 **Google**을 선택합니다.\n⑤ Calentask에 연동한 **동일한 구글 계정**으로 로그인합니다.\n\n⚠️ *반드시 Calentask에 연결한 구글 계정과 같은 계정으로 로그인하셔야 합니다.*',
-      },
-      {
-        title: '일정이 표시되는지 확인해 주세요',
-        content:
-          '연동이 완료되면 네이버 캘린더 앱으로 돌아가 주세요.\nCalentask에서 등록한 일정이 네이버 캘린더에 표시되어야 합니다.\n\n첫 동기화에는 **1~2분 정도** 걸릴 수 있으니, 잠시 기다린 뒤 앱을 아래로 당겨 새로고침해 보세요.\n\n✅ *일정이 보이면 연동이 완료된 것입니다!*',
-      },
+      ...setupSteps,
       {
         title: '컴퓨터에서 네이버 캘린더를 열어 주세요',
         content:
-          '컴퓨터에서 **Chrome** 또는 **Edge** 브라우저를 실행하고, 주소창에 아래 주소를 입력합니다.\n\n🔗 **calendar.naver.com**\n\n네이버 캘린더가 열리면 **네이버 아이디로 로그인**해 주세요.\n\n💡 *Chrome, Edge 두 브라우저 모두 앱 설치 기능을 지원합니다. 어떤 브라우저를 쓰셔도 괜찮습니다.*',
+          '컴퓨터에서 **Chrome** 또는 **Edge** 브라우저를 실행하고 주소창에 **calendar.naver.com**을 입력한 뒤 로그인해 주세요.',
+        mockup: { kind: 'desktop', step: 0 },
       },
       {
         title: "네이버 캘린더를 '앱'으로 설치해 주세요",
         content:
-          '브라우저 오른쪽 상단의 **⋮ 점 세 개 메뉴**를 눌러 주세요.\n\n🍎 **macOS (Chrome / Edge):**\n[저장 및 공유] → [페이지를 앱으로 설치]\n\n🪟 **Windows (Edge):**\n[앱] → [이 사이트를 앱으로 설치]\n\n🪟 **Windows (Chrome):**\n[저장 및 공유] → [페이지를 앱으로 설치]\n\n팝업이 나타나면 **설치** 버튼을 눌러 주세요.\n\n💡 *앱으로 설치하면 별도의 창에서 열려서, 탭에 묻히지 않고 빠르게 접근할 수 있습니다.*',
+          '브라우저 오른쪽 상단의 **⋮ 메뉴**를 눌러 **페이지를 앱으로 설치**를 선택해 주세요.',
+        mockup: { kind: 'desktop', step: 1 },
       },
       {
         title: '바탕화면에 아이콘이 생겼는지 확인해 주세요',
         content:
-          '설치가 완료되면 바탕화면에 **네이버 캘린더 아이콘**이 생성됩니다.\n이 아이콘을 더블클릭하면 바로 네이버 캘린더가 열립니다.\n\n🍎 **macOS:** Launchpad에도 아이콘이 추가됩니다.\n🪟 **Windows:** 시작 메뉴 "최근에 추가됨"에도 표시됩니다.\n\n💡 *아이콘이 보이지 않는다면, Chrome 주소창에 chrome://apps 를 입력하여 확인해 보세요.*',
+          '설치가 완료되면 바탕화면(또는 Launchpad/시작 메뉴)에 **네이버 캘린더 아이콘**이 생성됩니다.',
+        mockup: { kind: 'desktop', step: 2 },
       },
       {
         title: '자주 쓰려면 고정해 두세요',
         content:
-          '매번 바탕화면에서 아이콘을 찾지 않아도 되도록, 작업 표시줄이나 Dock에 고정해 두시면 더욱 편리합니다.\n\n🍎 **macOS:**\nDock에 있는 네이버 캘린더 아이콘을 **우클릭** → **옵션** → **Dock에 유지**\n\n🪟 **Windows:**\n작업 표시줄에 있는 네이버 캘린더 아이콘을 **우클릭** → **작업 표시줄에 고정**\n\n✅ *이제 컴퓨터를 켜고 클릭 한 번이면 네이버 캘린더에서 오늘의 일정을 바로 확인할 수 있습니다!*',
+          '작업 표시줄이나 Dock에 고정해 두면 클릭 한 번으로 일정을 확인할 수 있습니다.',
+        mockup: { kind: 'desktop', step: 3 },
       },
     ],
-  },
+  }
 }
+
+const NaverCalendarDuplicateWarningMockup = () => (
+  <div className="relative w-[260px] h-[520px] bg-black rounded-[3rem] p-2.5 shadow-2xl border-[3px] border-slate-700 flex flex-col mx-auto overflow-hidden">
+    <div className="absolute top-3.5 left-1/2 -translate-x-1/2 w-20 h-6 bg-black rounded-full z-30" />
+    <div className="relative flex-1 bg-white rounded-[2.5rem] overflow-hidden flex flex-col">
+      <div className="h-20 bg-gradient-to-r from-[#03C75A] to-[#00B843] flex items-end px-5 pb-3">
+        <span className="text-white font-bold text-sm tracking-wide">외부 캘린더 설정</span>
+      </div>
+      <div className="flex-1 p-5 flex flex-col justify-center gap-4">
+        <div className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 text-center space-y-2">
+          <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <p className="text-xs font-extrabold text-amber-900">Google 구독 중복 주의</p>
+          <p className="text-[10px] text-amber-800 leading-relaxed">
+            Calentask가 Google과 네이버 양쪽에 직접 동기화하고 있어요.
+          </p>
+        </div>
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 flex items-center justify-between">
+          <span className="text-[11px] font-bold text-slate-700">Google 계정 구독</span>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white">해제 필요</span>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 flex items-center justify-between">
+          <span className="text-[11px] font-bold text-slate-700">네이버 직접 연동</span>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-600 text-white">사용 중</span>
+        </div>
+      </div>
+    </div>
+  </div>
+)
 
 // ─────────────────────────────────────────────────────────
 // 공통 목업: 네이버 캘린더 앱 설치 & 구글 계정 연동 (step 0~2)
-// 3개 플랫폼 모두 동일하게 사용
 // ─────────────────────────────────────────────────────────
 const NaverCalendarSetupMockup = ({ step }: { step: number }) => {
   return (
@@ -1009,28 +1082,26 @@ const DesktopMockup = ({ step }: { step: number }) => {
 // ─────────────────────────────────────────────────────────
 // 메인 모달
 // ─────────────────────────────────────────────────────────
-export function WidgetGuideModal({ type, isOpen, onClose }: Props) {
-  const [currentStep, setCurrentStep] = useState(0)
+export function WidgetGuideModal({ type, syncMode = 'google_only', isOpen, onClose }: Props) {
+  const stepResetKey = `${isOpen ? 'open' : 'closed'}:${type ?? ''}:${syncMode}`
+  const [stepState, setStepState] = useState<{ key: string; step: number }>({
+    key: stepResetKey,
+    step: 0,
+  })
+  const currentStep = stepState.key === stepResetKey ? stepState.step : 0
 
-  // 모달이 열릴 때마다 첫 스텝으로 초기화
-  useEffect(() => {
-    if (isOpen) {
-      setCurrentStep(0)
-    }
-  }, [isOpen])
-
-  const data = type ? GUIDE_DATA[type] : null
+  const data = type ? buildGuideSteps(type, syncMode) : null
   const Icon = data?.icon || Monitor
   const totalSteps = data?.steps.length || 0
   const isLast = currentStep === totalSteps - 1
 
   const handleNext = () => {
-    if (!isLast) setCurrentStep((s) => s + 1)
+    if (!isLast) setStepState({ key: stepResetKey, step: currentStep + 1 })
     else onClose()
   }
 
   const handlePrev = () => {
-    if (currentStep > 0) setCurrentStep((s) => s - 1)
+    if (currentStep > 0) setStepState({ key: stepResetKey, step: currentStep - 1 })
   }
 
   // 스와이프 기능
@@ -1088,20 +1159,21 @@ export function WidgetGuideModal({ type, isOpen, onClose }: Props) {
     })
   }
 
-  // 목업 컴포넌트 분기: step 0~2 공통, 3~6 플랫폼별
+  // 데이터 주도 목업 렌더링
   const renderMockup = () => {
-    if (currentStep < 3) {
-      return <NaverCalendarSetupMockup step={currentStep} />
-    }
-    // 플랫폼별 목업에는 (currentStep - 3)을 전달하여 0~3으로 매핑
-    const platformStep = currentStep - 3
-    switch (type) {
+    const spec = data?.steps[currentStep]?.mockup
+    if (!spec) return null
+    switch (spec.kind) {
+      case 'setup':
+        return <NaverCalendarSetupMockup step={spec.step} />
+      case 'warning':
+        return <NaverCalendarDuplicateWarningMockup />
       case 'ios':
-        return <IPhoneMockup step={platformStep} />
+        return <IPhoneMockup step={spec.step} />
       case 'android':
-        return <AndroidMockup step={platformStep} />
+        return <AndroidMockup step={spec.step} />
       case 'desktop':
-        return <DesktopMockup step={platformStep} />
+        return <DesktopMockup step={spec.step} />
     }
   }
 

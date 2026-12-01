@@ -10,6 +10,7 @@ import {
   ChevronDown, Puzzle, Globe2, Utensils, GraduationCap
 } from 'lucide-react'
 import { useCalendarStore, ViewMode } from '@/store/useCalendarStore'
+import { useSyncConnections } from '@/hooks/useCalendarQueries'
 import { UpcomingAnniversaryWidget } from '@/components/anniversary/UpcomingAnniversaryWidget'
 import { logout } from '@/app/actions/auth'
 import { useQueryClient } from '@tanstack/react-query'
@@ -68,6 +69,7 @@ function SubMenuItem({
   isActive,
   iconColor,
   activeBg,
+  statusDot,
   onClick,
 }: {
   icon: React.ElementType
@@ -75,6 +77,7 @@ function SubMenuItem({
   isActive: boolean
   iconColor?: string
   activeBg?: string
+  statusDot?: 'critical' | 'warning' | null
   onClick: () => void
 }) {
   return (
@@ -89,7 +92,14 @@ function SubMenuItem({
       <Icon className={`w-3.5 h-3.5 shrink-0 ${
         isActive ? (iconColor || 'text-blue-600') : 'text-muted-foreground/50'
       }`} />
-      <span className="truncate whitespace-nowrap">{label}</span>
+      <span className="truncate whitespace-nowrap flex-1">{label}</span>
+      {statusDot && (
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${
+            statusDot === 'critical' ? 'bg-rose-500 animate-pulse' : 'bg-amber-500 animate-pulse'
+          }`}
+        />
+      )}
     </button>
   )
 }
@@ -170,8 +180,17 @@ export function MobileSidebar({ open, onOpenChange, onOpenSettings, canViewTidyS
   const shookshokStatsWarm = useMemo(() => shookshokStatsWarmup(queryClient, () => import('@/components/shookshok-stats/ShookshokStatsDashboard')), [queryClient])
   const { onInstallClick, GuideModals, isStandalone } = useInstallAction()
 
+  const { data: hubState } = useSyncConnections(true)
+  const syncStatusDot: 'critical' | 'warning' | null = hubState?.connections.some(
+    (c) => c.status === 'needs_reauth' || c.status === 'paused' || c.errorCount > 0
+  )
+    ? 'critical'
+    : hubState?.mirrorGatePending
+      ? 'warning'
+      : null
+
   // 아코디언 상태
-  const isCalendarMenuOpen = ['monthly', 'weekly', 'list', 'semester', 'archive_agenda', 'anniversary', 'school_schedule', 'academic_data', 'google_sync'].includes(viewMode)
+  const isCalendarMenuOpen = ['monthly', 'weekly', 'list', 'semester', 'archive_agenda', 'anniversary', 'school_schedule', 'academic_data', 'integrations', 'google_sync'].includes(viewMode)
   const isArchiveMenuOpen = viewMode === 'archive_notes'
   const isDataCenterMenuOpen = ['insights', 'nice_import', 'tags', 'trash', 'template_center', ...(canViewTidyStats ? ['tidy_stats', 'shookshok_stats'] : [])].includes(viewMode)
 
@@ -312,11 +331,12 @@ export function MobileSidebar({ open, onOpenChange, onOpenSettings, canViewTidyS
                 />
                 <SubMenuItem
                   icon={Globe2}
-                  label="구글 계정/캘린더 연동"
-                  isActive={viewMode === 'google_sync'}
+                  label="외부 캘린더 연동"
+                  isActive={viewMode === 'integrations' || viewMode === 'google_sync'}
                   iconColor="text-emerald-600"
                   activeBg="bg-emerald-50/70 text-emerald-700"
-                  onClick={() => navigate('google_sync')}
+                  statusDot={syncStatusDot}
+                  onClick={() => navigate('integrations')}
                 />
               </CollapsibleGroup>
 

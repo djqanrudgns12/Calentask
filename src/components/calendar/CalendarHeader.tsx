@@ -2,8 +2,9 @@
 
 import { useState } from 'react'
 import { format, subMonths, addMonths, subWeeks, addWeeks, startOfWeek, endOfWeek, isSameMonth, isSameYear } from 'date-fns'
-import { ChevronLeft, ChevronRight, Search, Sparkles, Bell, CalendarHeart, BrainCircuit, Home, NotebookPen, Tag, Trash2, PanelLeftOpen, Globe2, Utensils } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search, Sparkles, Bell, CalendarHeart, BrainCircuit, Home, NotebookPen, Tag, Trash2, PanelLeftOpen, Globe2, Utensils, AlertTriangle, ShieldAlert } from 'lucide-react'
 import { useCalendarStore } from '@/store/useCalendarStore'
+import { useSyncConnections } from '@/hooks/useCalendarQueries'
 import { GlobalCategoryFilter } from '@/components/calendar/GlobalCategoryFilter'
 import { CategoryPresetMenu } from '@/components/calendar/CategoryPresetMenu'
 import { ProfileDropdown } from '@/components/profile/ProfileDropdown'
@@ -32,6 +33,37 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
   const prefetchCalendarMonth = usePrefetchCalendarMonth()
 
   const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const { data: hubState } = useSyncConnections(true)
+
+  const headerAlert = (() => {
+    const reauthConn = hubState?.connections.find((c) => c.status === 'needs_reauth')
+    if (reauthConn) {
+      return {
+        severity: 'critical' as const,
+        label:
+          reauthConn.provider === 'naver_caldav'
+            ? 'Naver 앱 비밀번호 재설정이 필요합니다'
+            : 'Google 캘린더 재인증이 필요합니다',
+        actionLabel: '해결하기',
+      }
+    }
+    const pausedConn = hubState?.connections.find((c) => c.status === 'paused')
+    if (pausedConn) {
+      return {
+        severity: 'critical' as const,
+        label: `${pausedConn.provider === 'naver_caldav' ? 'Naver' : 'Google'} 캘린더 동기화가 일시중지되었습니다`,
+        actionLabel: '상태 확인',
+      }
+    }
+    if (hubState?.mirrorGatePending) {
+      return {
+        severity: 'warning' as const,
+        label: '중복 표시 가능 · 네이버 앱 Google 구독 해제 확인 필요',
+        actionLabel: '확인하기',
+      }
+    }
+    return null
+  })()
 
   const prefetchAdjacentMonth = (delta: -1 | 1) => {
     if (viewMode !== 'monthly') return
@@ -127,7 +159,7 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
   const isTags = viewMode === 'tags'
   const isTrash = viewMode === 'trash'
   const isTemplateCenter = viewMode === 'template_center'
-  const isGoogleSync = viewMode === 'google_sync'
+  const isGoogleSync = viewMode === 'integrations' || viewMode === 'google_sync'
   const isSchoolMeals = viewMode === 'school_meals'
   const isSchoolSchedule = viewMode === 'school_schedule'
 
@@ -396,7 +428,7 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
             <div className="absolute inset-0 bg-card/50 rounded-xl animate-pulse" />
           </div>
           <div className="flex flex-col">
-            <h2 className="font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-emerald-700 to-teal-700 text-base md:text-xl tracking-tight">구글 연동 센터</h2>
+            <h2 className="font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-emerald-700 to-teal-700 text-base md:text-xl tracking-tight">외부 캘린더 연동 센터</h2>
             <div className="hidden md:flex items-center gap-2 mt-0.5">
               <span className="relative flex w-2 h-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-500 opacity-75"></span>
@@ -587,8 +619,10 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
             </button>
           )}
 
-          {/* 모바일 전용 새로고침 버튼 (데스크톱 우측 슬롯은 hidden md:flex라 모바일에선 보이지 않음) */}
-          <RefreshButton className="md:hidden flex items-center justify-center w-10 h-10 rounded-xl bg-card border border-border shadow-sm shrink-0 !p-0" />
+          {/* 모바일 전용 새로고침 버튼 (데스크톱 우측 슬롯과 조건 통일) */}
+          {viewMode !== 'tidy_stats' && (
+            <RefreshButton className="md:hidden flex items-center justify-center w-10 h-10 rounded-xl bg-card border border-border shadow-sm shrink-0 !p-0" />
+          )}
 
           {/* Unified Dynamic Wrapper */}
           <div className={wrapperClassName}>
@@ -643,6 +677,29 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
             </div>
           </div>
         </div>
+
+        {/* 모바일·데스크톱 공용 슬림 동기화 상태 경고 배너 */}
+        {headerAlert && (
+          <button
+            type="button"
+            onClick={() => setViewMode('integrations')}
+            className={`mt-2 w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors text-left ${
+              headerAlert.severity === 'critical'
+                ? 'bg-rose-50/95 border-rose-200 text-rose-800 hover:bg-rose-100'
+                : 'bg-amber-50/95 border-amber-200 text-amber-900 hover:bg-amber-100'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              {headerAlert.severity === 'critical' ? (
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+              )}
+              <span className="truncate">{headerAlert.label}</span>
+            </span>
+            <span className="shrink-0 underline underline-offset-2">{headerAlert.actionLabel} →</span>
+          </button>
+        )}
       </header>
 
       {/* Spotlight Search Modal */}

@@ -2,9 +2,27 @@
 
 import { indexTemplateActivities, type TemplateActivityRow } from '@/lib/insightsAggregation'
 import { readAllQueryRows } from '@/lib/readAllQueryRows'
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
+import { isSyncV2Enabled } from '@/lib/sync/flags'
+import { getUserSyncEngineInfo, kickUserConnections } from '@/lib/sync/worker'
 import { getActivities, type Activity } from './calendar'
+
+function kickSyncAfterTemplateMutation(userId: string) {
+  if (!isSyncV2Enabled()) return
+  after(async () => {
+    try {
+      const admin = createAdminClient()
+      const engine = await getUserSyncEngineInfo(admin, userId)
+      if (engine.hasAnyActiveV2) {
+        await kickUserConnections(userId, 'write')
+      }
+    } catch (err) {
+      console.error('[insights] after sync kick error:', err)
+    }
+  })
+}
 
 type ReadContext = { supabase: Awaited<ReturnType<typeof createClient>>; userId: string }
 
@@ -202,6 +220,8 @@ export async function updateActivityTemplate(id: string, payload: Partial<Omit<A
     }
   }
 
+  kickSyncAfterTemplateMutation(userData.user.id)
+
   revalidatePath('/')
   return { data, error: null }
 }
@@ -275,6 +295,8 @@ export async function createActivityFromTemplate(templateId: string, customStart
     }))
     await supabase.from('activity_category_map').insert(mappings)
   }
+
+  kickSyncAfterTemplateMutation(userData.user.id)
 
   revalidatePath('/')
   return activity

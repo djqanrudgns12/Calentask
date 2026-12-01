@@ -880,11 +880,11 @@ src/lib/sync/              hub.ts, merge.ts, projection.ts, worker.ts, secrets.t
 | 429/503/500 | transient | 백오프(최대 3회), `Retry-After` 준수 |
 | 207 안의 개별 오류 | 항목 단위 | 해당 항목만 실패 |
 
-### 5.7 Next.js 16 번들링 (착수 조건)
+### 5.7 Next.js 16 번들링 (Next.js 16.2.6 문서 확인 완료)
 
-- 구현 착수 전에 `node_modules/next/dist/docs/`에서 `serverExternalPackages`, `after`, route segment config(`runtime`·`maxDuration`)를 읽고 이 절을 갱신한다(작성 시점 미확인).
-- 기본 가정: `ical.js`(ESM)와 `fast-xml-parser`는 서버 컴포넌트·라우트(`import 'server-only'`)에서만 import한다. `next.config.ts`에 `serverExternalPackages: ['ical.js']`를 추가한다. 클라이언트 번들에 들어가지 않았는지는 `next build` 산출물로 확인한다.
-- 화면 전개(`expandActivities`)는 클라이언트에서도 돌므로 `rrule`만 쓴다(ical.js 금지).
+- `node_modules/next/dist/docs/` 확인 결과: `serverExternalPackages: ['ical.js']`는 Route Handler·Server Components 번들에서 `ical.js`를 제외해 Node 런타임 네이티브 모듈 로딩을 사용하며, `after` (`next/server`)는 Server Functions·Route Handlers에서 응답 이후 라우트의 `maxDuration` 한도까지 실행된다. `runtime = 'nodejs'` 및 `maxDuration`은 Route Segment Config 표준 옵션으로 지원된다(`dynamic = 'force-dynamic'`은 `cacheComponents` 미활성 환경에서 유효).
+- 경계 강제: `ical.js`와 `fast-xml-parser`는 서버 컴포넌트·라우트(`import 'server-only'`) 및 순수 `*Core` 테스트 경로에서만 import하고, `next.config.ts`에 `serverExternalPackages: ['ical.js']`를 적용한다. 클라이언트 번들에 들어가지 않았는지는 `next build` 산출물(`.next/static/chunks/`)로 검증한다.
+- 화면 전개(`expandActivities`)는 클라이언트에서도 돌므로 `rrule`만 쓴다(`ical.js` 금지).
 
 ---
 

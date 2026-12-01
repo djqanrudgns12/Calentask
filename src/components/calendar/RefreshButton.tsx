@@ -1,28 +1,26 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useAgendaStore } from '@/store/useAgendaStore'
 import { useArchiveStore } from '@/store/useArchiveStore'
+import { useSyncConnections } from '@/hooks/useCalendarQueries'
 
 interface RefreshButtonProps {
   className?: string
 }
 
-/**
- * 현재 탭의 데이터를 전체 페이지 새로고침 없이 다시 불러오는 공용 버튼.
- *
- * - React Query 기반 탭(캘린더/기념일/휴지통/인사이트 등): 전체 무효화.
- *   비활성 쿼리는 stale 표시만 되고, 실제 재조회는 현재 마운트된 탭의 쿼리에서만 일어나므로
- *   사실상 "현재 탭만" 갱신된다.
- * - Zustand 기반 탭(Agenda 할일/노트): React Query 무효화 대상이 아니므로 스토어 fetch를 직접 호출.
- */
+const MANUAL_KICK_DEBOUNCE_MS = 10_000
+
 export function RefreshButton({ className = '' }: RefreshButtonProps) {
   const queryClient = useQueryClient()
   const viewMode = useCalendarStore((s) => s.viewMode)
+  const { data: hubState } = useSyncConnections(true)
   const [refreshing, setRefreshing] = useState(false)
+  const lastKickAtRef = useRef(0)
 
   const handleRefresh = async () => {
     if (refreshing) return
@@ -30,13 +28,50 @@ export function RefreshButton({ className = '' }: RefreshButtonProps) {
     try {
       const tasks: Promise<unknown>[] = [queryClient.invalidateQueries()]
 
-      // 홈 대시보드와 Agenda 탭은 할일(agenda) 스토어 데이터를 보여준다.
       if (viewMode === 'archive_agenda' || viewMode === 'home') {
         tasks.push(useAgendaStore.getState().fetchTasks())
       }
-      // 노트 탭은 아카이브 스토어 데이터를 보여준다(fetchTabs가 활성 탭 노트까지 갱신).
       if (viewMode === 'archive_notes') {
         tasks.push(useArchiveStore.getState().fetchTabs())
+      }
+
+      const now = Date.now()
+      const shouldKickSync =
+        (typeof navigator === 'undefined' || navigator.onLine) &&
+        hubState?.hasAnyActiveConnection &&
+        now - lastKickAtRef.current >= MANUAL_KICK_DEBOUNCE_MS
+
+      if (shouldKickSync) {
+        lastKickAtRef.current = now
+        tasks.push(
+          fetch('/api/calendar/sync/kick', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reason: 'refresh' }),
+          })
+            .then(async (res) => {
+              if (!res.ok) return
+              const data = (await res.json().catch(() => ({}))) as {
+                changedCount?: number
+                needsReauthProviders?: string[]
+              }
+              if ((data.changedCount ?? 0) > 0) {
+                toast.success(`외부 캘린더 변경 사항 ${data.changedCount}건을 반영했습니다.`)
+                await Promise.all([
+                  queryClient.invalidateQueries({ queryKey: ['activities'] }),
+                  queryClient.invalidateQueries({ queryKey: ['calendar-month'] }),
+                  queryClient.invalidateQueries({ queryKey: ['pendingActivities'] }),
+                ])
+              }
+              if (data.needsReauthProviders && data.needsReauthProviders.length > 0) {
+                await Promise.all([
+                  queryClient.invalidateQueries({ queryKey: ['syncConnections'] }),
+                  queryClient.invalidateQueries({ queryKey: ['userProfile'] }),
+                ])
+              }
+            })
+            .catch(() => {})
+        )
       }
 
       await Promise.all(tasks)
