@@ -47,14 +47,20 @@ export type TimelineRange = 'yesterday' | 'today' | 'tomorrow' | 'last_month' | 
 
 export function HomeDashboard() {
   const { data: profile } = useUserProfile()
-  const { tasks, isInitialized, fetchTasks } = useAgendaStore()
+  const tasks = useAgendaStore(s => s.tasks)
+  const isInitialized = useAgendaStore(s => s.isInitialized)
+  const fetchTasks = useAgendaStore(s => s.fetchTasks)
   const { data: pendingActivities } = usePendingActivities()
   
   const hasPending = pendingActivities && pendingActivities.length > 0
 
   const [selectedRange, setSelectedRange] = useState<TimelineRange>(() => {
     if (typeof window === 'undefined') return 'today'
-    return (localStorage.getItem('calentask_timeline_range') as TimelineRange | null) ?? 'today'
+    try {
+      return (localStorage.getItem('calentask_timeline_range') as TimelineRange | null) ?? 'today'
+    } catch {
+      return 'today' // 저장소가 막힌 환경(사생활 보호 모드 등)
+    }
   })
 
   useEffect(() => {
@@ -63,7 +69,11 @@ export function HomeDashboard() {
 
   const handleRangeChange = (range: TimelineRange) => {
     setSelectedRange(range)
-    localStorage.setItem('calentask_timeline_range', range)
+    try {
+      localStorage.setItem('calentask_timeline_range', range)
+    } catch {
+      // 저장하지 못해도 이번 화면에는 반영된다.
+    }
   }
 
   const { dateStart, dateEnd } = useMemo(() => {
@@ -135,8 +145,12 @@ export function HomeDashboard() {
     ].filter(event => {
       const eventStart = new Date(event.start_time)
       const eventEnd = event.end_time ? new Date(event.end_time) : eventStart
-      
-      return (eventStart <= rangeEnd && eventEnd >= rangeStart)
+
+      // 종료는 배타적이다(종일 일정은 다음 날 0시에 끝남). 어제 종일 일정이 오늘로 넘어오지 않게 '>'로 비교하고,
+      // 시작과 끝이 같은 0분 일정(마감 등)만 시작 시각으로 판단한다.
+      if (eventStart > rangeEnd) return false
+      if (eventEnd.getTime() === eventStart.getTime()) return eventStart >= rangeStart
+      return eventEnd > rangeStart
     }).sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
   }, [activitiesData, anniversaryEvents, agendaEvents, dateStart, dateEnd])
 

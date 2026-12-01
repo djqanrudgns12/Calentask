@@ -34,15 +34,18 @@ export function TimeSelect({ value, onChange, disabled, className = '', required
   }, [])
 
   useEffect(() => {
-    if (open && scrollRef.current) {
-      setTimeout(() => {
+    if (!open || !scrollRef.current) return
+    const timer = setTimeout(() => {
+        // 10ms 안에 닫히면 목록이 사라진다. 그때는 아무것도 하지 않는다.
+        const list = scrollRef.current
+        if (!list) return
         let closestEl: HTMLElement | null = null
         let minDiff = Infinity
         
         const [vH, vM] = (value || '00:00').split(':').map(Number)
         const vTotal = (isNaN(vH) ? 0 : vH) * 60 + (isNaN(vM) ? 0 : vM)
 
-        const items = scrollRef.current!.querySelectorAll<HTMLElement>('[data-time]')
+        const items = list.querySelectorAll<HTMLElement>('[data-time]')
         items.forEach(item => {
           const t = item.dataset.time
           if (t) {
@@ -60,7 +63,7 @@ export function TimeSelect({ value, onChange, disabled, className = '', required
           (closestEl as HTMLElement).scrollIntoView({ block: 'center' })
         }
       }, 10)
-    }
+    return () => clearTimeout(timer)
   }, [open, value])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {

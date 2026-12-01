@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { GraduationCap, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Database, Loader2, Inbox } from 'lucide-react'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { getAcademicEvents } from '@/app/actions/academicData'
@@ -21,23 +21,32 @@ export function SchoolScheduleClient() {
   const [loading, setLoading] = useState(false)
   const [selectedEvent, setSelectedEvent] = useState<Activity | null>(null)
 
+  // 월을 빠르게 넘기면 늦게 온 이전 달 응답이 최신 달을 덮지 않도록 마지막 요청만 반영한다.
+  const requestSeqRef = useRef(0)
+
   useEffect(() => {
     fetchEvents(currentDate)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentDate.getMonth(), currentDate.getFullYear()])
 
+  useEffect(() => () => {
+    // 화면을 떠나면 진행 중인 응답을 무시한다(언마운트 뒤 setState 방지).
+    requestSeqRef.current += 1
+  }, [])
+
   const fetchEvents = async (date: Date) => {
+    const seq = ++requestSeqRef.current
     setLoading(true)
     try {
       // 보이는 달의 앞뒤로 넉넉히 가져옴 (날짜 문자열 YYYY-MM-DD)
       const from = format(subMonths(date, 1), 'yyyy-MM-dd')
       const to = format(addMonths(date, 2), 'yyyy-MM-dd')
       const res = await getAcademicEvents(from, to)
-      setEvents(res)
+      if (seq === requestSeqRef.current) setEvents(res)
     } catch (error) {
       console.error(error)
     } finally {
-      setLoading(false)
+      if (seq === requestSeqRef.current) setLoading(false)
     }
   }
 

@@ -1,5 +1,15 @@
 const CACHE_PREFIX = 'calentask-pwa-cache-';
 const CACHE_NAME = `${CACHE_PREFIX}v0.6.0`;
+// 배포마다 해시가 다른 청크가 쌓인다. 오래 넣은 것부터 지워 개수를 제한한다(Cache keys는 넣은 순서).
+const MAX_CACHE_ENTRIES = 300;
+
+async function trimCache(cache) {
+  try {
+    const keys = await cache.keys();
+    const excess = keys.length - MAX_CACHE_ENTRIES;
+    if (excess > 0) await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+  } catch { /* 정리에 실패해도 화면은 열린다. */ }
+}
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 
@@ -35,7 +45,10 @@ self.addEventListener('fetch', (event) => {
     const expectedType = isScript ? /(?:java|ecma)script/i.test(contentType)
       : isStyle ? /text\/css/i.test(contentType) : /font|octet-stream/i.test(contentType);
     if (cache && response.status === 200 && !response.redirected && expectedType) {
-      try { await cache.put(request, response.clone()); } catch { /* 저장 공간이 부족해도 화면은 열린다. */ }
+      try {
+        await cache.put(request, response.clone());
+        event.waitUntil?.(trimCache(cache));
+      } catch { /* 저장 공간이 부족해도 화면은 열린다. */ }
     }
     return response;
   })());

@@ -28,11 +28,10 @@ export function LegacyCalendarViews({ viewMode, currentDate }: LegacyCalendarVie
   const monthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
   const monthEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0)
   const semesterStart = new Date(semesterYear, semesterTerm === 1 ? 2 : 8, 1)
-  const semesterEnd = new Date(
-    semesterTerm === 1 ? semesterYear : semesterYear + 1,
-    semesterTerm === 1 ? 7 : 1,
-    semesterTerm === 1 ? 31 : 28,
-  )
+  // 2학기는 다음 해 2월 말일까지(윤년 2월 29일 포함). 일자 0은 앞 달의 말일이다.
+  const semesterEnd = semesterTerm === 1
+    ? new Date(semesterYear, 7, 31)
+    : new Date(semesterYear + 1, 2, 0)
   const queryStart = viewMode === 'semester'
     ? startOfWeek(semesterStart, { weekStartsOn })
     : startOfWeek(monthStart, { weekStartsOn })

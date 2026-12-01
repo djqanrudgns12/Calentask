@@ -103,8 +103,10 @@ export async function getSpecialDaysForYearWithMeta(
   }
 
   const endpoints = [
+    // getHoliDeInfo(국경일 정보조회)가 국경일·공휴일을 함께 돌려준다(삼일절·제헌절·광복절·개천절·한글날 포함).
+    // 예전에 쓰던 getNationalDayInfo는 KASI에 없는 오퍼레이션이라(게이트웨이 응답 NO_OPENAPI_SERVICE_ERROR)
+    // 항상 실패해 /api/holidays를 503·no-store로 만들었다. 2026-12-02 확인 후 제거.
     ['getHoliDeInfo', 'holiday'],
-    ['getNationalDayInfo', 'national'],
     ['getAnniversaryInfo', 'anniversary'],
     ['get24DivisionsInfo', 'traditional'],
     ['getSundryDayInfo', 'traditional'],

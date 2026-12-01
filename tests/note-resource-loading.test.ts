@@ -17,7 +17,8 @@ function worker() {
     put: mock.fn(async (request: Request, response: Response) => { entries.set(request.url, response); }),
   };
   const storage = {
-    keys: mock.fn(async () => ['calentask-pwa-cache-v5', 'calentask-pwa-cache-v6', '다른-기능-캐시']),
+    // 현재 워커 캐시(public/sw.js CACHE_NAME = v0.6.0)는 남기고, 이전 앱 캐시(v6)만 지워야 한다.
+    keys: mock.fn(async () => ['calentask-pwa-cache-v6', 'calentask-pwa-cache-v0.6.0', '다른-기능-캐시']),
     delete: mock.fn(async (name: string) => name.startsWith('calentask-pwa-cache-')),
     open: mock.fn(async () => cache),
   };
@@ -111,7 +112,7 @@ test('워커 업데이트는 이전 앱 캐시만 정리한다', async () => {
   let completed: Promise<unknown> | undefined;
   state.listeners.get('activate')!({ waitUntil(pending: Promise<unknown>) { completed = pending; } });
   await completed;
-  assert.deepEqual(state.storage.delete.mock.calls.map(call => call.arguments[0]), ['calentask-pwa-cache-v5']);
+  assert.deepEqual(state.storage.delete.mock.calls.map(call => call.arguments[0]), ['calentask-pwa-cache-v6']);
   assert.equal(state.claim.mock.callCount(), 1);
 });
 
@@ -119,7 +120,7 @@ test('파일 재시도 캐시 정리는 다른 기능의 저장소를 보존한�
   const state = worker();
   await clearPwaResourceCaches(state.storage as unknown as CacheStorage);
   assert.deepEqual(state.storage.delete.mock.calls.map(call => call.arguments[0]),
-    ['calentask-pwa-cache-v5', 'calentask-pwa-cache-v6']);
+    ['calentask-pwa-cache-v6', 'calentask-pwa-cache-v0.6.0']);
 });
 
 test('파일 오류 재시도는 캐시 실패에도 실제 페이지를 다시 불러온다', async () => {

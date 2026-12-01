@@ -75,6 +75,7 @@ export function SchoolMealsClient() {
   }, [profile])
 
   const handleSaveConfigs = async (newConfigs: SchoolConfig[]) => {
+    const previousConfigs = schoolConfigs
     setSchoolConfigs(newConfigs)
     try {
       await updateUserProfile({
@@ -83,6 +84,8 @@ export function SchoolMealsClient() {
       queryClient.invalidateQueries({ queryKey: ['userProfile'] })
     } catch (error) {
       console.error(error)
+      // 저장하지 못한 설정이 화면에 남지 않게 되돌린다.
+      setSchoolConfigs(previousConfigs)
       alert('설정을 저장하는데 실패했습니다.')
     }
   }

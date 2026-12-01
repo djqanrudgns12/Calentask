@@ -42,16 +42,23 @@ export function EditAgendaTaskDialog({
   const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
   const [editSubtaskTitle, setEditSubtaskTitle] = useState('');
 
+  // 대화상자를 열거나 대상 할 일이 바뀔 때만 폼을 채운다.
+  // task 객체 전체에 의존하면 하위 체크리스트를 바꿀 때마다 편집 중인 제목·메모가 서버 값으로 되돌아갔다.
+  const taskId = task?.id;
   useEffect(() => {
-    if (task) {
+    if (isOpen && task) {
       setEditForm(task);
     }
-  }, [task]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, taskId]);
 
   if (!task) return null;
 
   const handleSave = () => {
-    onSave(task.id, editForm);
+    // 하위 체크리스트는 따로 저장된다. 열 때 복사한 목록을 함께 보내 최신 체크 상태를 덮지 않게 뺀다.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { subtasks, ...fields } = editForm;
+    onSave(task.id, fields);
     onClose();
   };
 

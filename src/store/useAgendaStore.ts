@@ -1,6 +1,6 @@
 import { create } from 'zustand';
+import { fetchAgendaTasksDirect } from '@/lib/agendaQueries';
 import { 
-  getAgendaTasks, 
   createAgendaTask, 
   updateAgendaTask, 
   hardDeleteAgendaTask, 
@@ -36,6 +36,11 @@ interface AgendaState {
   deleteSubtask: (taskId: string, subtaskId: string) => Promise<void>;
 }
 
+// 동시에 여러 번 불러도 요청은 하나로 합치고(포커스·가시성 복귀 이중 호출 등),
+// 늦게 끝난 이전 요청이 최신 결과를 덮지 않도록 마지막 요청 번호만 반영한다.
+let tasksRequest: Promise<void> | undefined;
+let tasksRequestSeq = 0;
+
 export const useAgendaStore = create<AgendaState>()((set, get) => ({
   tasks: [],
   isLoading: false,
@@ -49,15 +54,21 @@ export const useAgendaStore = create<AgendaState>()((set, get) => ({
   closeAddDialog: () => set({ isAddDialogOpen: false, prefillData: null }),
 
   fetchTasks: async () => {
+    if (tasksRequest) return tasksRequest;
+    const seq = ++tasksRequestSeq;
     set({ isLoading: true });
-    try {
-      const data = await getAgendaTasks();
-      set({ tasks: data, isInitialized: true });
-    } catch (error) {
-      console.error('Failed to fetch agenda tasks:', error);
-    } finally {
-      set({ isLoading: false });
-    }
+    const task = (async () => {
+      try {
+        const data = await fetchAgendaTasksDirect();
+        if (seq === tasksRequestSeq) set({ tasks: data, isInitialized: true });
+      } catch (error) {
+        console.error('Failed to fetch agenda tasks:', error);
+      } finally {
+        if (seq === tasksRequestSeq) set({ isLoading: false });
+      }
+    })().finally(() => { tasksRequest = undefined; });
+    tasksRequest = task;
+    return task;
   },
 
   addTask: async (task) => {
