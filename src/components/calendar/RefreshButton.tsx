@@ -82,13 +82,14 @@ export function RefreshButton({ className = '' }: RefreshButtonProps) {
 
   return (
     <button
+      type="button"
       onClick={handleRefresh}
       disabled={refreshing}
-      className={`p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors group disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
+      className={`inline-flex h-7 w-7 items-center justify-center rounded-[var(--ct-radius-control)] border border-transparent text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] active:scale-[0.98] transition-colors duration-[120ms] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${className}`}
       title="새로고침"
       aria-label="새로고침"
     >
-      <RefreshCw className={`w-5 h-5 group-hover:scale-110 transition-transform ${refreshing ? 'animate-spin' : ''}`} />
+      <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-[var(--ct-accent)]' : ''}`} strokeWidth={1.75} />
     </button>
   )
 }

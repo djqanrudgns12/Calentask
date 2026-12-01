@@ -5,11 +5,19 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useArchiveStore } from '@/store/useArchiveStore';
 import { useSecurityPinStatus, useSetupSecurityPin, useVerifySecurityAnswer } from '@/hooks/useSecurityQueries';
 import { useAutoLock } from '@/hooks/useAutoLock';
-import { Lock, Delete, ShieldAlert, Loader2 } from 'lucide-react';
+import { Delete, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SurfacePanel, SurfaceWell, UiIcon } from '@/components/system';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { toast } from 'sonner';
 import {
   PIN_VERIFY_TIMEOUT_MS,
@@ -355,225 +363,277 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
     }
   };
 
-  let title = "아카이브 잠김";
-  let subtitle = "2차 비밀번호를 입력하세요";
+  let title = '보관함 잠금';
+  let subtitle = '4자리 2차 비밀번호를 입력하세요';
   if (mode === 'loading') {
-    title = "보안 확인 중";
-    subtitle = "잠시만 기다려주세요...";
+    title = '보안 상태 확인 중';
+    subtitle = '잠시만 기다려주세요...';
   } else if (mode === 'error') {
-    title = "보안 상태 확인 실패";
-    subtitle = "연결 상태를 확인한 뒤 다시 시도해 주세요.";
+    title = '보안 상태 확인 실패';
+    subtitle = '연결 상태를 확인한 뒤 다시 시도해 주세요.';
   } else if (mode === 'setup_pin') {
-    title = "2차 비밀번호 설정";
-    subtitle = "새로운 4자리 PIN을 입력하세요";
+    title = '2차 비밀번호 설정';
+    subtitle = '새로운 4자리 PIN을 입력하세요';
   } else if (mode === 'setup_confirm') {
-    title = "2차 비밀번호 확인";
-    subtitle = "PIN을 한 번 더 입력하세요";
+    title = '2차 비밀번호 확인';
+    subtitle = 'PIN을 한 번 더 입력하세요';
   } else if (mode === 'setup_security') {
-    title = "보안 질문 설정";
-    subtitle = "2차 비밀번호 분실을 대비해 보안 질문을 설정합니다.";
+    title = '보안 질문 설정';
+    subtitle = 'PIN 분실 시 본인 확인에 사용됩니다.';
   } else if (mode === 'reset') {
-    title = "2차 비밀번호 재설정";
-    subtitle = "등록된 보안 질문의 답변을 입력하세요";
+    title = '2차 비밀번호 재설정';
+    subtitle = '등록된 보안 질문의 답변을 입력하세요';
   }
 
   return (
     <div className="relative w-full flex-1 flex flex-col min-h-0 overflow-hidden">
-      {/* Underlying Content — 잠금 또는 확인 중에는 본문을 마운트하지 않아 사전 조회·노출 차단 */}
-      <div className={cn("w-full flex-1 flex flex-col min-h-0 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]", isOverlayOpen ? "blur-xl pointer-events-none select-none scale-[0.98] opacity-50" : "blur-0 scale-100 opacity-100")}>
+      {/* 잠금 또는 확인 중에는 본문을 마운트하지 않아 사전 조회·노출을 막는다 */}
+      <div
+        aria-hidden={isOverlayOpen}
+        className={cn(
+          'w-full flex-1 flex flex-col min-h-0 transition-opacity duration-200',
+          isOverlayOpen ? 'pointer-events-none select-none opacity-20' : 'opacity-100',
+        )}
+      >
         {lockPhase === 'unlocked' ? children : <div className="w-full flex-1 min-h-0" aria-hidden="true" />}
       </div>
 
-      {/* Pin Pad Overlay */}
+      {/* 단일 백드롭 + 모노크롬 SurfacePanel PIN 오버레이 */}
       <AnimatePresence>
         {isOverlayOpen && (
           <motion.div
-            initial={{ opacity: 0, backdropFilter: "blur(0px)" }}
-            animate={{ opacity: 1, backdropFilter: "blur(24px)" }}
-            exit={{ opacity: 0, backdropFilter: "blur(0px)" }}
-            transition={{ duration: 0.5 }}
-            className="absolute inset-0 z-50 flex items-center justify-center bg-card/40"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="absolute inset-0 z-50 flex items-center justify-center bg-[var(--ct-bg-backdrop)] p-4 overflow-y-auto"
           >
             <motion.div
-              initial={{ scale: 0.9, y: 30, opacity: 0 }}
-              animate={{ scale: 1, y: 0, opacity: 1 }}
-              exit={{ scale: 0.95, y: -20, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 300, damping: 25 }}
-              className="bg-card/80 p-6 sm:p-8 rounded-3xl shadow-2xl backdrop-blur-3xl border border-transparent flex flex-col items-center w-[90%] max-w-[360px]"
+              initial={{ scale: 0.97, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.98, opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="w-full max-w-[356px] my-auto"
             >
-              <div className="w-14 h-14 bg-gradient-to-tr from-slate-800 to-slate-900 text-white rounded-2xl flex items-center justify-center mb-6 shadow-xl shadow-slate-900/20">
-                {mode === 'loading' ? <Loader2 className="w-7 h-7 animate-spin" /> : mode === 'error' || mode.startsWith('setup') ? <ShieldAlert className="w-7 h-7" /> : <Lock className="w-7 h-7" />}
-              </div>
-              <h2 className="text-xl font-bold text-foreground mb-2">{title}</h2>
-              <p className="text-sm text-muted-foreground mb-8 font-medium text-center px-4">
-                {lockoutTime > 0
-                  ? <span className="text-rose-500 font-bold">{lockoutTime}초 후 다시 시도하세요</span>
-                  : subtitle}
-              </p>
-
-              {mode === 'error' && (
-                <Button
-                  onClick={() => void refetchStatus()}
-                  disabled={isStatusFetching}
-                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-5 font-bold"
-                >
-                  {isStatusFetching ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                  다시 시도
-                </Button>
-              )}
-
-              {(mode === 'locked' || mode === 'setup_pin' || mode === 'setup_confirm') && (
-                <>
-                  {/* PIN Dots */}
-                  <motion.div
-                    animate={error ? { x: [-10, 10, -10, 10, 0] } : {}}
-                    transition={{ duration: 0.4 }}
-                    className="flex items-center space-x-4 mb-8"
-                  >
-                    {[0, 1, 2, 3].map((i) => (
-                      <div
-                        key={i}
-                        className={cn(
-                          "w-3.5 h-3.5 rounded-full transition-all duration-300",
-                          pin.length > i ? "bg-slate-900 scale-125 shadow-sm" : "bg-slate-200"
-                        )}
-                      />
-                    ))}
-                  </motion.div>
-
-                  {/* Numpad */}
-                  <div className="grid grid-cols-3 gap-3 w-full">
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
-                      <button
-                        key={num}
-                        onClick={() => handleKeyPress(num.toString())}
-                        disabled={isProcessing}
-                        className="h-[60px] md:h-[68px] rounded-2xl bg-card/60 hover:bg-card active:bg-muted active:scale-95 text-foreground text-2xl font-medium transition-all shadow-sm hover:shadow-md border border-border disabled:opacity-50 touch-manipulation"
-                      >
-                        {num}
-                      </button>
-                    ))}
-                    <div /> {/* Empty slot */}
-                    <button
-                      onClick={() => handleKeyPress('0')}
-                      disabled={isProcessing}
-                      className="h-[60px] md:h-[68px] rounded-2xl bg-card/60 hover:bg-card active:bg-muted active:scale-95 text-foreground text-2xl font-medium transition-all shadow-sm hover:shadow-md border border-border disabled:opacity-50 touch-manipulation"
-                    >
-                      0
-                    </button>
-                    <button
-                      onClick={handleDelete}
-                      disabled={isProcessing}
-                      className="h-[60px] md:h-[68px] rounded-2xl flex items-center justify-center bg-card/60 hover:bg-card active:bg-muted active:scale-95 text-muted-foreground hover:text-rose-500 transition-all shadow-sm hover:shadow-md border border-border disabled:opacity-50 touch-manipulation"
-                    >
-                      <Delete className="w-6 h-6" />
-                    </button>
-                  </div>
-
-                  {mode === 'locked' && (
-                    <button
-                      onClick={() => {
-                        setAnswer('');
-                        setMode('reset');
-                      }}
-                      className="mt-6 text-sm text-muted-foreground hover:text-indigo-600 font-medium transition-colors"
-                    >
-                      2차 비밀번호를 잊으셨나요? (재설정)
-                    </button>
+              <SurfacePanel className="bg-[var(--ct-bg-canvas)] border-[var(--ct-border-strong)] shadow-[var(--ct-shadow-modal)] p-6 flex flex-col items-center">
+                <div className="mb-4 flex size-11 items-center justify-center rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)]">
+                  {mode === 'loading' ? (
+                    <Loader2 className="w-5 h-5 animate-spin text-[var(--ct-text-secondary)]" />
+                  ) : mode === 'error' || mode.startsWith('setup') ? (
+                    <UiIcon name="shield" size={20} />
+                  ) : (
+                    <UiIcon name="lock" size={20} />
                   )}
-                </>
-              )}
+                </div>
 
-              {mode === 'setup_security' && (
-                <div className="w-full space-y-4">
-                  <div className="space-y-2">
-                    <Label className="text-foreground">질문 선택</Label>
-                    <select
-                      value={questionType}
-                      onChange={(e) => setQuestionType(e.target.value)}
-                      className="flex h-11 w-full items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-sm ring-offset-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                <h2 className="font-display text-[17px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] mb-1">
+                  {title}
+                </h2>
+                <p className="text-[12.5px] text-[var(--ct-text-muted)] mb-6 text-center px-2">
+                  {lockoutTime > 0 ? (
+                    <span className="text-[var(--ct-danger)] font-semibold ct-tnum">
+                      {lockoutTime}초 후 다시 시도하세요
+                    </span>
+                  ) : (
+                    subtitle
+                  )}
+                </p>
+
+                {mode === 'error' && (
+                  <Button
+                    type="button"
+                    onClick={() => void refetchStatus()}
+                    disabled={isStatusFetching}
+                    className="w-full whitespace-nowrap"
+                  >
+                    {isStatusFetching && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>다시 시도</span>
+                  </Button>
+                )}
+
+                {(mode === 'locked' || mode === 'setup_pin' || mode === 'setup_confirm') && (
+                  <>
+                    {/* PIN 인디케이터 */}
+                    <motion.div
+                      animate={error ? { x: [-8, 8, -8, 8, 0] } : {}}
+                      transition={{ duration: 0.35 }}
+                      className="flex items-center gap-3.5 mb-6"
                     >
-                      <option value="" disabled>보안 질문을 선택하세요</option>
-                      {PRESET_QUESTIONS.map(q => (
-                        <option key={q} value={q}>
-                          {q === 'CUSTOM' ? '직접 입력...' : q}
-                        </option>
+                      {[0, 1, 2, 3].map((i) => (
+                        <div
+                          key={i}
+                          className={cn(
+                            'size-3 rounded-full transition-all duration-150',
+                            error
+                              ? 'bg-[var(--ct-danger)]'
+                              : pin.length > i
+                                ? 'bg-[var(--ct-cta-bg)] scale-110'
+                                : 'bg-[var(--ct-bg-subtle)] border border-[var(--ct-border-strong)]',
+                          )}
+                        />
                       ))}
-                    </select>
-                  </div>
+                    </motion.div>
 
-                  {questionType === 'CUSTOM' && (
-                    <div className="space-y-2">
-                      <Label className="text-foreground">질문 직접 입력</Label>
+                    {/* 모노크롬 숫자 키패드 (ct-tnum) */}
+                    <div className="grid grid-cols-3 gap-2.5 w-full">
+                      {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => handleKeyPress(num)}
+                          disabled={isProcessing || lockoutTime > 0}
+                          className="h-14 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] text-[19px] font-semibold ct-tnum transition-[background-color,border-color,transform] duration-[120ms] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] active:bg-[var(--ct-bg-active-row)] active:scale-[0.97] disabled:opacity-45 touch-manipulation"
+                        >
+                          {num}
+                        </button>
+                      ))}
+                      <div />
+                      <button
+                        type="button"
+                        onClick={() => handleKeyPress('0')}
+                        disabled={isProcessing || lockoutTime > 0}
+                        className="h-14 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] text-[19px] font-semibold ct-tnum transition-[background-color,border-color,transform] duration-[120ms] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] active:bg-[var(--ct-bg-active-row)] active:scale-[0.97] disabled:opacity-45 touch-manipulation"
+                      >
+                        0
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDelete}
+                        disabled={isProcessing}
+                        aria-label="지우기"
+                        className="h-14 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] flex items-center justify-center transition-[background-color,color,border-color,transform] duration-[120ms] hover:bg-[var(--ct-danger-soft)] hover:text-[var(--ct-danger)] active:scale-[0.97] disabled:opacity-45 touch-manipulation"
+                      >
+                        <Delete className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    {mode === 'locked' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAnswer('');
+                          setMode('reset');
+                        }}
+                        className="mt-5 text-[12px] font-medium text-[var(--ct-text-muted)] hover:text-[var(--ct-accent)] transition-colors whitespace-nowrap"
+                      >
+                        2차 비밀번호를 잊으셨나요? (재설정)
+                      </button>
+                    )}
+                  </>
+                )}
+
+                {mode === 'setup_security' && (
+                  <div className="w-full space-y-3.5">
+                    <div className="space-y-1.5">
+                      <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+                        질문 선택
+                      </Label>
+                      <Select
+                        value={questionType}
+                        onValueChange={(value) => {
+                          if (typeof value === 'string') setQuestionType(value);
+                        }}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="보안 질문을 선택하세요" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PRESET_QUESTIONS.map((q) => (
+                            <SelectItem key={q} value={q}>
+                              {q === 'CUSTOM' ? '직접 입력...' : q}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {questionType === 'CUSTOM' && (
+                      <div className="space-y-1.5">
+                        <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+                          질문 직접 입력
+                        </Label>
+                        <Input
+                          value={customQuestion}
+                          onChange={(e) => setCustomQuestion(e.target.value)}
+                          placeholder="자신만의 질문을 입력하세요"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+                        답변 입력
+                      </Label>
                       <Input
-                        value={customQuestion}
-                        onChange={(e) => setCustomQuestion(e.target.value)}
-                        placeholder="자신만의 질문을 입력하세요"
-                        className="bg-card rounded-xl border-border"
+                        value={answer}
+                        onChange={(e) => setAnswer(e.target.value)}
+                        placeholder="답변을 입력하세요"
                       />
                     </div>
-                  )}
 
-                  <div className="space-y-2 pt-2">
-                    <Label className="text-foreground">답변 입력</Label>
-                    <Input
-                      value={answer}
-                      onChange={(e) => setAnswer(e.target.value)}
-                      placeholder="답변을 입력하세요"
-                      className="bg-card rounded-xl border-border"
-                    />
-                  </div>
-
-                  <Button
-                    onClick={handleSetupSecurity}
-                    disabled={isProcessing || !questionType || (questionType === 'CUSTOM' && !customQuestion.trim()) || !answer.trim()}
-                    className="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-xl py-6 mt-4 font-bold shadow-lg shadow-slate-900/20 transition-all hover:scale-[1.02]"
-                  >
-                    {isProcessing ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : null}
-                    설정 완료
-                  </Button>
-                </div>
-              )}
-
-              {mode === 'reset' && (
-                <div className="w-full space-y-4">
-                  <div className="bg-muted p-4 rounded-xl border border-border mb-4">
-                    <p className="text-sm font-semibold text-foreground text-center">
-                      Q. {status?.question || "보안 질문이 설정되지 않았습니다."}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label className="text-foreground">답변 입력</Label>
-                    <Input
-                      value={answer}
-                      onChange={(e) => setAnswer(e.target.value)}
-                      placeholder="설정했던 답변을 입력하세요"
-                      className="bg-card rounded-xl border-border text-center font-bold tracking-wider py-5"
-                      onKeyDown={(e) => e.key === 'Enter' && handleResetVerify()}
-                    />
-                  </div>
-
-                  <div className="flex gap-2 mt-4">
                     <Button
-                      variant="ghost"
-                      onClick={() => setMode('locked')}
-                      className="flex-1 text-muted-foreground hover:bg-muted rounded-xl"
+                      type="button"
+                      onClick={handleSetupSecurity}
+                      disabled={
+                        isProcessing ||
+                        !questionType ||
+                        (questionType === 'CUSTOM' && !customQuestion.trim()) ||
+                        !answer.trim()
+                      }
+                      className="w-full mt-2 whitespace-nowrap"
                     >
-                      취소
-                    </Button>
-                    <Button
-                      onClick={handleResetVerify}
-                      disabled={isProcessing || !answer.trim()}
-                      className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-600/20"
-                    >
-                      {isProcessing ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : null}
-                      확인
+                      {isProcessing && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>설정 완료</span>
                     </Button>
                   </div>
-                </div>
-              )}
+                )}
 
+                {mode === 'reset' && (
+                  <div className="w-full space-y-3.5">
+                    <SurfaceWell className="p-3.5">
+                      <p className="text-[13px] font-semibold text-[var(--ct-text-primary)] text-center">
+                        Q. {status?.question || '보안 질문이 설정되지 않았습니다.'}
+                      </p>
+                    </SurfaceWell>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+                        답변 입력
+                      </Label>
+                      <Input
+                        value={answer}
+                        onChange={(e) => setAnswer(e.target.value)}
+                        placeholder="설정했던 답변을 입력하세요"
+                        className="text-center font-semibold"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleResetVerify();
+                        }}
+                      />
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setMode('locked')}
+                        className="flex-1 whitespace-nowrap"
+                      >
+                        취소
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="accent"
+                        onClick={handleResetVerify}
+                        disabled={isProcessing || !answer.trim()}
+                        className="flex-1 whitespace-nowrap"
+                      >
+                        {isProcessing && <Loader2 className="w-4 h-4 animate-spin" />}
+                        <span>확인</span>
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </SurfacePanel>
             </motion.div>
           </motion.div>
         )}

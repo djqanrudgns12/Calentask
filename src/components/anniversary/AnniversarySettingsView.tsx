@@ -1,269 +1,368 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { DynamicAnniversaryForm } from './DynamicAnniversaryForm';
-import { AnniversaryTimeline } from './AnniversaryTimeline';
-import { Plus, Trash2, Pencil, LayoutGrid, List } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { createClient } from '@/lib/supabase/client';
-import type { Anniversary } from '@/utils/anniversaryCalculator';
-import { parseBaseDate } from '@/utils/anniversaryDate';
+'use client'
+
+import { useState } from 'react'
+import { format } from 'date-fns'
+import { ko } from 'date-fns/locale'
+import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { createClient } from '@/lib/supabase/client'
+import type { Anniversary, AnniversaryPresetType } from '@/utils/anniversaryCalculator'
+import { parseBaseDate } from '@/utils/anniversaryDate'
+import { SEQUOIA_CATEGORY_SWATCHES } from '@/config/palette'
+import { getCategoryBadgeStyle, getCategoryLeftStripStyle } from '@/lib/colorTokens'
+import {
+  ConfirmAlertDialog,
+  EmptyState,
+  PageShell,
+  PanelHeader,
+  SurfacePanel,
+  UiIcon,
+  type UiGlyphKey,
+} from '@/components/system'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DynamicAnniversaryForm } from './DynamicAnniversaryForm'
+import { AnniversaryTimeline } from './AnniversaryTimeline'
+
+const SWATCH_HEX = Object.fromEntries(SEQUOIA_CATEGORY_SWATCHES.map((s) => [s.id, s.hex]))
+
+const PRESET_META: Record<
+  AnniversaryPresetType,
+  { label: string; icon: UiGlyphKey; hex: string }
+> = {
+  COUPLE: { label: '연인 · 커플', icon: 'anniversary', hex: SWATCH_HEX.berry },
+  BIRTHDAY: { label: '생일', icon: 'star', hex: SWATCH_HEX.ochre },
+  LUNAR_BIRTHDAY: { label: '음력 생일', icon: 'moon', hex: SWATCH_HEX.ochre },
+  EXAM: { label: '시험 · 디데이', icon: 'clock', hex: SWATCH_HEX.cobalt },
+  PAYDAY: { label: '월급 · 정기일', icon: 'calendar', hex: SWATCH_HEX.eucalyptus },
+  CUSTOM: { label: '직접 설정', icon: 'sparkles', hex: SWATCH_HEX.violet },
+}
+
+function getHeroSummary(ann: Anniversary): string {
+  // 기준일은 시간대와 무관하게 로컬 자정으로 해석한다('YYYY-MM-DD'를 UTC로 읽으면 하루 밀릴 수 있다).
+  const baseDate = parseBaseDate(ann.base_date)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const diffDays = Math.floor((today.getTime() - baseDate.getTime()) / (1000 * 60 * 60 * 24))
+
+  if (ann.preset_type === 'COUPLE' || ann.preset_type === 'CUSTOM') {
+    if (ann.calculation_rule?.type === 'D_DAY') {
+      return diffDays > 0 ? `D+${diffDays}` : diffDays === 0 ? 'D-Day' : `D${diffDays}`
+    }
+    return diffDays < 0 ? `D${diffDays}` : `D+${diffDays + 1}`
+  }
+  if (ann.preset_type === 'EXAM') {
+    return diffDays > 0 ? `D+${diffDays}` : diffDays === 0 ? 'D-Day' : `D${diffDays}`
+  }
+  if (ann.preset_type === 'PAYDAY') {
+    return '매월 반복'
+  }
+  return '매년 반복'
+}
 
 export function AnniversarySettingsView() {
-  const [viewMode, setViewMode] = useState<'grid' | 'timeline'>('grid');
-  const [isAdding, setIsAdding] = useState(false);
-  const [editingAnn, setEditingAnn] = useState<Anniversary | null>(null);
-  const supabase = createClient();
-  const queryClient = useQueryClient();
+  const [viewMode, setViewMode] = useState<'grid' | 'timeline'>('grid')
+  const [isAdding, setIsAdding] = useState(false)
+  const [editingAnn, setEditingAnn] = useState<Anniversary | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Anniversary | null>(null)
+
+  const supabase = createClient()
+  const queryClient = useQueryClient()
 
   // 인증 서버 왕복 없이 로컬 세션에서 사용자 ID를 얻는다(권한은 RLS가 판단).
   const getSessionUserId = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user?.id) throw new Error('다시 로그인해 주세요.');
-    return session.user.id;
-  };
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+    if (!session?.user?.id) throw new Error('다시 로그인해 주세요.')
+    return session.user.id
+  }
 
   // 기념일이 바뀌면 설정 목록·오버레이·다가오는 기념일(['anniversaries'] 아래)과 월 보기 스냅샷을 함께 갱신한다.
   const invalidateAnniversaryViews = () => {
-    queryClient.invalidateQueries({ queryKey: ['anniversaries_list'] });
-    queryClient.invalidateQueries({ queryKey: ['anniversaries'] });
-    queryClient.invalidateQueries({ queryKey: ['calendar-month'] });
-  };
+    queryClient.invalidateQueries({ queryKey: ['anniversaries_list'] })
+    queryClient.invalidateQueries({ queryKey: ['anniversaries'] })
+    queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
+  }
 
-  const { data: anniversaries } = useQuery({
+  const { data: anniversaries, isLoading } = useQuery({
     queryKey: ['anniversaries_list'],
     queryFn: async () => {
-      const userId = await getSessionUserId();
-      const { data, error } = await supabase.from('anniversaries').select('*').eq('user_id', userId).is('deleted_at', null);
-      if (error) throw error;
-      return data as Anniversary[];
-    }
-  });
+      const userId = await getSessionUserId()
+      const { data, error } = await supabase
+        .from('anniversaries')
+        .select('*')
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+      if (error) throw error
+      return (data || []) as Anniversary[]
+    },
+  })
 
   const addMutation = useMutation({
     mutationFn: async (newAnn: Partial<Anniversary>) => {
-      const userId = await getSessionUserId();
-      const { error } = await supabase.from('anniversaries').insert([{ ...newAnn, user_id: userId }]);
-      if (error) throw error;
+      const userId = await getSessionUserId()
+      const { error } = await supabase
+        .from('anniversaries')
+        .insert([{ ...newAnn, user_id: userId }])
+      if (error) throw error
     },
     onSuccess: () => {
-      invalidateAnniversaryViews();
-      setIsAdding(false);
+      invalidateAnniversaryViews()
+      setIsAdding(false)
+      toast.success('새 기념일을 추가했습니다.')
     },
     onError: (err) => {
-      console.error('Mutation error:', err);
-      alert('저장 중 오류가 발생했습니다: ' + err.message);
-    }
-  });
+      console.error('Mutation error:', err)
+      toast.error(`저장 중 오류가 발생했습니다: ${err.message}`)
+    },
+  })
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('anniversaries').update({ deleted_at: new Date().toISOString() }).eq('id', id);
-      if (error) throw error;
+      const { error } = await supabase
+        .from('anniversaries')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id)
+      if (error) throw error
     },
     onSuccess: () => {
-      invalidateAnniversaryViews();
+      invalidateAnniversaryViews()
+      toast.success('기념일을 휴지통으로 이동했습니다.')
     },
     onError: (err) => {
-      alert('삭제 중 오류가 발생했습니다: ' + err.message);
-    }
-  });
+      toast.error(`삭제 중 오류가 발생했습니다: ${err.message}`)
+    },
+  })
 
   const editMutation = useMutation({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mutationFn: async (updatedAnn: any) => {
-      const userId = await getSessionUserId();
-      const { error } = await supabase.from('anniversaries').update({
-        preset_type: updatedAnn.preset_type,
-        title: updatedAnn.title,
-        base_date: updatedAnn.base_date,
-        is_lunar: updatedAnn.is_lunar,
-        calculation_rule: updatedAnn.calculation_rule
-      }).eq('id', updatedAnn.id).eq('user_id', userId);
-      if (error) throw error;
+      const userId = await getSessionUserId()
+      const { error } = await supabase
+        .from('anniversaries')
+        .update({
+          preset_type: updatedAnn.preset_type,
+          title: updatedAnn.title,
+          base_date: updatedAnn.base_date,
+          is_lunar: updatedAnn.is_lunar,
+          calculation_rule: updatedAnn.calculation_rule,
+        })
+        .eq('id', updatedAnn.id)
+        .eq('user_id', userId)
+      if (error) throw error
     },
     onSuccess: () => {
-      invalidateAnniversaryViews();
-      setEditingAnn(null);
+      invalidateAnniversaryViews()
+      setEditingAnn(null)
+      toast.success('기념일을 수정했습니다.')
     },
     onError: (err) => {
-      alert('수정 중 오류가 발생했습니다: ' + err.message);
-    }
-  });
+      toast.error(`수정 중 오류가 발생했습니다: ${err.message}`)
+    },
+  })
+
+  if (isAdding || editingAnn) {
+    return (
+      <PageShell archetype="utility" innerClassName="flex flex-col items-center py-6 pb-12">
+        <DynamicAnniversaryForm
+          initialData={editingAnn}
+          onSubmit={(data) => {
+            // 저장 중 다시 누르면 같은 기념일이 두 번 만들어졌다.
+            if (addMutation.isPending || editMutation.isPending) return
+            if (editingAnn) editMutation.mutate(data)
+            else addMutation.mutate(data)
+          }}
+          onCancel={() => {
+            setIsAdding(false)
+            setEditingAnn(null)
+          }}
+        />
+      </PageShell>
+    )
+  }
+
+  const list = anniversaries || []
 
   return (
-    <AnimatePresence>
-      <motion.div 
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="h-full overflow-y-auto"
-      >
-        <div className="max-w-5xl mx-auto py-6 h-full flex flex-col">
-          <AnimatePresence mode="wait">
-            {isAdding || editingAnn ? (
-              <motion.div 
-                key="form"
-                className="flex-1 flex items-center justify-center"
+    <PageShell archetype="utility" innerClassName="flex flex-col gap-4 pb-10">
+      {/* 상단 툴바 패널 */}
+      <SurfacePanel className="overflow-hidden">
+        <PanelHeader
+          icon="anniversary"
+          title="기념일 관리"
+          meta={
+            <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
+              {list.length}개
+            </Badge>
+          }
+          actions={
+            <div className="flex items-center gap-2">
+              <Tabs
+                value={viewMode}
+                onValueChange={(v) => {
+                  if (v === 'grid' || v === 'timeline') setViewMode(v)
+                }}
               >
-                <DynamicAnniversaryForm 
-                  initialData={editingAnn}
-                  onSubmit={(data) => {
-                    // 저장 중 다시 누르면 같은 기념일이 두 번 만들어졌다.
-                    if (addMutation.isPending || editMutation.isPending) return;
-                    if (editingAnn) editMutation.mutate(data);
-                    else addMutation.mutate(data);
-                  }} 
-                  onCancel={() => { setIsAdding(false); setEditingAnn(null); }} 
-                />
-              </motion.div>
-            ) : (
-              <motion.div 
-                key="grid"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex-1"
+                <TabsList variant="segmented">
+                  <TabsTrigger value="grid" className="whitespace-nowrap shrink-0">
+                    <UiIcon name="grid" size={13} />
+                    그리드
+                  </TabsTrigger>
+                  <TabsTrigger value="timeline" className="whitespace-nowrap shrink-0">
+                    <UiIcon name="list" size={13} />
+                    타임라인
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setIsAdding(true)}
+                className="whitespace-nowrap shrink-0"
               >
-                {/* Header Actions */}
-                <div className="flex justify-end mb-6 space-x-2">
-                  <button 
-                    onClick={() => setViewMode('grid')}
-                    className={`p-2 rounded-xl transition-colors ${viewMode === 'grid' ? 'bg-slate-200 text-foreground' : 'text-muted-foreground hover:bg-muted'}`}
-                    title="그리드 뷰"
+                <UiIcon name="plus" size={14} />
+                새 기념일
+              </Button>
+            </div>
+          }
+        />
+      </SurfacePanel>
+
+      {/* 본문 */}
+      {isLoading ? (
+        <SurfacePanel className="flex items-center justify-center gap-2 py-16 text-[13px] text-[var(--ct-text-muted)]">
+          <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
+          기념일을 불러오는 중…
+        </SurfacePanel>
+      ) : list.length === 0 ? (
+        <SurfacePanel>
+          <EmptyState
+            spot="empty-calendar"
+            title="등록된 기념일이 없습니다"
+            description="커플 기념일, 생일, 시험 디데이, 정기일 등 소중한 날짜를 등록해 캘린더와 위젯에서 확인하세요."
+            action={
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setIsAdding(true)}
+                className="whitespace-nowrap shrink-0"
+              >
+                <UiIcon name="plus" size={14} />
+                첫 기념일 추가하기
+              </Button>
+            }
+          />
+        </SurfacePanel>
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {list.map((ann) => {
+            const meta = PRESET_META[ann.preset_type] || PRESET_META.CUSTOM
+            const badgeStyle = getCategoryBadgeStyle(meta.hex)
+            const stripStyle = getCategoryLeftStripStyle(meta.hex)
+            const heroText = getHeroSummary(ann)
+            const parsedDate = parseBaseDate(ann.base_date)
+            const formattedDate = Number.isNaN(parsedDate.getTime())
+              ? ann.base_date
+              : format(parsedDate, 'yyyy년 M월 d일 (eee)', { locale: ko })
+
+            return (
+              <SurfacePanel
+                key={ann.id}
+                style={stripStyle}
+                className="border-l-[3px] p-4 flex flex-col justify-between gap-4 transition-colors duration-[120ms] hover:border-[var(--ct-border-strong)]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-[5px] border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                    style={badgeStyle}
                   >
-                    <LayoutGrid className="w-5 h-5" />
-                  </button>
-                  <button 
-                    onClick={() => setViewMode('timeline')}
-                    className={`p-2 rounded-xl transition-colors ${viewMode === 'timeline' ? 'bg-slate-200 text-foreground' : 'text-muted-foreground hover:bg-muted'}`}
-                    title="타임라인 뷰"
-                  >
-                    <List className="w-5 h-5" />
-                  </button>
-                </div>
+                    <UiIcon name={meta.icon} size={12} />
+                    {meta.label}
+                  </span>
 
-                {viewMode === 'grid' ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  
-                  {/* Add New Button Card */}
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => setIsAdding(true)}
-                    className="h-[220px] border-2 border-dashed border-slate-300 bg-muted/50 hover:bg-muted/50 hover:border-slate-400 rounded-3xl flex flex-col items-center justify-center text-foreground transition-colors shadow-sm"
-                  >
-                    <div className="w-14 h-14 bg-card rounded-2xl shadow-sm flex items-center justify-center mb-4 text-muted-foreground">
-                      <Plus className="w-8 h-8" />
-                    </div>
-                    <span className="font-bold text-lg">새로운 기념일</span>
-                  </motion.button>
-
-                  {/* Anniversary Cards */}
-                  {anniversaries?.map((ann) => {
-                    // Styles & Logic
-                    let gradientClass = 'from-slate-900 to-slate-800 shadow-slate-900/20 text-slate-50 ring-slate-500/30';
-                    let presetLabel = '✨ 기념일';
-                    
-                    if (ann.preset_type === 'COUPLE') {
-                      gradientClass = 'from-slate-900 to-rose-950/90 shadow-rose-900/20 text-rose-50 ring-rose-500/30';
-                      presetLabel = '💕 연인/커플';
-                    } else if (ann.preset_type === 'BIRTHDAY' || ann.preset_type === 'LUNAR_BIRTHDAY') {
-                      gradientClass = 'from-slate-900 to-amber-950/90 shadow-amber-900/20 text-amber-50 ring-amber-500/30';
-                      presetLabel = '🎂 생일';
-                    } else if (ann.preset_type === 'EXAM') {
-                      gradientClass = 'from-slate-900 to-red-950/90 shadow-red-900/20 text-red-50 ring-red-500/30';
-                      presetLabel = '📝 시험/디데이';
-                    } else if (ann.preset_type === 'PAYDAY') {
-                      gradientClass = 'from-slate-900 to-emerald-950/90 shadow-emerald-900/20 text-emerald-50 ring-emerald-500/30';
-                      presetLabel = '💰 월급/정기일';
-                    } else if (ann.preset_type === 'CUSTOM') {
-                      gradientClass = 'from-slate-900 to-indigo-950/90 shadow-indigo-900/20 text-indigo-50 ring-indigo-500/30';
-                      presetLabel = '✨ 직접 설정';
-                    }
-
-                    // Simple Hero text logic
-                    const baseDate = parseBaseDate(ann.base_date);
-                    const today = new Date();
-                    today.setHours(0,0,0,0);
-                    const diffDays = Math.floor((today.getTime() - baseDate.getTime()) / (1000 * 60 * 60 * 24));
-                    
-                    let heroText = '';
-                    if (ann.preset_type === 'COUPLE' || ann.preset_type === 'CUSTOM') {
-                      heroText = diffDays < 0 ? `D${diffDays}` : `D+${diffDays + 1}`;
-                    } else if (ann.preset_type === 'EXAM') {
-                      heroText = diffDays > 0 ? `D+${diffDays}` : (diffDays === 0 ? 'D-Day' : `D${diffDays}`);
-                    } else if (ann.preset_type === 'PAYDAY') {
-                      heroText = '매월 정기일';
-                    } else {
-                      heroText = '매년 반복';
-                    }
-
-                    return (
-                      <motion.div 
-                        key={ann.id}
-                        initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        whileHover={{ y: -5, scale: 1.02 }}
-                        className={`h-[220px] bg-gradient-to-br ${gradientClass} rounded-[2rem] p-6 shadow-xl relative group flex flex-col justify-between overflow-hidden ring-1 ring-inset`}
-                      >
-                        {/* Background Overlay Glow */}
-                        <div className="absolute top-0 left-0 w-full h-full bg-card/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-
-                        <div className="relative z-10 flex justify-between items-start">
-                          <div className="px-3 py-1 bg-black/20 backdrop-blur-md text-white/90 text-xs font-bold rounded-full tracking-wider border border-transparent/10 shadow-inner">
-                            {presetLabel}
-                          </div>
-                          
-                          {/* Hover Action Buttons */}
-                          <div className="opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 flex items-center space-x-2 bg-black/40 backdrop-blur-md p-1.5 rounded-2xl border border-transparent/10">
-                            <button 
-                              onClick={() => setEditingAnn(ann)}
-                              className="w-8 h-8 rounded-xl flex items-center justify-center text-white/70 hover:text-white hover:bg-card/20 transition-colors"
-                              title="수정"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button 
-                              onClick={() => deleteMutation.mutate(ann.id)}
-                              className="w-8 h-8 rounded-xl flex items-center justify-center text-white/70 hover:text-rose-400 hover:bg-rose-500/20 transition-colors"
-                              title="삭제"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="relative z-10 mt-auto space-y-3">
-                          <h3 className="text-4xl font-black text-white tracking-tighter drop-shadow-md">
-                            {heroText}
-                          </h3>
-                          <div className="space-y-1">
-                            <p className="text-lg font-bold text-white/90 leading-tight line-clamp-1">{ann.title}</p>
-                            <p className="text-sm font-medium text-white/50 flex items-center">
-                              <span className="w-2 h-2 rounded-full bg-card/30 mr-2" />
-                              {ann.is_lunar ? '음력 ' : ''}{ann.base_date}
-                            </p>
-                          </div>
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-                ) : (
-                  <div className="bg-muted/50 rounded-3xl p-6 border border-border">
-                    <AnniversaryTimeline 
-                      anniversaries={anniversaries || []}
-                      onEdit={setEditingAnn}
-                      onDelete={(id) => deleteMutation.mutate(id)}
-                    />
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`${ann.title} 수정`}
+                      title="수정"
+                      onClick={() => setEditingAnn(ann)}
+                    >
+                      <UiIcon name="edit" size={13} />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`${ann.title} 삭제`}
+                      title="삭제"
+                      onClick={() => setDeleteTarget(ann)}
+                      className="hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)]"
+                    >
+                      <UiIcon name="trash" size={13} />
+                    </Button>
                   </div>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div
+                    className="font-display text-[26px] font-bold tracking-[-0.03em] leading-none ct-tnum whitespace-nowrap"
+                    style={{ color: meta.hex }}
+                  >
+                    {heroText}
+                  </div>
+                  <h3 className="min-w-0 truncate text-[15px] font-semibold text-[var(--ct-text-primary)]">
+                    {ann.title}
+                  </h3>
+                  <div className="flex items-center gap-1.5 text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                    <Badge variant="neutral" className="whitespace-nowrap shrink-0">
+                      {ann.is_lunar ? '음력' : '양력'}
+                    </Badge>
+                    <span className="truncate">{formattedDate}</span>
+                  </div>
+                </div>
+              </SurfacePanel>
+            )
+          })}
         </div>
-      </motion.div>
-    </AnimatePresence>
-  );
+      ) : (
+        <SurfacePanel className="p-4 md:p-5">
+          <AnniversaryTimeline
+            anniversaries={list}
+            onEdit={setEditingAnn}
+            onDelete={(id) => {
+              const target = list.find((a) => a.id === id)
+              if (target) setDeleteTarget(target)
+            }}
+          />
+        </SurfacePanel>
+      )}
+
+      <ConfirmAlertDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title="기념일 삭제"
+        description={
+          deleteTarget
+            ? `'${deleteTarget.title}' 기념일을 삭제할까요? 삭제된 항목은 휴지통에서 30일 동안 복구할 수 있습니다.`
+            : undefined
+        }
+        confirmLabel="삭제"
+        destructive
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteMutation.mutate(deleteTarget.id)
+            setDeleteTarget(null)
+          }
+        }}
+      />
+    </PageShell>
+  )
 }

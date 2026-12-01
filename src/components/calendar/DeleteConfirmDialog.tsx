@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertTriangle, Lock, RefreshCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   Dialog,
@@ -11,7 +10,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { UiIcon } from '@/components/system'
 import { useDeleteActivity, useDeleteRecurringActivity } from '@/hooks/useCalendarQueries'
 import { toZonedYmd } from '@/lib/google/eventTime'
 import { parseMasterActivityId } from '@/lib/sync/rrule'
@@ -104,20 +105,20 @@ export function DeleteConfirmDialog() {
         }
       }}
     >
-      <DialogContent className="sm:max-w-[420px] border-none shadow-2xl rounded-2xl bg-card">
+      <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
-            일정 삭제
+          <DialogTitle className="flex items-center gap-2 font-display text-[16px] font-bold text-[var(--ct-text-primary)]">
+            <span>일정 삭제</span>
             {isReadOnly && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                <Lock className="w-3 h-3" />
+              <Badge variant="neutral" className="whitespace-nowrap shrink-0">
+                <UiIcon name="lock" size={11} />
                 읽기 전용
-              </span>
+              </Badge>
             )}
           </DialogTitle>
-          <DialogDescription className="text-muted-foreground pt-2">
+          <DialogDescription className="pt-1 text-[12.5px] text-[var(--ct-text-secondary)]">
             {isRecurring ? (
-              '반복 일정입니다. 삭제 범위를 선택해주세요.'
+              '반복 일정입니다. 삭제 범위를 선택해 주세요.'
             ) : (
               <>
                 이 일정을 삭제하시겠습니까?
@@ -129,8 +130,8 @@ export function DeleteConfirmDialog() {
         </DialogHeader>
 
         {isReadOnly && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+          <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3 py-2.5 text-[12px] text-[var(--ct-warning)]">
+            <UiIcon name="alert" size={14} className="mt-0.5 shrink-0" />
             <span>
               읽기 전용 외부 캘린더 일정입니다. 삭제는 Calentask에만 반영되며 외부 캘린더에서 다시 불러올 수 있습니다.
             </span>
@@ -138,7 +139,7 @@ export function DeleteConfirmDialog() {
         )}
 
         {isRecurring && (
-          <div className="flex flex-col gap-2 mt-2">
+          <div className="flex flex-col gap-2">
             {[
               {
                 value: 'THIS_EVENT' as const,
@@ -157,52 +158,60 @@ export function DeleteConfirmDialog() {
                 label: '모든 일정 삭제',
                 desc: '반복 시리즈 전체를 휴지통으로 이동하며, 연동된 외부 캘린더에서도 삭제됩니다.',
               },
-            ].map((opt) => (
-              <label
-                key={opt.value}
-                className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                  deleteMode === opt.value
-                    ? 'bg-red-50 border-red-200 shadow-sm'
-                    : 'bg-transparent border-transparent hover:bg-red-50/50'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="deleteMode"
-                  value={opt.value}
-                  checked={deleteMode === opt.value}
-                  onChange={() => setDeleteMode(opt.value)}
-                  className="mt-0.5 accent-red-500"
-                />
-                <div className="flex flex-col">
-                  <span className="text-[13px] font-bold text-foreground flex items-center gap-1.5">
-                    {opt.value !== 'THIS_EVENT' && <RefreshCcw className="w-3 h-3 text-red-400" />}
-                    {opt.label}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground mt-0.5">{opt.desc}</span>
-                </div>
-              </label>
-            ))}
+            ].map((opt) => {
+              const selected = deleteMode === opt.value
+              return (
+                <label
+                  key={opt.value}
+                  className={`flex items-start gap-3 rounded-[var(--ct-radius-card)] border p-3 cursor-pointer transition-colors ${
+                    selected
+                      ? 'border-[var(--ct-danger)]/35 bg-[var(--ct-danger-soft)]'
+                      : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] hover:bg-[var(--ct-bg-hover)]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="deleteMode"
+                    value={opt.value}
+                    checked={selected}
+                    onChange={() => setDeleteMode(opt.value)}
+                    className="mt-0.5 accent-[var(--ct-danger)]"
+                  />
+                  <div className="flex min-w-0 flex-col">
+                    <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                      {opt.value !== 'THIS_EVENT' && (
+                        <UiIcon name="refresh" size={12} className="text-[var(--ct-danger)]" />
+                      )}
+                      {opt.label}
+                    </span>
+                    <span className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ct-text-muted)]">
+                      {opt.desc}
+                    </span>
+                  </div>
+                </label>
+              )
+            })}
           </div>
         )}
 
-        <DialogFooter className="mt-6 flex gap-2 sm:justify-end">
+        <DialogFooter>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             onClick={() => {
               closeDeleteConfirm()
               setDeleteMode('THIS_EVENT')
             }}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted rounded-full px-5"
+            className="whitespace-nowrap shrink-0"
           >
             취소
           </Button>
           <Button
             type="button"
+            variant="destructive"
             disabled={isDeleting}
             onClick={handleDelete}
-            className="bg-red-500 hover:bg-red-600 text-white rounded-full px-6 shadow-sm shadow-red-200 transition-all active:scale-95"
+            className="whitespace-nowrap shrink-0"
           >
             {isDeleting ? '삭제 중...' : '삭제'}
           </Button>

@@ -1,8 +1,117 @@
 /* 외부 CSS 실패가 편집기 청크 로딩 실패로 전파되지 않도록 @import를 사용하지 않는다. */
-@font-face {
-  font-family: "BMJUA";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("https://fonts.gstatic.com/s/jua/v18/co3KmW9ljjAjcw.ttf") format("truetype");
+
+/* Sequoia Pro 문서 보드 에디토리얼 타이포그래피 */
+.ct-doc-prose {
+  font-family: var(--font-editorial);
+  color: inherit;
+  font-size: 16.5px;
+  line-height: 1.8;
+  letter-spacing: -0.005em;
+}
+
+.ct-doc-prose h1 {
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  margin-top: 1.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.ct-doc-prose h2 {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  margin-top: 1.5rem;
+  margin-bottom: 0.625rem;
+}
+
+.ct-doc-prose h3 {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.ct-doc-prose p {
+  margin-top: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.ct-doc-prose p.is-editor-empty:first-child::before {
+  color: var(--ct-text-muted);
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.ct-doc-prose ul:not([data-type="taskList"]) {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin: 0.75rem 0;
+}
+
+.ct-doc-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin: 0.75rem 0;
+}
+
+.ct-doc-prose li {
+  margin: 0.25rem 0;
+}
+
+.ct-doc-prose blockquote {
+  border-left: 3px solid var(--ct-accent);
+  padding: 0.35rem 0 0.35rem 1rem;
+  margin: 1rem 0;
+  color: var(--ct-text-secondary);
+  background-color: var(--ct-bg-well);
+  border-radius: 0 var(--ct-radius-control) var(--ct-radius-control) 0;
+}
+
+.ct-doc-prose hr {
+  border: 0;
+  border-top: 1px solid var(--ct-border-hairline);
+  margin: 1.75rem 0;
+}
+
+.ct-doc-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  background-color: var(--ct-bg-subtle);
+  border: 1px solid var(--ct-border-hairline);
+}
+
+.ct-doc-prose pre {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  padding: 0.9rem 1rem;
+  margin: 1rem 0;
+  border-radius: var(--ct-radius-card);
+  background-color: var(--ct-bg-well);
+  border: 1px solid var(--ct-border-hairline);
+  overflow-x: auto;
+}
+
+.ct-doc-prose pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.ct-doc-prose a {
+  color: var(--ct-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

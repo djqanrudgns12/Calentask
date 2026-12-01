@@ -17,7 +17,7 @@ export function getCalendarFontClasses(size: CalendarFontSize) {
     case 'x-small':
       return {
         // 날짜 숫자 (desktop: 12px)
-        dateNumber: 'text-[8px] md:text-[12px]',
+        dateNumber: 'ct-tnum text-[8px] md:text-[12px]',
         // 이벤트 제목 (desktop: 11px)
         eventTitle: 'text-[7px] md:text-[11px]',
         // 요일 헤더 (desktop: 10px)
@@ -29,12 +29,12 @@ export function getCalendarFontClasses(size: CalendarFontSize) {
         // 기타 용어: 국경일, 기념일, 24절기 (desktop: 9px)
         otherTerms: 'text-[5px] md:text-[9px]',
         // 더보기 버튼 (desktop: 11px)
-        moreButton: 'text-[7px] md:text-[11px]',
+        moreButton: 'ct-tnum text-[7px] md:text-[11px]',
       }
     case 'small':
       return {
         // 날짜 숫자 (desktop: 13px)
-        dateNumber: 'text-[9px] md:text-[13px]',
+        dateNumber: 'ct-tnum text-[9px] md:text-[13px]',
         // 이벤트 제목 (desktop: 12px = text-xs)
         eventTitle: 'text-[8px] md:text-xs',
         // 요일 헤더 (desktop: 11px)
@@ -46,12 +46,12 @@ export function getCalendarFontClasses(size: CalendarFontSize) {
         // 기타 용어 (desktop: 10px)
         otherTerms: 'text-[6px] md:text-[10px]',
         // 더보기 버튼 (desktop: 12px = text-xs)
-        moreButton: 'text-[8px] md:text-xs',
+        moreButton: 'ct-tnum text-[8px] md:text-xs',
       }
     case 'normal':
       return {
         // 날짜 숫자 (desktop: 14px = text-sm)
-        dateNumber: 'text-[10px] md:text-sm',
+        dateNumber: 'ct-tnum text-[10px] md:text-sm',
         // 이벤트 제목 (desktop: 13px)
         eventTitle: 'text-[9px] md:text-[13px]',
         // 요일 헤더 (desktop: 12px = text-xs)
@@ -63,12 +63,12 @@ export function getCalendarFontClasses(size: CalendarFontSize) {
         // 기타 용어 (desktop: 11px)
         otherTerms: 'text-[7px] md:text-[11px]',
         // 더보기 버튼 (desktop: 13px)
-        moreButton: 'text-[9px] md:text-[13px]',
+        moreButton: 'ct-tnum text-[9px] md:text-[13px]',
       }
     case 'large':
       return {
         // 날짜 숫자 (desktop: 15px)
-        dateNumber: 'text-[11px] md:text-[15px]',
+        dateNumber: 'ct-tnum text-[11px] md:text-[15px]',
         // 이벤트 제목 (desktop: 14px = text-sm)
         eventTitle: 'text-[10px] md:text-sm',
         // 요일 헤더 (desktop: 13px)
@@ -80,12 +80,12 @@ export function getCalendarFontClasses(size: CalendarFontSize) {
         // 기타 용어 (desktop: 12px = text-xs)
         otherTerms: 'text-[8px] md:text-xs',
         // 더보기 버튼 (desktop: 14px = text-sm)
-        moreButton: 'text-[10px] md:text-sm',
+        moreButton: 'ct-tnum text-[10px] md:text-sm',
       }
     case 'x-large':
       return {
         // 날짜 숫자 (desktop: 16px = text-base)
-        dateNumber: 'text-[12px] md:text-base',
+        dateNumber: 'ct-tnum text-[12px] md:text-base',
         // 이벤트 제목 (desktop: 15px)
         eventTitle: 'text-[11px] md:text-[15px]',
         // 요일 헤더 (desktop: 14px = text-sm)
@@ -97,7 +97,7 @@ export function getCalendarFontClasses(size: CalendarFontSize) {
         // 기타 용어 (desktop: 13px)
         otherTerms: 'text-[9px] md:text-[13px]',
         // 더보기 버튼 (desktop: 15px)
-        moreButton: 'text-[11px] md:text-[15px]',
+        moreButton: 'ct-tnum text-[11px] md:text-[15px]',
       }
   }
 }

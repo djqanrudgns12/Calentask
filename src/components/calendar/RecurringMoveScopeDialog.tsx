@@ -35,7 +35,7 @@ export function RecurringMoveScopeDialog({
         if (!nextOpen && !isMoving) onCancel()
       }}
     >
-      <DialogContent>
+      <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
           <DialogTitle>반복 일정 이동 범위</DialogTitle>
           <DialogDescription>이동할 반복 회차의 범위를 선택해 주세요.</DialogDescription>
@@ -48,7 +48,7 @@ export function RecurringMoveScopeDialog({
           ] as const).map(([value, label, description]) => (
             <label
               key={value}
-              className="flex cursor-pointer gap-3 rounded-lg border p-3 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-500/5"
+              className="flex cursor-pointer items-start gap-3 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-3 transition-colors hover:bg-[var(--ct-bg-hover)] has-[:checked]:border-[var(--ct-accent-border)] has-[:checked]:bg-[var(--ct-accent-soft)]"
             >
               <input
                 type="radio"
@@ -56,19 +56,32 @@ export function RecurringMoveScopeDialog({
                 value={value}
                 checked={scope === value}
                 onChange={() => onScopeChange(value)}
+                className="mt-0.5 accent-[var(--ct-accent)]"
               />
-              <span>
-                <span className="block font-semibold">{label}</span>
-                <span className="text-xs text-muted-foreground">{description}</span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold text-[var(--ct-text-primary)]">{label}</span>
+                <span className="mt-0.5 block text-[12px] text-[var(--ct-text-muted)]">{description}</span>
               </span>
             </label>
           ))}
         </fieldset>
         <DialogFooter>
-          <Button variant="outline" disabled={isMoving} onClick={onCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isMoving}
+            onClick={onCancel}
+            className="whitespace-nowrap shrink-0"
+          >
             취소
           </Button>
-          <Button disabled={isMoving} onClick={onConfirm}>
+          <Button
+            type="button"
+            variant="accent"
+            disabled={isMoving}
+            onClick={onConfirm}
+            className="whitespace-nowrap shrink-0"
+          >
             {isMoving ? '이동 중…' : '이동'}
           </Button>
         </DialogFooter>

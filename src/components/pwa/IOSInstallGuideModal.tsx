@@ -3,7 +3,8 @@
 import React from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Share, PlusSquare, Smartphone } from 'lucide-react'
+import { Share, PlusSquare } from 'lucide-react'
+import { MacIcon } from '@/components/system'
 
 interface IOSInstallGuideModalProps {
   open: boolean
@@ -13,72 +14,62 @@ interface IOSInstallGuideModalProps {
 export function IOSInstallGuideModal({ open, onOpenChange }: IOSInstallGuideModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[90vw] max-w-sm rounded-[24px] p-0 overflow-hidden bg-card border-none shadow-2xl">
-        {/* 상단 헤더 영역 (그라데이션 강조) */}
-        <div className="bg-gradient-to-br from-indigo-500 to-purple-600 px-6 py-8 flex flex-col items-center justify-center text-center relative overflow-hidden">
-          <div className="absolute inset-0 bg-white/10 pattern-dots opacity-20" />
-          <div className="w-16 h-16 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center mb-4 shadow-lg ring-1 ring-white/30">
-            <Smartphone className="w-8 h-8 text-white" />
-          </div>
-          <h2 className="text-xl font-extrabold text-white tracking-tight relative z-10">
-            바탕화면에 앱 추가하기
-          </h2>
-          <p className="text-[13px] font-medium text-white/90 mt-2 relative z-10 leading-relaxed">
-            매번 검색할 필요 없이<br />바탕화면에서 터치 한 번으로 열어보세요!
+      <DialogContent className="w-[92vw] max-w-sm p-0 overflow-hidden">
+        <DialogHeader className="px-6 py-5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] flex flex-col items-center text-center gap-2">
+          <MacIcon kind="app-icon" size={44} alt="Calentask" />
+          <DialogTitle className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]">
+            홈 화면에 앱 추가하기
+          </DialogTitle>
+          <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+            Safari에서 한 번 추가하면 전체화면 앱처럼 실행할 수 있습니다.
           </p>
-        </div>
+        </DialogHeader>
 
-        {/* 상세 가이드 단계 */}
-        <div className="p-6 space-y-6 bg-card">
-          <div className="flex items-start gap-4">
-            <div className="w-8 h-8 shrink-0 rounded-full bg-blue-100 flex items-center justify-center font-black text-blue-600 text-sm shadow-sm border border-blue-200">
+        <div className="p-5 space-y-4">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[12px] font-bold text-[var(--ct-accent)] ct-tnum">
               1
-            </div>
-            <div className="flex-1 pt-0.5">
-              <p className="text-[14px] font-bold text-foreground leading-snug">
-                화면 맨 아래 중앙에 있는 <br />
-                <span className="inline-flex items-center gap-1.5 text-blue-600 px-1.5 py-0.5 bg-blue-50 rounded-md mt-1">
-                  <Share className="w-4 h-4" /> 공유하기
-                </span> 버튼을 눌러주세요.
+            </span>
+            <div className="flex-1">
+              <p className="text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+                화면 하단 중앙의{' '}
+                <span className="inline-flex items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] px-1.5 py-0.5 text-[12px] font-semibold text-[var(--ct-accent)] whitespace-nowrap">
+                  <Share className="w-3.5 h-3.5" /> 공유
+                </span>{' '}
+                버튼을 눌러주세요.
               </p>
-              <p className="text-[12px] text-muted-foreground mt-1 font-medium">네모칸 위로 화살표가 있는 모양이에요.</p>
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-1">
+                네모 위로 화살표가 있는 아이콘입니다.
+              </p>
             </div>
           </div>
 
-          <div className="flex items-start gap-4">
-            <div className="w-8 h-8 shrink-0 rounded-full bg-blue-100 flex items-center justify-center font-black text-blue-600 text-sm shadow-sm border border-blue-200">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[12px] font-bold text-[var(--ct-accent)] ct-tnum">
               2
-            </div>
-            <div className="flex-1 pt-0.5">
-              <p className="text-[14px] font-bold text-foreground leading-snug">
-                나오는 메뉴를 위로 올려서 <br />
-                <span className="inline-flex items-center gap-1.5 text-foreground px-1.5 py-0.5 bg-muted rounded-md mt-1 border border-border/50">
-                  <PlusSquare className="w-4 h-4" /> 홈 화면에 추가
-                </span> 글자를 찾아 눌러주세요.
-              </p>
-            </div>
+            </span>
+            <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+              메뉴에서{' '}
+              <span className="inline-flex items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-0.5 text-[12px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+                <PlusSquare className="w-3.5 h-3.5" /> 홈 화면에 추가
+              </span>
+              를 선택하세요.
+            </p>
           </div>
 
-          <div className="flex items-start gap-4">
-            <div className="w-8 h-8 shrink-0 rounded-full bg-blue-100 flex items-center justify-center font-black text-blue-600 text-sm shadow-sm border border-blue-200">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[12px] font-bold text-[var(--ct-accent)] ct-tnum">
               3
-            </div>
-            <div className="flex-1 pt-0.5">
-              <p className="text-[14px] font-bold text-foreground leading-snug">
-                오른쪽 위에 나타난 <br />
-                <strong className="text-blue-600">추가</strong> 글자를 누르면 완성입니다!
-              </p>
-            </div>
+            </span>
+            <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+              오른쪽 위 <strong className="text-[var(--ct-accent)]">추가</strong>를 누르면 완료됩니다.
+            </p>
           </div>
         </div>
 
-        {/* 푸터 영역 */}
-        <div className="p-5 pt-0">
-          <Button 
-            onClick={() => onOpenChange(false)}
-            className="w-full h-12 text-[15px] font-bold rounded-xl bg-muted text-foreground hover:bg-accent border border-transparent hover:border-border transition-all active:scale-95"
-          >
-            이해했어요, 닫기
+        <div className="px-5 pb-5">
+          <Button variant="secondary" onClick={() => onOpenChange(false)} className="w-full h-9">
+            닫기
           </Button>
         </div>
       </DialogContent>

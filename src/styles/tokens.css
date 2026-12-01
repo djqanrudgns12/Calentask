@@ -1,0 +1,121 @@
+/* Calentask Design Tokens v2.1 — Sequoia Pro (3-Tier Semantic Tokens) */
+
+:root {
+  color-scheme: light;
+  /* Tier 1 — Primitive Neutral & Accent Scale */
+  --ct-p-neutral-0: #ffffff;
+  --ct-p-neutral-50: #f8f9fb;
+  --ct-p-neutral-100: #f4f5f7;
+  --ct-p-neutral-200: #eef0f4;
+  --ct-p-neutral-500: #7e8594;
+  --ct-p-neutral-700: #4e5462;
+  --ct-p-neutral-900: #18191c;
+  --ct-p-neutral-950: #111318;
+  --ct-p-cobalt-500: #0071e3;
+  --ct-p-cobalt-400: #409cff;
+
+  /* Tier 2 — Semantic Surfaces */
+  --ct-bg-canvas: #ffffff;
+  --ct-bg-sidebar: #f4f5f7;
+  --ct-bg-well: #f8f9fb;
+  --ct-bg-elevated: #ffffff;
+  --ct-bg-subtle: #eef0f4;
+  --ct-bg-hover: rgba(15, 23, 42, 0.045);
+  --ct-bg-active-row: rgba(15, 23, 42, 0.065);
+  --ct-bg-backdrop: rgba(15, 23, 42, 0.16);
+
+  /* Tier 2 — Hairline Borders */
+  --ct-border-hairline: rgba(15, 23, 42, 0.075);
+  --ct-border-strong: rgba(15, 23, 42, 0.15);
+
+  /* Tier 2 — Typography */
+  --ct-text-primary: #111318;
+  --ct-text-secondary: #4e5462;
+  --ct-text-muted: #7e8594;
+
+  /* Tier 2 — Actions & Accent (60-30-10 Restraint) */
+  --ct-cta-bg: #18191c;
+  --ct-cta-fg: #ffffff;
+  --ct-accent: #0071e3;
+  --ct-accent-fg: #ffffff;
+  --ct-accent-soft: rgba(0, 113, 227, 0.09);
+  --ct-accent-border: rgba(0, 113, 227, 0.24);
+
+  /* Architectural Low-Saturation Category Palette */
+  --ct-cat-cobalt: #3b74d4;
+  --ct-cat-eucalyptus: #2e8b6e;
+  --ct-cat-ochre: #c97a2b;
+  --ct-cat-berry: #c94a5a;
+  --ct-cat-violet: #6b63b5;
+
+  /* Semantic Status */
+  --ct-success: #1f845a;
+  --ct-success-soft: rgba(31, 132, 90, 0.1);
+  --ct-warning: #b86e14;
+  --ct-warning-soft: rgba(184, 110, 20, 0.1);
+  --ct-danger: #c9372c;
+  --ct-danger-soft: rgba(201, 55, 44, 0.1);
+
+  /* Radii & Motion */
+  --ct-radius-control: 6px;
+  --ct-radius-card: 10px;
+  --ct-radius-panel: 12px;
+  --ct-radius-pill: 9999px;
+  --ct-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Neutral Studio Shadows */
+  --ct-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ct-shadow-popover: 0 10px 28px -6px rgba(15, 23, 42, 0.12), 0 0 0 1px var(--ct-border-hairline);
+  --ct-shadow-modal: 0 24px 56px -14px rgba(15, 23, 42, 0.18), 0 0 0 1px var(--ct-border-strong);
+  --ct-specular-top: none;
+
+  /* Layout Shell Dimensions */
+  --ct-sidebar-width: 224px;
+  --ct-sidebar-slim-width: 84px;
+  --ct-toolbar-height: 48px;
+  --ct-panel-header-height: 40px;
+}
+
+.dark {
+  color-scheme: dark;
+  --ct-bg-canvas: #141517;
+  --ct-bg-sidebar: #1b1c20;
+  --ct-bg-well: #1f2126;
+  --ct-bg-elevated: #25272d;
+  --ct-bg-subtle: #2a2d34;
+  --ct-bg-hover: rgba(255, 255, 255, 0.055);
+  --ct-bg-active-row: rgba(255, 255, 255, 0.085);
+  --ct-bg-backdrop: rgba(0, 0, 0, 0.56);
+
+  --ct-border-hairline: rgba(255, 255, 255, 0.08);
+  --ct-border-strong: rgba(255, 255, 255, 0.16);
+
+  --ct-text-primary: #f2f3f5;
+  --ct-text-secondary: #b4b9c4;
+  --ct-text-muted: #7e8594;
+
+  --ct-cta-bg: #f2f3f5;
+  --ct-cta-fg: #141517;
+  --ct-accent: #409cff;
+  --ct-accent-fg: #ffffff;
+  --ct-accent-soft: rgba(64, 156, 255, 0.15);
+  --ct-accent-border: rgba(64, 156, 255, 0.32);
+
+  --ct-cat-cobalt: #5b92ee;
+  --ct-cat-eucalyptus: #3eb48d;
+  --ct-cat-ochre: #df9242;
+  --ct-cat-berry: #e06776;
+  --ct-cat-violet: #8d85d6;
+
+  --ct-success: #34c77b;
+  --ct-success-soft: rgba(52, 199, 123, 0.14);
+  --ct-warning: #e5a93c;
+  --ct-warning-soft: rgba(229, 169, 60, 0.14);
+  --ct-danger: #f06464;
+  --ct-danger-soft: rgba(240, 100, 100, 0.15);
+
+  --ct-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --ct-shadow-popover: 0 12px 32px -6px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--ct-border-hairline);
+  --ct-shadow-modal: 0 26px 64px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--ct-border-strong);
+  --ct-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}

@@ -2,136 +2,205 @@
 
 import { useCalendarStore } from '@/store/useCalendarStore'
 import type { CalendarFontSize } from '@/lib/calendarFontSize'
+import { SurfacePanel, PanelHeader, HairlineRow } from '@/components/system'
+import { Switch } from '@/components/ui/switch'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+
+const FONT_SIZE_OPTIONS: readonly { value: CalendarFontSize; label: string }[] = [
+  { value: 'x-small', label: '매우 작게' },
+  { value: 'small', label: '작게' },
+  { value: 'normal', label: '보통' },
+  { value: 'large', label: '크게' },
+  { value: 'x-large', label: '매우 크게' },
+]
 
 export function CalendarSettingsTab() {
-  const showHolidays = useCalendarStore(s => s.showHolidays)
-  const setShowHolidays = useCalendarStore(s => s.setShowHolidays)
-  const showHolidaysAsTags = useCalendarStore(s => s.showHolidaysAsTags)
-  const setShowHolidaysAsTags = useCalendarStore(s => s.setShowHolidaysAsTags)
-  const showNationalDays = useCalendarStore(s => s.showNationalDays)
-  const setShowNationalDays = useCalendarStore(s => s.setShowNationalDays)
-  const showAnniversaries = useCalendarStore(s => s.showAnniversaries)
-  const setShowAnniversaries = useCalendarStore(s => s.setShowAnniversaries)
-  const showTraditionalTerms = useCalendarStore(s => s.showTraditionalTerms)
-  const setShowTraditionalTerms = useCalendarStore(s => s.setShowTraditionalTerms)
-  const calendarFontSize = useCalendarStore(s => s.calendarFontSize)
-  const setCalendarFontSize = useCalendarStore(s => s.setCalendarFontSize)
-  const weekStartsOn = useCalendarStore(s => s.weekStartsOn)
-  const setWeekStartsOn = useCalendarStore(s => s.setWeekStartsOn)
-  const showSaturdayBlue = useCalendarStore(s => s.showSaturdayBlue)
-  const setShowSaturdayBlue = useCalendarStore(s => s.setShowSaturdayBlue)
+  const showHolidays = useCalendarStore((s) => s.showHolidays)
+  const setShowHolidays = useCalendarStore((s) => s.setShowHolidays)
+  const showHolidaysAsTags = useCalendarStore((s) => s.showHolidaysAsTags)
+  const setShowHolidaysAsTags = useCalendarStore((s) => s.setShowHolidaysAsTags)
+  const showNationalDays = useCalendarStore((s) => s.showNationalDays)
+  const setShowNationalDays = useCalendarStore((s) => s.setShowNationalDays)
+  const showAnniversaries = useCalendarStore((s) => s.showAnniversaries)
+  const setShowAnniversaries = useCalendarStore((s) => s.setShowAnniversaries)
+  const showTraditionalTerms = useCalendarStore((s) => s.showTraditionalTerms)
+  const setShowTraditionalTerms = useCalendarStore((s) => s.setShowTraditionalTerms)
+  const calendarFontSize = useCalendarStore((s) => s.calendarFontSize)
+  const setCalendarFontSize = useCalendarStore((s) => s.setCalendarFontSize)
+  const weekStartsOn = useCalendarStore((s) => s.weekStartsOn)
+  const setWeekStartsOn = useCalendarStore((s) => s.setWeekStartsOn)
+  const showSaturdayBlue = useCalendarStore((s) => s.showSaturdayBlue)
+  const setShowSaturdayBlue = useCalendarStore((s) => s.setShowSaturdayBlue)
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-full max-w-2xl mx-auto py-2 md:py-4">
-      {/* 화면 표시 설정 섹션 (기존 DisplayTab에서 이동) */}
-      <section className="space-y-3 md:space-y-4">
-        <h3 className="text-base md:text-lg font-bold text-foreground">화면 표시 설정</h3>
-        <div className="bg-card rounded-xl md:rounded-2xl shadow-sm border border-border divide-y divide-border">
-          <label className="flex items-center justify-between p-4 md:p-5 cursor-pointer hover:bg-accent/50 transition-colors rounded-t-xl md:rounded-t-2xl">
-            <div className="pr-3">
-              <p className="font-semibold text-[13px] md:text-base text-foreground">대한민국 공휴일 표시</p>
-              <p className="text-[11px] md:text-sm leading-tight text-muted-foreground mt-1 md:mt-0.5">달력에 대체공휴일을 포함한 법정 공휴일을 붉은색으로 표시합니다.</p>
+    <div className="flex flex-col gap-4 w-full">
+      {/* 화면 표시 설정 */}
+      <SurfacePanel>
+        <PanelHeader icon="calendar" title="화면 표시 설정" meta="공휴일 · 기념일 · 절기" />
+        <div className="px-4">
+          <HairlineRow className="py-3">
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                대한민국 공휴일 표시
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                대체공휴일을 포함한 법정 공휴일을 달력에 표시합니다.
+              </p>
             </div>
-            <div className={`relative inline-flex h-5 w-9 md:h-6 md:w-11 items-center rounded-full transition-colors shrink-0 ${showHolidays ? 'bg-primary' : 'bg-muted'}`}>
-              <input type="checkbox" className="sr-only" checked={showHolidays} onChange={(e) => setShowHolidays(e.target.checked)} />
-              <span className={`inline-block h-3.5 w-3.5 md:h-4 md:w-4 transform rounded-full bg-card transition-transform ${showHolidays ? 'translate-x-5 md:translate-x-6' : 'translate-x-1'}`} />
-            </div>
-          </label>
-          <label className={`flex items-center justify-between p-4 md:p-5 cursor-pointer hover:bg-accent/50 transition-colors ${!showHolidays ? 'opacity-50 pointer-events-none' : ''}`}>
-            <div className="pr-3">
-              <p className="font-semibold text-[13px] md:text-base text-foreground">공휴일을 태그로 표시</p>
-              <p className="text-[11px] md:text-sm leading-tight text-muted-foreground mt-1 md:mt-0.5">달력에 공휴일을 일반 일정처럼 태그 형태로 강조하여 표시합니다.</p>
-            </div>
-            <div className={`relative inline-flex h-5 w-9 md:h-6 md:w-11 items-center rounded-full transition-colors shrink-0 ${showHolidaysAsTags ? 'bg-primary' : 'bg-muted'}`}>
-              <input type="checkbox" className="sr-only" checked={showHolidaysAsTags} onChange={(e) => setShowHolidaysAsTags(e.target.checked)} disabled={!showHolidays} />
-              <span className={`inline-block h-3.5 w-3.5 md:h-4 md:w-4 transform rounded-full bg-card transition-transform ${showHolidaysAsTags ? 'translate-x-5 md:translate-x-6' : 'translate-x-1'}`} />
-            </div>
-          </label>
-          <label className="flex items-center justify-between p-4 md:p-5 cursor-pointer hover:bg-accent/50 transition-colors">
-            <div className="pr-3">
-              <p className="font-semibold text-[13px] md:text-base text-foreground">국경일 표시</p>
-              <p className="text-[11px] md:text-sm leading-tight text-muted-foreground mt-1 md:mt-0.5">제헌절 등 쉬지 않는 국가 경축일을 달력에 표시합니다.</p>
-            </div>
-            <div className={`relative inline-flex h-5 w-9 md:h-6 md:w-11 items-center rounded-full transition-colors shrink-0 ${showNationalDays ? 'bg-primary' : 'bg-muted'}`}>
-              <input type="checkbox" className="sr-only" checked={showNationalDays} onChange={(e) => setShowNationalDays(e.target.checked)} />
-              <span className={`inline-block h-3.5 w-3.5 md:h-4 md:w-4 transform rounded-full bg-card transition-transform ${showNationalDays ? 'translate-x-5 md:translate-x-6' : 'translate-x-1'}`} />
-            </div>
-          </label>
-          <label className="flex items-center justify-between p-4 md:p-5 cursor-pointer hover:bg-accent/50 transition-colors">
-            <div className="pr-3">
-              <p className="font-semibold text-[13px] md:text-base text-foreground">기념일 표시</p>
-              <p className="text-[11px] md:text-sm leading-tight text-muted-foreground mt-1 md:mt-0.5">어버이날, 식목일 등 법정 기념일을 달력에 표시합니다.</p>
-            </div>
-            <div className={`relative inline-flex h-5 w-9 md:h-6 md:w-11 items-center rounded-full transition-colors shrink-0 ${showAnniversaries ? 'bg-primary' : 'bg-muted'}`}>
-              <input type="checkbox" className="sr-only" checked={showAnniversaries} onChange={(e) => setShowAnniversaries(e.target.checked)} />
-              <span className={`inline-block h-3.5 w-3.5 md:h-4 md:w-4 transform rounded-full bg-card transition-transform ${showAnniversaries ? 'translate-x-5 md:translate-x-6' : 'translate-x-1'}`} />
-            </div>
-          </label>
-          <label className="flex items-center justify-between p-4 md:p-5 cursor-pointer hover:bg-accent/50 transition-colors rounded-b-xl md:rounded-b-2xl">
-            <div className="pr-3">
-              <p className="font-semibold text-[13px] md:text-base text-foreground">24절기 및 잡절 표시</p>
-              <p className="text-[11px] md:text-sm leading-tight text-muted-foreground mt-1 md:mt-0.5">입춘, 동지 등 24절기와 초복, 한식 등 세시풍속을 표시합니다.</p>
-            </div>
-            <div className={`relative inline-flex h-5 w-9 md:h-6 md:w-11 items-center rounded-full transition-colors shrink-0 ${showTraditionalTerms ? 'bg-primary' : 'bg-muted'}`}>
-              <input type="checkbox" className="sr-only" checked={showTraditionalTerms} onChange={(e) => setShowTraditionalTerms(e.target.checked)} />
-              <span className={`inline-block h-3.5 w-3.5 md:h-4 md:w-4 transform rounded-full bg-card transition-transform ${showTraditionalTerms ? 'translate-x-5 md:translate-x-6' : 'translate-x-1'}`} />
-            </div>
-          </label>
-        </div>
-      </section>
+            <Switch
+              checked={showHolidays}
+              onCheckedChange={setShowHolidays}
+              aria-label="대한민국 공휴일 표시"
+            />
+          </HairlineRow>
 
-      {/* 달력 표시 옵션 섹션 (신규) */}
-      <section className="space-y-3 md:space-y-4">
-        <h3 className="text-base md:text-lg font-bold text-foreground">달력 표시 옵션</h3>
-        <div className="bg-card rounded-xl md:rounded-2xl shadow-sm border border-border divide-y divide-border">
-          {/* 달력 글자 크기 */}
-          <div className="flex items-center justify-between p-4 md:p-5">
-            <div className="pr-3">
-              <p className="font-semibold text-[13px] md:text-base text-foreground">달력 글자 크기</p>
-              <p className="text-[11px] md:text-sm leading-tight text-muted-foreground mt-1 md:mt-0.5">캘린더에 표시되는 날짜, 일정 제목 등의 글자 크기를 조절합니다.</p>
+          <HairlineRow className={`py-3 ${!showHolidays ? 'opacity-50' : ''}`}>
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                공휴일을 태그로 표시
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                공휴일을 일반 일정과 같은 태그 칩 형태로 강조합니다.
+              </p>
             </div>
-            <select
+            <Switch
+              checked={showHolidaysAsTags}
+              onCheckedChange={setShowHolidaysAsTags}
+              disabled={!showHolidays}
+              aria-label="공휴일을 태그로 표시"
+            />
+          </HairlineRow>
+
+          <HairlineRow className="py-3">
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                국경일 표시
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                제헌절 등 쉬지 않는 국가 경축일을 달력에 표시합니다.
+              </p>
+            </div>
+            <Switch
+              checked={showNationalDays}
+              onCheckedChange={setShowNationalDays}
+              aria-label="국경일 표시"
+            />
+          </HairlineRow>
+
+          <HairlineRow className="py-3">
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                기념일 표시
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                어버이날·식목일 등 법정 기념일을 달력에 표시합니다.
+              </p>
+            </div>
+            <Switch
+              checked={showAnniversaries}
+              onCheckedChange={setShowAnniversaries}
+              aria-label="기념일 표시"
+            />
+          </HairlineRow>
+
+          <HairlineRow className="py-3">
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                24절기 및 잡절 표시
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                입춘·동지 등 24절기와 초복·한식 등 세시풍속을 표시합니다.
+              </p>
+            </div>
+            <Switch
+              checked={showTraditionalTerms}
+              onCheckedChange={setShowTraditionalTerms}
+              aria-label="24절기 및 잡절 표시"
+            />
+          </HairlineRow>
+        </div>
+      </SurfacePanel>
+
+      {/* 달력 표시 옵션 */}
+      <SurfacePanel>
+        <PanelHeader icon="sliders" title="달력 표시 옵션" />
+        <div className="px-4">
+          <HairlineRow className="py-3">
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                달력 글자 크기
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                날짜 숫자와 일정 제목의 표시 크기를 선택합니다.
+              </p>
+            </div>
+            <Select
               value={calendarFontSize}
-              onChange={(e) => setCalendarFontSize(e.target.value as CalendarFontSize)}
-              className="shrink-0 text-sm font-semibold bg-muted border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors cursor-pointer appearance-none min-w-[100px] text-center"
+              onValueChange={(value) => {
+                if (value) setCalendarFontSize(value as CalendarFontSize)
+              }}
             >
-              <option value="x-small">매우 작게</option>
-              <option value="small">작게</option>
-              <option value="normal">보통</option>
-              <option value="large">크게</option>
-              <option value="x-large">매우 크게</option>
-            </select>
-          </div>
+              <SelectTrigger size="sm" className="w-[120px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {FONT_SIZE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </HairlineRow>
 
-          {/* 한 주의 시작 */}
-          <div className="flex items-center justify-between p-4 md:p-5">
-            <div className="pr-3">
-              <p className="font-semibold text-[13px] md:text-base text-foreground">한 주의 시작</p>
-              <p className="text-[11px] md:text-sm leading-tight text-muted-foreground mt-1 md:mt-0.5">캘린더에서 한 주가 시작되는 요일을 설정합니다.</p>
+          <HairlineRow className="py-3">
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                한 주의 시작
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                달력에서 한 주가 시작되는 첫 요일을 지정합니다.
+              </p>
             </div>
-            <select
-              value={weekStartsOn}
-              onChange={(e) => setWeekStartsOn(parseInt(e.target.value) as 0 | 1)}
-              className="shrink-0 text-sm font-semibold bg-muted border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors cursor-pointer appearance-none min-w-[100px] text-center"
+            <Select
+              value={String(weekStartsOn)}
+              onValueChange={(value) => {
+                if (value !== null) setWeekStartsOn(Number(value) as 0 | 1)
+              }}
             >
-              <option value={0}>일요일</option>
-              <option value={1}>월요일</option>
-            </select>
-          </div>
+              <SelectTrigger size="sm" className="w-[120px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="0">일요일</SelectItem>
+                <SelectItem value="1">월요일</SelectItem>
+              </SelectContent>
+            </Select>
+          </HairlineRow>
 
-          {/* 토요일 파란색으로 보기 */}
-          <label className="flex items-center justify-between p-4 md:p-5 cursor-pointer hover:bg-accent/50 transition-colors rounded-b-xl md:rounded-b-2xl">
-            <div className="pr-3">
-              <p className="font-semibold text-[13px] md:text-base text-foreground">토요일 파란색으로 보기</p>
-              <p className="text-[11px] md:text-sm leading-tight text-muted-foreground mt-1 md:mt-0.5">토요일의 날짜 숫자와 요일 헤더를 파란색으로 표시합니다.</p>
+          <HairlineRow className="py-3">
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                토요일 파란색으로 보기
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                토요일 날짜와 요일 헤더를 코발트 블루 톤으로 강조합니다.
+              </p>
             </div>
-            <div className={`relative inline-flex h-5 w-9 md:h-6 md:w-11 items-center rounded-full transition-colors shrink-0 ${showSaturdayBlue ? 'bg-primary' : 'bg-muted'}`}>
-              <input type="checkbox" className="sr-only" checked={showSaturdayBlue} onChange={(e) => setShowSaturdayBlue(e.target.checked)} />
-              <span className={`inline-block h-3.5 w-3.5 md:h-4 md:w-4 transform rounded-full bg-card transition-transform ${showSaturdayBlue ? 'translate-x-5 md:translate-x-6' : 'translate-x-1'}`} />
-            </div>
-          </label>
+            <Switch
+              checked={showSaturdayBlue}
+              onCheckedChange={setShowSaturdayBlue}
+              aria-label="토요일 파란색으로 보기"
+            />
+          </HairlineRow>
         </div>
-      </section>
+      </SurfacePanel>
     </div>
   )
 }

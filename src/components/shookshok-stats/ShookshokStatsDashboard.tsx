@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   ArrowDownToLine,
@@ -54,9 +54,6 @@ import styles from '../tidy-stats/TidyStatsDashboard.module.css';
 import motion from '../tidy-stats/TidyStatsMotion.module.css';
 import { useShookshokStats } from './useShookshokStats';
 
-const FONT_ID = 'tidy-stats-font';
-const FONT_HREF = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
-
 const n = (value: number | null | undefined) => (value == null ? '—' : value.toLocaleString('ko-KR'));
 const time = (value: string | null | undefined) =>
   value && Number.isFinite(Date.parse(value))
@@ -81,7 +78,14 @@ const tabs = [
   ['versions', '버전·채널 현황'],
   ['quality', '수집 점검'],
 ] as const;
-const versionColors = ['#638b80', '#829ab5', '#b7a080', '#a7a6c5', '#95af9a', '#b3b8c1'];
+const versionColors = [
+  'var(--ct-cat-cobalt)',
+  'var(--ct-cat-eucalyptus)',
+  'var(--ct-cat-ochre)',
+  'var(--ct-cat-violet)',
+  'var(--ct-cat-berry)',
+  'var(--ct-text-muted)',
+];
 const versionValid = (v: string) => /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v);
 
 const DETAIL_CATEGORIES: Record<string, string> = {
@@ -97,10 +101,6 @@ const DETAIL_CATEGORIES: Record<string, string> = {
 
 export default function ShookshokStatsDashboard() {
   const state = useShookshokStats();
-  useEffect(() => {
-    if (document.getElementById(FONT_ID)) return;
-    document.head.append(Object.assign(document.createElement('link'), { id: FONT_ID, rel: 'stylesheet', href: FONT_HREF }));
-  }, []);
 
   const { data, query, days, version, channel, os, environment, automatic, visible, online } = state;
   const [tab, setTab] = useState<typeof tabs[number][0]>('overview');
@@ -483,7 +483,7 @@ export default function ShookshokStatsDashboard() {
                     <div className="space-y-4">
                       {groupedDetails.map(([category, rows]) => (
                         <div key={category}>
-                          <h3 className="mb-2 text-xs font-semibold text-muted-foreground">
+                          <h3 className="mb-2 text-[12px] font-semibold text-[var(--ct-text-secondary)]">
                             {DETAIL_CATEGORIES[category] ?? category}
                           </h3>
                           <div className={styles.actionGrid}>
@@ -798,7 +798,7 @@ const DailyChart = memo(function DailyChart({
               border: '1px solid var(--ts-line)',
               fontSize: 13,
               padding: '8px 12px',
-              boxShadow: '0 6px 20px #16233614',
+              boxShadow: 'var(--ct-shadow-popover)',
             }}
             labelStyle={{ color: 'var(--ts-sub)', marginBottom: 2 }}
             itemStyle={{ color: 'var(--ts-ink)', fontWeight: 600, padding: 0 }}

@@ -1,14 +1,17 @@
 import { Node, mergeAttributes } from '@tiptap/core';
-import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react';
-import { Image as ImageIcon, Upload, Trash2, GripHorizontal, Move } from 'lucide-react';
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { ReactNodeViewRenderer, NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
+import { Image as ImageIcon, Upload, Trash2, GripHorizontal, Loader2 } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { ConfirmAlertDialog } from '@/components/system';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 // Supabase 파일 업로드 헬퍼
-const uploadImageToSupabase = async (file: File): Promise<{ url: string, path: string } | null> => {
+const uploadImageToSupabase = async (file: File): Promise<{ url: string; path: string } | null> => {
   if (!file.type.startsWith('image/')) return null;
   const supabase = createClient();
   const fileExt = file.name.split('.').pop() || 'png';
@@ -30,30 +33,33 @@ const uploadImageToSupabase = async (file: File): Promise<{ url: string, path: s
   }
 };
 
-const ImageComponent = (props: any) => {
-  const { src, path, width, height, align } = props.node.attrs;
-  const [inputUrl, setInputUrl] = useState(src || '');
+const ImageComponent = (props: ReactNodeViewProps) => {
+  const src = String(props.node.attrs.src || '');
+  const path = String(props.node.attrs.path || '');
+  const width = (props.node.attrs.width as number | null) ?? null;
+  const height = (props.node.attrs.height as number | null) ?? null;
+  const align = String(props.node.attrs.align || 'center');
+
+  const [inputUrl, setInputUrl] = useState(src);
   const [isEditing, setIsEditing] = useState(!src);
   const [isUploading, setIsUploading] = useState(false);
   // 크기 조절 중 노드가 사라지면(탭 전환·삭제) document 리스너가 남지 않도록 해제 함수를 보관한다.
   const resizeCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => { resizeCleanupRef.current?.(); }, []);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  // 리사이즈 관련 상태
+
+  // 리사이즈 관련 상태 (드래그 중에만 임시 크기 보관)
   const imageRef = useRef<HTMLImageElement>(null);
   const [isResizing, setIsResizing] = useState(false);
-  const [currentWidth, setCurrentWidth] = useState(width);
-  const [currentHeight, setCurrentHeight] = useState(height);
+  const [resizeDimensions, setResizeDimensions] = useState<{ width: number; height: number } | null>(null);
 
-  useEffect(() => {
-    setCurrentWidth(width);
-    setCurrentHeight(height);
-  }, [width, height]);
+  const displayWidth = resizeDimensions?.width ?? width;
+  const displayHeight = resizeDimensions?.height ?? height;
 
   const handleSaveUrl = () => {
-    if (inputUrl) {
-      props.updateAttributes({ src: inputUrl });
+    if (inputUrl.trim()) {
+      props.updateAttributes({ src: inputUrl.trim() });
       setIsEditing(false);
     }
   };
@@ -61,7 +67,7 @@ const ImageComponent = (props: any) => {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    
+
     setIsUploading(true);
     try {
       const result = await uploadImageToSupabase(file);
@@ -77,15 +83,13 @@ const ImageComponent = (props: any) => {
     }
   };
 
-  const handleDelete = async () => {
-    if (confirm('이미지를 삭제하시겠습니까?')) {
-      if (path) {
-        // 백그라운드 스토리지 정리
-        const supabase = createClient();
-        supabase.storage.from('archive_media').remove([path]).catch(console.error);
-      }
-      props.deleteNode();
+  const handleConfirmDelete = async () => {
+    if (path) {
+      const supabase = createClient();
+      supabase.storage.from('archive_media').remove([path]).catch(console.error);
     }
+    props.deleteNode();
+    setIsDeleteDialogOpen(false);
   };
 
   // 8방향 리사이즈 핸들러
@@ -93,20 +97,21 @@ const ImageComponent = (props: any) => {
     e.preventDefault();
     e.stopPropagation();
     setIsResizing(true);
-    
+
     const startX = e.clientX;
     const startY = e.clientY;
-    
-    // imageRef의 현재 실제 크기를 기준으로 삼음
-    const startWidth = imageRef.current?.offsetWidth || currentWidth || 500;
-    const startHeight = imageRef.current?.offsetHeight || currentHeight || 300;
+
+    const startWidth = imageRef.current?.offsetWidth || displayWidth || 500;
+    const startHeight = imageRef.current?.offsetHeight || displayHeight || 300;
     const aspectRatio = startWidth / startHeight;
+
+    let latestWidth = startWidth;
+    let latestHeight = startHeight;
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
       let deltaX = moveEvent.clientX - startX;
       let deltaY = moveEvent.clientY - startY;
 
-      // 방향에 따라 delta 부호 반전 (왼쪽이나 위쪽으로 드래그할 때 너비/높이가 증가하도록)
       if (direction.includes('w')) deltaX = -deltaX;
       if (direction.includes('n')) deltaY = -deltaY;
 
@@ -114,23 +119,18 @@ const ImageComponent = (props: any) => {
       let newHeight = startHeight;
 
       const isCenterAlign = align === 'center';
-      
-      // 가로 조절
+
       if (direction.includes('e') || direction.includes('w')) {
-        // 중앙 정렬 시 양쪽으로 늘어나기 때문에 시각적 피드백을 맞추기 위해 x2 적용 (가로 전용 핸들일 때만)
-        const scaleFactorX = (isCenterAlign && direction.length === 1) ? 2 : 1;
+        const scaleFactorX = isCenterAlign && direction.length === 1 ? 2 : 1;
         newWidth = Math.max(50, startWidth + deltaX * scaleFactorX);
       }
 
-      // 세로 조절
       if (direction.includes('n') || direction.includes('s')) {
         newHeight = Math.max(50, startHeight + deltaY);
       }
 
-      // Shift 키 누른 경우 비율 유지 로직
       if (moveEvent.shiftKey) {
         if (direction.length === 2) {
-          // 대각선일 경우 델타값이 큰 쪽을 기준으로 조절
           if (Math.abs(deltaX) > Math.abs(deltaY)) {
             newHeight = newWidth / aspectRatio;
           } else {
@@ -143,8 +143,12 @@ const ImageComponent = (props: any) => {
         }
       }
 
-      if (direction.includes('e') || direction.includes('w') || direction.length === 2) setCurrentWidth(newWidth);
-      if (direction.includes('n') || direction.includes('s') || direction.length === 2) setCurrentHeight(newHeight);
+      latestWidth =
+        direction.includes('e') || direction.includes('w') || direction.length === 2 ? newWidth : startWidth;
+      latestHeight =
+        direction.includes('n') || direction.includes('s') || direction.length === 2 ? newHeight : startHeight;
+
+      setResizeDimensions({ width: latestWidth, height: latestHeight });
     };
 
     const removeListeners = () => {
@@ -158,11 +162,12 @@ const ImageComponent = (props: any) => {
       removeListeners();
       // 최종 크기 저장
       if (imageRef.current) {
-        props.updateAttributes({ 
-          width: imageRef.current.offsetWidth,
-          height: imageRef.current.offsetHeight 
+        props.updateAttributes({
+          width: imageRef.current.offsetWidth || latestWidth,
+          height: imageRef.current.offsetHeight || latestHeight,
         });
       }
+      setResizeDimensions(null);
     };
 
     resizeCleanupRef.current?.();
@@ -172,120 +177,200 @@ const ImageComponent = (props: any) => {
   };
 
   return (
-    <NodeViewWrapper 
-      className={cn("my-6 flex flex-col group relative", props.selected && "ProseMirror-selectednode")} 
+    <NodeViewWrapper
+      className={cn('my-6 flex flex-col group relative', props.selected && 'ProseMirror-selectednode')}
       data-type="custom-image"
       style={{ alignItems: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start' }}
     >
       {isEditing ? (
-        <div className="flex flex-col md:flex-row gap-2 p-3 bg-muted border border-border rounded-lg max-w-xl w-full">
-          <div className="flex items-center gap-2 flex-1">
-            <ImageIcon className="w-5 h-5 text-muted-foreground" />
-            <input 
+        <div className="flex flex-col md:flex-row gap-2.5 p-3 bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-card)] max-w-xl w-full">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <ImageIcon className="w-4 h-4 text-[var(--ct-text-muted)] shrink-0" />
+            <Input
               autoFocus
               type="url"
               value={inputUrl}
               onChange={(e) => setInputUrl(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleSaveUrl() }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSaveUrl();
+              }}
               placeholder="이미지 URL 붙여넣기..."
-              className="flex-1 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
+              className="flex-1 min-w-0"
             />
-            <button onPointerDown={(e) => { e.preventDefault(); handleSaveUrl(); }} className="text-xs font-bold text-indigo-600 px-3 py-1.5 bg-indigo-50 rounded hover:bg-indigo-100 whitespace-nowrap">저장</button>
+            <Button
+              type="button"
+              size="sm"
+              variant="accent"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                handleSaveUrl();
+              }}
+              className="whitespace-nowrap shrink-0"
+            >
+              저장
+            </Button>
           </div>
-          
-          <div className="hidden md:block w-px h-6 bg-slate-200 self-center" />
-          
-          <div className="flex items-center gap-2">
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleFileUpload} 
-              accept="image/*" 
-              className="hidden" 
+
+          <div className="hidden md:block w-px h-6 bg-[var(--ct-border-hairline)] self-center shrink-0" />
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+              accept="image/*"
+              className="hidden"
             />
-            <button 
-              onPointerDown={(e) => { e.preventDefault(); fileInputRef.current?.click(); }} 
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }}
               disabled={isUploading}
-              className="w-full md:w-auto flex items-center justify-center gap-1.5 text-xs font-bold text-foreground px-3 py-1.5 bg-card border border-border rounded hover:bg-muted disabled:opacity-50 whitespace-nowrap"
+              className="whitespace-nowrap shrink-0"
             >
               {isUploading ? (
-                <div className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Upload className="w-4 h-4" />
+                <Upload className="w-3.5 h-3.5" />
               )}
-              {isUploading ? '업로드 중...' : '파일 업로드'}
-            </button>
-            <button onPointerDown={(e) => { e.preventDefault(); props.deleteNode(); }} className="p-1.5 text-muted-foreground hover:text-red-500 rounded hover:bg-muted">
+              <span>{isUploading ? '업로드 중...' : '파일 업로드'}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                props.deleteNode();
+              }}
+              className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] shrink-0"
+              aria-label="이미지 삭제"
+            >
               <Trash2 className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <div 
+        <div
           className="relative inline-block max-w-full"
-          style={{ width: currentWidth || 'auto', height: currentHeight || 'auto' }}
+          style={{ width: displayWidth || 'auto', height: displayHeight || 'auto' }}
         >
           {/* 드래그 핸들 (위쪽 중앙) */}
-          <div 
-            className="absolute -top-4 left-1/2 -translate-x-1/2 p-1.5 bg-card border border-border rounded-md shadow-sm opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing z-20 pointer-events-auto"
+          <div
+            className="absolute -top-4 left-1/2 -translate-x-1/2 p-1.5 bg-[var(--ct-bg-elevated)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] shadow-[var(--ct-shadow-xs)] opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing z-20 pointer-events-auto"
             contentEditable={false}
             data-drag-handle
           >
-            <GripHorizontal className="w-4 h-4 text-muted-foreground" />
+            <GripHorizontal className="w-4 h-4 text-[var(--ct-text-muted)]" />
           </div>
 
-          <div 
+          <div
             className={cn(
-              "relative rounded-xl overflow-hidden border-2 transition-colors w-full h-full", 
-              props.selected ? "border-indigo-400 ring-4 ring-indigo-400/20" : "border-transparent hover:border-border"
+              'relative rounded-[var(--ct-radius-card)] overflow-hidden border-2 transition-colors w-full h-full',
+              props.selected
+                ? 'border-[var(--ct-accent)] ring-4 ring-[var(--ct-accent-soft)]'
+                : 'border-transparent hover:border-[var(--ct-border-strong)]',
             )}
             contentEditable={false}
           >
-            <img 
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               ref={imageRef}
-              src={src} 
-              alt="Uploaded Document" 
+              src={src}
+              alt="문서 이미지"
               className="object-fill pointer-events-none select-none"
               style={{ display: 'block', width: '100%', height: '100%' }}
             />
-            
+
             {/* 호버 시 오버레이 메뉴 */}
             <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-20">
-              <button 
-                onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); setIsEditing(true); }} 
-                className="p-1.5 bg-card shadow-sm border border-border rounded-md text-xs font-semibold text-foreground hover:bg-muted pointer-events-auto"
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setInputUrl(src);
+                  setIsEditing(true);
+                }}
+                className="shadow-[var(--ct-shadow-xs)] pointer-events-auto whitespace-nowrap shrink-0"
                 title="이미지 수정"
               >
                 수정
-              </button>
-              <button 
-                onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); handleDelete(); }} 
-                className="p-1.5 bg-card shadow-sm border border-rose-100 rounded-md text-xs font-semibold text-rose-600 hover:bg-rose-50 pointer-events-auto"
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDeleteDialogOpen(true);
+                }}
+                className="shadow-[var(--ct-shadow-xs)] text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] pointer-events-auto shrink-0"
                 title="이미지 삭제"
+                aria-label="이미지 삭제"
               >
-                <Trash2 className="w-4 h-4" />
-              </button>
+                <Trash2 className="w-3.5 h-3.5" />
+              </Button>
             </div>
-            
+
             {/* 8방향 리사이즈 핸들 */}
             {(props.selected || isResizing) && (
               <>
-                {/* 모서리 핸들 (대각선) */}
-                <div onPointerDown={(e) => handlePointerDown(e, 'nw')} className="absolute -top-1.5 -left-1.5 w-3 h-3 bg-indigo-500 border border-transparent rounded-full cursor-nwse-resize z-30 opacity-80 hover:opacity-100 shadow-sm pointer-events-auto" />
-                <div onPointerDown={(e) => handlePointerDown(e, 'ne')} className="absolute -top-1.5 -right-1.5 w-3 h-3 bg-indigo-500 border border-transparent rounded-full cursor-nesw-resize z-30 opacity-80 hover:opacity-100 shadow-sm pointer-events-auto" />
-                <div onPointerDown={(e) => handlePointerDown(e, 'sw')} className="absolute -bottom-1.5 -left-1.5 w-3 h-3 bg-indigo-500 border border-transparent rounded-full cursor-nesw-resize z-30 opacity-80 hover:opacity-100 shadow-sm pointer-events-auto" />
-                <div onPointerDown={(e) => handlePointerDown(e, 'se')} className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-indigo-500 border border-transparent rounded-full cursor-nwse-resize z-30 opacity-80 hover:opacity-100 shadow-sm pointer-events-auto" />
-                
-                {/* 상하좌우 핸들 */}
-                <div onPointerDown={(e) => handlePointerDown(e, 'n')} className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-4 h-3 bg-indigo-500 border border-transparent rounded-sm cursor-ns-resize z-30 opacity-80 hover:opacity-100 shadow-sm pointer-events-auto" />
-                <div onPointerDown={(e) => handlePointerDown(e, 's')} className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-4 h-3 bg-indigo-500 border border-transparent rounded-sm cursor-ns-resize z-30 opacity-80 hover:opacity-100 shadow-sm pointer-events-auto" />
-                <div onPointerDown={(e) => handlePointerDown(e, 'w')} className="absolute top-1/2 -left-1.5 -translate-y-1/2 w-3 h-4 bg-indigo-500 border border-transparent rounded-sm cursor-ew-resize z-30 opacity-80 hover:opacity-100 shadow-sm pointer-events-auto" />
-                <div onPointerDown={(e) => handlePointerDown(e, 'e')} className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-3 h-4 bg-indigo-500 border border-transparent rounded-sm cursor-ew-resize z-30 opacity-80 hover:opacity-100 shadow-sm pointer-events-auto" />
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, 'nw')}
+                  className="absolute -top-1.5 -left-1.5 w-3 h-3 bg-[var(--ct-accent)] border border-[var(--ct-bg-canvas)] rounded-full cursor-nwse-resize z-30 opacity-85 hover:opacity-100 shadow-[var(--ct-shadow-xs)] pointer-events-auto"
+                />
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, 'ne')}
+                  className="absolute -top-1.5 -right-1.5 w-3 h-3 bg-[var(--ct-accent)] border border-[var(--ct-bg-canvas)] rounded-full cursor-nesw-resize z-30 opacity-85 hover:opacity-100 shadow-[var(--ct-shadow-xs)] pointer-events-auto"
+                />
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, 'sw')}
+                  className="absolute -bottom-1.5 -left-1.5 w-3 h-3 bg-[var(--ct-accent)] border border-[var(--ct-bg-canvas)] rounded-full cursor-nesw-resize z-30 opacity-85 hover:opacity-100 shadow-[var(--ct-shadow-xs)] pointer-events-auto"
+                />
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, 'se')}
+                  className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-[var(--ct-accent)] border border-[var(--ct-bg-canvas)] rounded-full cursor-nwse-resize z-30 opacity-85 hover:opacity-100 shadow-[var(--ct-shadow-xs)] pointer-events-auto"
+                />
+
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, 'n')}
+                  className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-4 h-3 bg-[var(--ct-accent)] border border-[var(--ct-bg-canvas)] rounded-sm cursor-ns-resize z-30 opacity-85 hover:opacity-100 shadow-[var(--ct-shadow-xs)] pointer-events-auto"
+                />
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, 's')}
+                  className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-4 h-3 bg-[var(--ct-accent)] border border-[var(--ct-bg-canvas)] rounded-sm cursor-ns-resize z-30 opacity-85 hover:opacity-100 shadow-[var(--ct-shadow-xs)] pointer-events-auto"
+                />
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, 'w')}
+                  className="absolute top-1/2 -left-1.5 -translate-y-1/2 w-3 h-4 bg-[var(--ct-accent)] border border-[var(--ct-bg-canvas)] rounded-sm cursor-ew-resize z-30 opacity-85 hover:opacity-100 shadow-[var(--ct-shadow-xs)] pointer-events-auto"
+                />
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, 'e')}
+                  className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-3 h-4 bg-[var(--ct-accent)] border border-[var(--ct-bg-canvas)] rounded-sm cursor-ew-resize z-30 opacity-85 hover:opacity-100 shadow-[var(--ct-shadow-xs)] pointer-events-auto"
+                />
               </>
             )}
           </div>
         </div>
       )}
+
+      <ConfirmAlertDialog
+        open={isDeleteDialogOpen}
+        onOpenChange={setIsDeleteDialogOpen}
+        title="이미지를 삭제할까요?"
+        description="문서에서 이 이미지를 제거합니다."
+        confirmLabel="삭제"
+        destructive
+        onConfirm={handleConfirmDelete}
+      />
     </NodeViewWrapper>
   );
 };
@@ -294,7 +379,7 @@ export const CustomImage = Node.create({
   name: 'customImage',
   group: 'block',
   atom: true,
-  draggable: true, // 드래그 앤 드롭 이동 지원
+  draggable: true,
 
   addAttributes() {
     return {
@@ -302,7 +387,7 @@ export const CustomImage = Node.create({
       path: { default: '' },
       width: { default: null },
       height: { default: null },
-      align: { default: 'center' }, // left, center, right
+      align: { default: 'center' },
     };
   },
 
@@ -317,16 +402,18 @@ export const CustomImage = Node.create({
   addNodeView() {
     return ReactNodeViewRenderer(ImageComponent);
   },
-  
+
   addCommands() {
     return {
-      setCustomImage: (options?: { src: string, path?: string }) => ({ commands }: any) => {
-        return commands.insertContent({
-          type: this.name,
-          attrs: options || { src: '' },
-        });
-      },
-    } as any;
+      setCustomImage:
+        (options?: { src: string; path?: string }) =>
+        ({ commands }) => {
+          return commands.insertContent({
+            type: this.name,
+            attrs: options || { src: '' },
+          });
+        },
+    };
   },
 
   addProseMirrorPlugins() {
@@ -334,15 +421,14 @@ export const CustomImage = Node.create({
       new Plugin({
         key: new PluginKey('imagePasteDropHandler'),
         props: {
-          handlePaste: (view, event, slice) => {
+          handlePaste: (view, event) => {
             const items = Array.from(event.clipboardData?.items || []);
-            const imageItems = items.filter(item => item.type.indexOf('image') === 0);
-            
+            const imageItems = items.filter((item) => item.type.indexOf('image') === 0);
+
             if (imageItems.length === 0) return false;
-            
+
             event.preventDefault();
-            
-            // 모든 이미지를 비동기로 업로드 후 삽입
+
             imageItems.forEach(async (item) => {
               const file = item.getAsFile();
               if (file) {
@@ -357,20 +443,19 @@ export const CustomImage = Node.create({
             });
             return true;
           },
-          handleDrop: (view, event, slice, moved) => {
-            if (moved) return false; // 내부 노드 이동은 기본 동작(draggable)에 맡김
-            
+          handleDrop: (view, event, _slice, moved) => {
+            if (moved) return false;
+
             const files = Array.from(event.dataTransfer?.files || []);
-            const imageFiles = files.filter(file => file.type.indexOf('image') === 0);
-            
+            const imageFiles = files.filter((file) => file.type.indexOf('image') === 0);
+
             if (imageFiles.length === 0) return false;
-            
+
             event.preventDefault();
-            
-            // 드롭 위치 계산
+
             const coordinates = view.posAtCoords({ left: event.clientX, top: event.clientY });
             if (!coordinates) return false;
-            
+
             imageFiles.forEach(async (file) => {
               const result = await uploadImageToSupabase(file);
               if (result) {
@@ -381,17 +466,17 @@ export const CustomImage = Node.create({
               }
             });
             return true;
-          }
-        }
-      })
+          },
+        },
+      }),
     ];
-  }
+  },
 });
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     customImage: {
-      setCustomImage: (options?: { src: string, path?: string }) => ReturnType;
+      setCustomImage: (options?: { src: string; path?: string }) => ReturnType;
     };
   }
 }

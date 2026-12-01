@@ -1,20 +1,30 @@
 'use client'
 
+import React, { useEffect, useRef, useState } from 'react'
 import { format, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, differenceInMinutes } from 'date-fns'
-import { Activity } from '@/app/actions/calendar'
+import { useDroppable, useDraggable } from '@dnd-kit/core'
+import type { Activity } from '@/app/actions/calendar'
 import { isEventOnDay, isMultiDayEvent } from '@/lib/calendarUtils'
-import { getEventPrimaryColor, getEventBarGradient, getEventBgColor } from '@/lib/eventColor'
-import { Pencil, Trash2, Lock } from 'lucide-react'
+import { getEventPrimaryColor, getEventBarGradient } from '@/lib/eventColor'
+import {
+  getCategoryLeftStripStyle,
+  getCategoryTintVars,
+  normalizeCategoryColor,
+} from '@/lib/colorTokens'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useSpecialDays } from '@/hooks/useSpecialDays'
 import { getCalendarFontClasses } from '@/lib/calendarFontSize'
-import { useEffect, useRef, useState } from 'react'
-import { useDroppable, useDraggable } from '@dnd-kit/core'
+import { SurfacePanel, UiIcon } from '@/components/system'
 
-function DraggableTimeBlock({ event, children, style, className, ...props }: any) {
+interface DraggableTimeBlockProps extends React.HTMLAttributes<HTMLDivElement> {
+  event: Activity
+  children: React.ReactNode
+}
+
+function DraggableTimeBlock({ event, children, style, className, ...props }: DraggableTimeBlockProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: event.id,
-    disabled: (event.type as string) === 'ANNIVERSARY_OVERLAY'
+    disabled: (event.type as string) === 'ANNIVERSARY_OVERLAY',
   })
 
   return (
@@ -22,7 +32,7 @@ function DraggableTimeBlock({ event, children, style, className, ...props }: any
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      className={`${className} ${isDragging ? 'opacity-50 !z-[999] pointer-events-none' : ''}`}
+      className={`${className ?? ''} ${isDragging ? 'opacity-50 !z-[999] pointer-events-none' : ''}`}
       style={style}
       {...props}
     >
@@ -31,11 +41,20 @@ function DraggableTimeBlock({ event, children, style, className, ...props }: any
   )
 }
 
-function DroppableColumn({ day, children, ...props }: any) {
+interface DroppableColumnProps extends React.HTMLAttributes<HTMLDivElement> {
+  day: Date
+  children: React.ReactNode
+}
+
+function DroppableColumn({ day, children, className, ...props }: DroppableColumnProps) {
   const dateStr = format(day, 'yyyy-MM-dd')
   const { setNodeRef, isOver } = useDroppable({ id: dateStr })
   return (
-    <div ref={setNodeRef} {...props} className={`${props.className} ${isOver ? 'bg-indigo-50/30' : ''}`}>
+    <div
+      ref={setNodeRef}
+      {...props}
+      className={`${className ?? ''} ${isOver ? 'bg-[var(--ct-accent-soft)]' : ''}`}
+    >
       {children}
     </div>
   )
@@ -47,29 +66,27 @@ interface WeeklyViewProps {
 }
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
-const PIXELS_PER_HOUR = 40 // 시간당 40px로 축소하여 전체 높이 33% 감소 (1440px → 960px)
-
-import React from 'react'
+const PIXELS_PER_HOUR = 40
 
 export const WeeklyView = React.memo(function WeeklyView({ currentDate, events }: WeeklyViewProps) {
-  const openDaySummary = useCalendarStore(s => s.openDaySummary)
-  const openEventDetail = useCalendarStore(s => s.openEventDetail)
-  const openEditEvent = useCalendarStore(s => s.openEditEvent)
-  const openDeleteConfirm = useCalendarStore(s => s.openDeleteConfirm)
-  const showHolidays = useCalendarStore(s => s.showHolidays)
-  const showHolidaysAsTags = useCalendarStore(s => s.showHolidaysAsTags)
-  const showNationalDays = useCalendarStore(s => s.showNationalDays)
-  const showAnniversaries = useCalendarStore(s => s.showAnniversaries)
-  const showTraditionalTerms = useCalendarStore(s => s.showTraditionalTerms)
-  const calendarFontSize = useCalendarStore(s => s.calendarFontSize)
-  const weekStartsOn = useCalendarStore(s => s.weekStartsOn)
-  const showSaturdayBlue = useCalendarStore(s => s.showSaturdayBlue)
-  
+  const openDaySummary = useCalendarStore((s) => s.openDaySummary)
+  const openEventDetail = useCalendarStore((s) => s.openEventDetail)
+  const openEditEvent = useCalendarStore((s) => s.openEditEvent)
+  const openDeleteConfirm = useCalendarStore((s) => s.openDeleteConfirm)
+  const showHolidays = useCalendarStore((s) => s.showHolidays)
+  const showHolidaysAsTags = useCalendarStore((s) => s.showHolidaysAsTags)
+  const showNationalDays = useCalendarStore((s) => s.showNationalDays)
+  const showAnniversaries = useCalendarStore((s) => s.showAnniversaries)
+  const showTraditionalTerms = useCalendarStore((s) => s.showTraditionalTerms)
+  const calendarFontSize = useCalendarStore((s) => s.calendarFontSize)
+  const weekStartsOn = useCalendarStore((s) => s.weekStartsOn)
+  const showSaturdayBlue = useCalendarStore((s) => s.showSaturdayBlue)
+
   const fontClasses = getCalendarFontClasses(calendarFontSize)
-  
+
   const year = currentDate.getFullYear()
   const { data: specialDaysMap = {} } = useSpecialDays(year)
-  
+
   const startDate = startOfWeek(currentDate, { weekStartsOn })
   const endDate = endOfWeek(currentDate, { weekStartsOn })
   const days = eachDayOfInterval({ start: startDate, end: endDate })
@@ -82,284 +99,354 @@ export const WeeklyView = React.memo(function WeeklyView({ currentDate, events }
     return () => clearInterval(timer)
   }, [])
 
-  // 주간 뷰 로드 시 현재 시간 - 2시간 위치로 자동 스크롤
-  // 왜 -2시간? 현재 시간이 화면 상단이 아닌 약간 아래에 위치하도록 하여 맥락 확보
   useEffect(() => {
     if (scrollContainerRef.current) {
       const currentHour = new Date().getHours()
       const scrollToHour = Math.max(0, currentHour - 2)
       const scrollPosition = scrollToHour * PIXELS_PER_HOUR
-      scrollContainerRef.current.scrollTo({ top: scrollPosition, behavior: 'instant' as ScrollBehavior })
+      scrollContainerRef.current.scrollTo({
+        top: scrollPosition,
+        behavior: 'instant' as ScrollBehavior,
+      })
     }
   }, [])
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-background rounded-2xl border border-border overflow-hidden shadow-sm">
-      {/* Body: Scrollable Area */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto overflow-x-auto snap-x snap-mandatory hide-scrollbar bg-card relative">
+    <SurfacePanel className="flex-1 flex flex-col h-full overflow-hidden shadow-[var(--ct-shadow-xs)]">
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-y-auto overflow-x-auto snap-x snap-mandatory hide-scrollbar bg-[var(--ct-bg-canvas)] relative"
+      >
         <div className="min-w-[700px] md:min-w-0 flex flex-col h-full">
-          
-          {/* Header: Days */}
-          <div className="flex border-b border-border bg-card sticky top-0 z-30">
-            <div className="w-12 md:w-16 shrink-0 border-r border-border bg-card sticky left-0 z-40" /> {/* Time axis spacer */}
+          {/* 요일 헤더 */}
+          <div className="flex border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] sticky top-0 z-30">
+            <div className="w-12 md:w-16 shrink-0 border-r border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] sticky left-0 z-40" />
             <div className="flex-1 grid grid-cols-7">
-          {days.map((day, idx) => {
-            const isToday = isSameDay(day, now)
-            
-            const dateStr = format(day, 'yyyy-MM-dd')
-            const specialDays = specialDaysMap[dateStr] || []
-            
-            const holidays = specialDays.filter(d => d.type === 'holiday')
-            const nationalDays = specialDays.filter(d => d.type === 'national')
-            const anniversaries = specialDays.filter(d => d.type === 'anniversary')
-            const traditionalTerms = specialDays.filter(d => d.type === 'traditional')
-            
-            const isHolidayDay = showHolidays && holidays.some(d => d.isHoliday)
-            const holidayName = showHolidays && holidays.length > 0 ? holidays[0].name : null
+              {days.map((day, idx) => {
+                const isToday = isSameDay(day, now)
 
-            const otherTerms = [
-              showNationalDays ? nationalDays.map(d=>d.name) : [],
-              showAnniversaries ? anniversaries.map(d=>d.name) : [],
-              showTraditionalTerms ? traditionalTerms.map(d=>d.name) : []
-            ].flat().join(', ')
+                const dateStr = format(day, 'yyyy-MM-dd')
+                const specialDays = specialDaysMap[dateStr] || []
 
-            // All day events for this day
-            const allDayEvents = events.filter(e => isEventOnDay(e, day) && (e.is_all_day || isMultiDayEvent(e)))
+                const holidays = specialDays.filter((d) => d.type === 'holiday')
+                const nationalDays = specialDays.filter((d) => d.type === 'national')
+                const anniversaries = specialDays.filter((d) => d.type === 'anniversary')
+                const traditionalTerms = specialDays.filter((d) => d.type === 'traditional')
 
-            return (
-              <div key={idx} className="flex flex-col items-center py-3 border-r border-border last:border-r-0 relative">
-                <span className={`${fontClasses.weekdayHeader} font-semibold uppercase tracking-wider mb-1 ${
-                  day.getDay() === 0 ? 'text-red-500' : (showSaturdayBlue && day.getDay() === 6) ? 'text-blue-500' : 'text-muted-foreground'
-                }`}>
-                  {['일', '월', '화', '수', '목', '금', '토'][day.getDay()]}
-                </span>
-                <div className={`w-8 h-8 flex items-center justify-center rounded-full ${fontClasses.dateNumber} font-bold ${isToday ? 'bg-[#312E81] text-white shadow-md shadow-[#4338CA]/40' : isHolidayDay || day.getDay() === 0 ? 'text-red-500' : (showSaturdayBlue && day.getDay() === 6) ? 'text-blue-500' : 'text-foreground'
-                  }`}>
-                  {format(day, 'd')}
-                </div>
-                {holidayName && !showHolidaysAsTags && (
-                  <span className={`mt-1 ${fontClasses.holidayName} font-medium text-red-400 truncate px-1 text-center w-full`}>
-                    {holidayName}
-                  </span>
-                )}
-                {otherTerms && (
-                  <span className={`mt-0.5 ${fontClasses.otherTerms} font-medium text-muted-foreground truncate px-1 text-center w-full leading-tight`}>
-                    {otherTerms}
-                  </span>
-                )}
-                {/* All day events */}
-                <div className="w-full px-1 mt-1 space-y-1">
-                   {holidayName && showHolidaysAsTags && (
-                        <div 
-                          className={`${fontClasses.holidayTag} font-semibold truncate px-1.5 py-0.5 rounded`} 
-                         style={{ backgroundColor: `#ef444420`, color: '#ef4444' }}
-                       >
-                          {holidayName}
-                       </div>
-                   )}
-                  {allDayEvents.map(event => {
-                    const primaryColor = getEventPrimaryColor(event)
-                    return (
-                      <div
-                        key={event.id}
-                        onClick={(e) => { e.stopPropagation(); openEventDetail(event); }}
-                        onDoubleClick={(e) => { e.stopPropagation(); openEditEvent(event); }}
-                        className={`${fontClasses.eventTitle} font-semibold truncate px-1.5 py-0.5 rounded cursor-pointer transition-transform hover:scale-[1.02]`}
-                        style={{ backgroundColor: `${primaryColor}20`, color: primaryColor }}
+                const isHolidayDay = showHolidays && holidays.some((d) => d.isHoliday)
+                const holidayName = showHolidays && holidays.length > 0 ? holidays[0].name : null
+
+                const otherTerms = [
+                  showNationalDays ? nationalDays.map((d) => d.name) : [],
+                  showAnniversaries ? anniversaries.map((d) => d.name) : [],
+                  showTraditionalTerms ? traditionalTerms.map((d) => d.name) : [],
+                ]
+                  .flat()
+                  .join(', ')
+
+                const allDayEvents = events.filter(
+                  (e) => isEventOnDay(e, day) && (e.is_all_day || isMultiDayEvent(e))
+                )
+
+                return (
+                  <div
+                    key={idx}
+                    className="flex flex-col items-center py-2.5 border-r border-[var(--ct-border-hairline)] last:border-r-0 relative"
+                  >
+                    <span
+                      className={`${fontClasses.weekdayHeader} font-semibold uppercase tracking-wider mb-1 whitespace-nowrap shrink-0 ${
+                        day.getDay() === 0
+                          ? 'text-[var(--ct-danger)]'
+                          : showSaturdayBlue && day.getDay() === 6
+                            ? 'text-[var(--ct-accent)]'
+                            : 'text-[var(--ct-text-muted)]'
+                      }`}
+                    >
+                      {['일', '월', '화', '수', '목', '금', '토'][day.getDay()]}
+                    </span>
+                    <div
+                      className={`size-7 flex items-center justify-center rounded-full ${fontClasses.dateNumber} font-bold ct-tnum whitespace-nowrap shrink-0 ${
+                        isToday
+                          ? 'bg-[var(--ct-accent)] text-[var(--ct-accent-fg)]'
+                          : isHolidayDay || day.getDay() === 0
+                            ? 'text-[var(--ct-danger)]'
+                            : showSaturdayBlue && day.getDay() === 6
+                              ? 'text-[var(--ct-accent)]'
+                              : 'text-[var(--ct-text-primary)]'
+                      }`}
+                    >
+                      {format(day, 'd')}
+                    </div>
+                    {holidayName && !showHolidaysAsTags && (
+                      <span
+                        className={`mt-1 ${fontClasses.holidayName} font-medium text-[var(--ct-danger)] truncate px-1 text-center w-full`}
                       >
-                        {event.title}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
+                        {holidayName}
+                      </span>
+                    )}
+                    {otherTerms && (
+                      <span
+                        className={`mt-0.5 ${fontClasses.otherTerms} font-medium text-[var(--ct-text-muted)] truncate px-1 text-center w-full leading-tight`}
+                      >
+                        {otherTerms}
+                      </span>
+                    )}
+                    {/* 종일 / 다중일 일정 */}
+                    <div className="w-full px-1 mt-1 space-y-1">
+                      {holidayName && showHolidaysAsTags && (
+                        <div
+                          className={`${fontClasses.holidayTag} font-semibold truncate rounded-[4px] border-l-[2.5px] border-l-[var(--ct-danger)] bg-[var(--ct-danger-soft)] px-1.5 py-0.5 text-[var(--ct-danger)]`}
+                        >
+                          {holidayName}
+                        </div>
+                      )}
+                      {allDayEvents.map((event) => {
+                        const safeColor = normalizeCategoryColor(getEventPrimaryColor(event))
+                        return (
+                          <div
+                            key={event.id}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openEventDetail(event)
+                            }}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation()
+                              openEditEvent(event)
+                            }}
+                            style={{
+                              ...getCategoryTintVars(safeColor, 'var(--ct-bg-canvas)', 12),
+                              ...getCategoryLeftStripStyle(safeColor),
+                            }}
+                            className={`${fontClasses.eventTitle} font-semibold min-w-0 truncate rounded-[4px] border border-[var(--item-border-soft)] border-l-[2.5px] bg-[var(--item-bg-soft)] px-1.5 py-0.5 text-[var(--ct-text-primary)] cursor-pointer transition-opacity hover:opacity-90`}
+                          >
+                            {event.title}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </div>
 
-          {/* Body: Time Grid */}
+          {/* 시간 그리드 */}
           <div className="flex-1 flex relative">
-            {/* Time Axis */}
-            <div className="w-12 md:w-16 shrink-0 flex flex-col border-r border-border bg-background sticky left-0 z-20">
-            {HOURS.map(hour => (
-              <div key={hour} className="relative text-[10px] font-medium text-muted-foreground text-right pr-2" style={{ height: PIXELS_PER_HOUR }}>
-                <span className={`absolute right-2 bg-background px-1 ${hour === 0 ? 'top-1' : '-top-2'}`}>
-                  {hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {/* Grid Columns */}
-          <div className="flex-1 grid grid-cols-7 relative">
-            {/* Horizontal Grid Lines */}
-            <div className="absolute inset-0 pointer-events-none flex flex-col">
-              {HOURS.map(hour => (
-                <div key={hour} className="w-full border-b border-border" style={{ height: PIXELS_PER_HOUR }} />
+            {/* 시간 축 */}
+            <div className="w-12 md:w-16 shrink-0 flex flex-col border-r border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] sticky left-0 z-20">
+              {HOURS.map((hour) => (
+                <div
+                  key={hour}
+                  className="relative text-[10px] font-medium text-[var(--ct-text-muted)] text-right pr-2 ct-tnum whitespace-nowrap"
+                  style={{ height: PIXELS_PER_HOUR }}
+                >
+                  <span
+                    className={`absolute right-2 bg-[var(--ct-bg-well)] px-1 ${
+                      hour === 0 ? 'top-1' : '-top-2'
+                    }`}
+                  >
+                    {hour === 0
+                      ? '12 AM'
+                      : hour < 12
+                        ? `${hour} AM`
+                        : hour === 12
+                          ? '12 PM'
+                          : `${hour - 12} PM`}
+                  </span>
+                </div>
               ))}
             </div>
 
-            {/* Day Columns */}
-            {days.map((day, dayIdx) => {
-              const isToday = isSameDay(day, now)
-              const dayEvents = events.filter(e => isEventOnDay(e, day) && !e.is_all_day && !isMultiDayEvent(e))
+            {/* 요일 컬럼 */}
+            <div className="flex-1 grid grid-cols-7 relative">
+              <div className="absolute inset-0 pointer-events-none flex flex-col">
+                {HOURS.map((hour) => (
+                  <div
+                    key={hour}
+                    className="w-full border-b border-[var(--ct-border-hairline)]"
+                    style={{ height: PIXELS_PER_HOUR }}
+                  />
+                ))}
+              </div>
 
-              // 1. Sort events
-              const sortedEvents = [...dayEvents].sort((a, b) => {
-                const startA = new Date(a.start_time).getTime()
-                const startB = new Date(b.start_time).getTime()
-                if (startA !== startB) return startA - startB
-                return new Date(b.end_time).getTime() - new Date(a.end_time).getTime()
-              })
+              {days.map((day, dayIdx) => {
+                const isToday = isSameDay(day, now)
+                const dayEvents = events.filter(
+                  (e) => isEventOnDay(e, day) && !e.is_all_day && !isMultiDayEvent(e)
+                )
 
-              // 2. Clustering & Column Assignment
-              const eventLayouts = new Map<string, { column: number, totalColumns: number }>()
-              let currentCluster: Activity[] = []
-              let clusterEndTime = 0
+                const sortedEvents = [...dayEvents].sort((a, b) => {
+                  const startA = new Date(a.start_time).getTime()
+                  const startB = new Date(b.start_time).getTime()
+                  if (startA !== startB) return startA - startB
+                  return new Date(b.end_time).getTime() - new Date(a.end_time).getTime()
+                })
 
-              const processCluster = (cluster: Activity[]) => {
-                if (cluster.length === 0) return
-                const columns: Activity[][] = []
+                const eventLayouts = new Map<string, { column: number; totalColumns: number }>()
+                let currentCluster: Activity[] = []
+                let clusterEndTime = 0
 
-                cluster.forEach(event => {
-                  let placed = false
-                  for (let i = 0; i < columns.length; i++) {
-                    const col = columns[i]
-                    const lastEventInCol = col[col.length - 1]
-                    if (new Date(lastEventInCol.end_time).getTime() <= new Date(event.start_time).getTime()) {
-                      col.push(event)
-                      placed = true
-                      break
+                const processCluster = (cluster: Activity[]) => {
+                  if (cluster.length === 0) return
+                  const columns: Activity[][] = []
+
+                  cluster.forEach((event) => {
+                    let placed = false
+                    for (let i = 0; i < columns.length; i++) {
+                      const col = columns[i]
+                      const lastEventInCol = col[col.length - 1]
+                      if (
+                        new Date(lastEventInCol.end_time).getTime() <=
+                        new Date(event.start_time).getTime()
+                      ) {
+                        col.push(event)
+                        placed = true
+                        break
+                      }
                     }
-                  }
-                  if (!placed) {
-                    columns.push([event])
-                  }
-                })
-
-                const numCols = columns.length
-                columns.forEach((col, colIndex) => {
-                  col.forEach(event => {
-                    eventLayouts.set(event.id, { column: colIndex, totalColumns: numCols })
+                    if (!placed) {
+                      columns.push([event])
+                    }
                   })
-                })
-              }
 
-              sortedEvents.forEach(event => {
-                const start = new Date(event.start_time).getTime()
-                const end = new Date(event.end_time).getTime()
-
-                if (currentCluster.length === 0) {
-                  currentCluster.push(event)
-                  clusterEndTime = end
-                } else if (start < clusterEndTime) {
-                  currentCluster.push(event)
-                  clusterEndTime = Math.max(clusterEndTime, end)
-                } else {
-                  processCluster(currentCluster)
-                  currentCluster = [event]
-                  clusterEndTime = end
+                  const numCols = columns.length
+                  columns.forEach((col, colIndex) => {
+                    col.forEach((event) => {
+                      eventLayouts.set(event.id, { column: colIndex, totalColumns: numCols })
+                    })
+                  })
                 }
-              })
-              processCluster(currentCluster)
 
-              return (
-                <DroppableColumn
-                  key={dayIdx}
-                  day={day}
-                  className="relative border-r border-border last:border-r-0 snap-start"
-                  style={{ minHeight: PIXELS_PER_HOUR * 24 }}
-                  onClick={() => openDaySummary(day)}
-                >
-                  {/* Events */}
-                  {sortedEvents.map(event => {
-                    const startDate = new Date(event.start_time)
-                    const endDate = new Date(event.end_time)
-                    const startMins = startDate.getHours() * 60 + startDate.getMinutes()
-                    const durationMins = differenceInMinutes(endDate, startDate) || 30 // Fallback to 30 mins
-                    const top = startMins * (PIXELS_PER_HOUR / 60)
-                    const height = durationMins * (PIXELS_PER_HOUR / 60)
-                    const primaryColor = getEventPrimaryColor(event)
+                sortedEvents.forEach((event) => {
+                  const start = new Date(event.start_time).getTime()
+                  const end = new Date(event.end_time).getTime()
 
-                    const layout = eventLayouts.get(event.id) || { column: 0, totalColumns: 1 }
-                    const widthPercent = 100 / layout.totalColumns
-                    const leftPercent = layout.column * widthPercent
-                    const leftStr = `calc(${leftPercent}% + 2px)`
-                    const widthStr = `calc(${widthPercent}% - 4px)`
+                  if (currentCluster.length === 0) {
+                    currentCluster.push(event)
+                    clusterEndTime = end
+                  } else if (start < clusterEndTime) {
+                    currentCluster.push(event)
+                    clusterEndTime = Math.max(clusterEndTime, end)
+                  } else {
+                    processCluster(currentCluster)
+                    currentCluster = [event]
+                    clusterEndTime = end
+                  }
+                })
+                processCluster(currentCluster)
 
-                    return (
-                      <DraggableTimeBlock
-                        key={event.id}
-                        event={event}
-                        onClick={(e: React.MouseEvent) => { e.stopPropagation(); openEventDetail(event); }}
-                        onDoubleClick={(e: React.MouseEvent) => { e.stopPropagation(); openEditEvent(event); }}
-                        className="group absolute rounded-md overflow-hidden flex items-stretch transition-all duration-200 hover:z-50 hover:scale-[1.02] hover:min-w-[140px] shadow-sm backdrop-blur-md cursor-pointer"
+                return (
+                  <DroppableColumn
+                    key={dayIdx}
+                    day={day}
+                    className="relative border-r border-[var(--ct-border-hairline)] last:border-r-0 snap-start"
+                    style={{ minHeight: PIXELS_PER_HOUR * 24 }}
+                    onClick={() => openDaySummary(day)}
+                  >
+                    {sortedEvents.map((event) => {
+                      const startDate = new Date(event.start_time)
+                      const endDate = new Date(event.end_time)
+                      const startMins = startDate.getHours() * 60 + startDate.getMinutes()
+                      const durationMins = differenceInMinutes(endDate, startDate) || 30
+                      const top = startMins * (PIXELS_PER_HOUR / 60)
+                      const height = durationMins * (PIXELS_PER_HOUR / 60)
+                      const safeColor = normalizeCategoryColor(getEventPrimaryColor(event))
+
+                      const layout = eventLayouts.get(event.id) || { column: 0, totalColumns: 1 }
+                      const widthPercent = 100 / layout.totalColumns
+                      const leftPercent = layout.column * widthPercent
+                      const leftStr = `calc(${leftPercent}% + 2px)`
+                      const widthStr = `calc(${widthPercent}% - 4px)`
+
+                      return (
+                        <DraggableTimeBlock
+                          key={event.id}
+                          event={event}
+                          onClick={(e: React.MouseEvent) => {
+                            e.stopPropagation()
+                            openEventDetail(event)
+                          }}
+                          onDoubleClick={(e: React.MouseEvent) => {
+                            e.stopPropagation()
+                            openEditEvent(event)
+                          }}
+                          className="group absolute rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] overflow-hidden flex items-stretch transition-shadow duration-150 hover:z-50 hover:min-w-[140px] hover:shadow-[var(--ct-shadow-popover)] cursor-pointer"
+                          style={{
+                            ...getCategoryTintVars(safeColor, 'var(--ct-bg-canvas)', 12),
+                            top: `${top}px`,
+                            height: `${height}px`,
+                            left: leftStr,
+                            width: widthStr,
+                            zIndex: layout.column,
+                          }}
+                        >
+                          <div
+                            className="w-[3px] shrink-0"
+                            style={{ background: getEventBarGradient(event) }}
+                          />
+                          <div className="flex-1 flex flex-col px-1.5 py-1 min-w-0 overflow-hidden">
+                            <div className="text-[10px] font-semibold text-[var(--item-color)] ct-tnum whitespace-nowrap mb-0.5">
+                              {format(startDate, 'HH:mm')} - {format(endDate, 'HH:mm')}
+                            </div>
+                            <div className="text-[12px] font-semibold leading-tight text-[var(--ct-text-primary)] pr-8 flex items-center gap-1 min-w-0">
+                              {event.isReadOnly && event.calendar_source !== 'academic' && (
+                                <UiIcon
+                                  name="lock"
+                                  size={10}
+                                  className="shrink-0 text-[var(--ct-text-muted)]"
+                                />
+                              )}
+                              <span className="min-w-0 truncate">{event.title}</span>
+                            </div>
+                          </div>
+
+                          <div className="absolute right-1 top-1 hidden group-hover:flex items-center gap-0.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-elevated)] px-0.5 py-0.5 shadow-[var(--ct-shadow-xs)]">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openEditEvent(event)
+                              }}
+                              aria-label={`${event.title} 수정`}
+                              className="p-1 rounded-[4px] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-accent)] transition-colors"
+                            >
+                              <UiIcon name="edit" size={11.5} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openDeleteConfirm(event.id, event)
+                              }}
+                              aria-label={`${event.title} 삭제`}
+                              className="p-1 rounded-[4px] text-[var(--ct-text-muted)] hover:bg-[var(--ct-danger-soft)] hover:text-[var(--ct-danger)] transition-colors"
+                            >
+                              <UiIcon name="trash" size={11.5} />
+                            </button>
+                          </div>
+                        </DraggableTimeBlock>
+                      )
+                    })}
+
+                    {/* 현재 시각 기준선 */}
+                    {isToday && (
+                      <div
+                        className="absolute left-0 right-0 z-10 pointer-events-none flex items-center"
                         style={{
-                          top: `${top}px`,
-                          height: `${height}px`,
-                          left: leftStr,
-                          width: widthStr,
-                          zIndex: layout.column,
-                          backgroundColor: getEventBgColor(event),
-                          borderTop: `1px solid ${primaryColor}30`,
-                          borderRight: `1px solid ${primaryColor}30`,
-                          borderBottom: `1px solid ${primaryColor}30`,
+                          top: `${(now.getHours() * 60 + now.getMinutes()) * (PIXELS_PER_HOUR / 60)}px`,
                         }}
                       >
-                        {/* 좌측 accent bar: 멀티 카테고리일 경우 그라데이션으로 표시 */}
-                        <div
-                          className="w-[3px] shrink-0"
-                          style={{ background: getEventBarGradient(event) }}
-                        />
-                        <div className="flex-1 flex flex-col px-2 py-1 min-w-0 overflow-hidden">
-                          <div className="text-[10px] font-bold opacity-80 mb-0.5" style={{ color: primaryColor }}>
-                            {format(startDate, 'HH:mm')} - {format(endDate, 'HH:mm')}
-                          </div>
-                          <div className="text-xs font-semibold leading-tight truncate pr-10 flex items-center gap-1" style={{ color: primaryColor }}>
-                            {event.isReadOnly && event.calendar_source !== 'academic' && (
-                              <Lock className="w-2.5 h-2.5 shrink-0 opacity-65" aria-label="읽기 전용" />
-                            )}
-                            <span className="truncate">{event.title}</span>
-                          </div>
-                        </div>
-
-                        {/* Hover Actions */}
-                        <div className="absolute right-1 top-1 hidden group-hover:flex items-center gap-1 bg-card/90 px-1 py-0.5 rounded shadow-sm">
-                          <button
-                            onClick={(e) => { e.stopPropagation(); openEditEvent(event); }}
-                            className="p-1 hover:bg-muted rounded text-muted-foreground hover:text-indigo-600 transition-colors"
-                          >
-                            <Pencil className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); openDeleteConfirm(event.id, event); }}
-                            className="p-1 hover:bg-muted rounded text-muted-foreground hover:text-red-600 transition-colors"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </DraggableTimeBlock>
-                    )
-                  })}
-
-                  {/* Crimson Neon Line for Current Time */}
-                  {isToday && (
-                    <div
-                      className="absolute left-0 right-0 z-10 pointer-events-none flex items-center"
-                      style={{ top: `${(now.getHours() * 60 + now.getMinutes()) * (PIXELS_PER_HOUR / 60)}px` }}
-                    >
-                      <div className="w-2 h-2 rounded-full bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.8)] -ml-1" />
-                      <div className="flex-1 h-[2px] bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.8)]" />
-                    </div>
-                  )}
-                </DroppableColumn>
-              )
-            })}
+                        <div className="size-2 rounded-full bg-[var(--ct-danger)] -ml-1 shrink-0" />
+                        <div className="flex-1 h-[1.5px] bg-[var(--ct-danger)]" />
+                      </div>
+                    )}
+                  </DroppableColumn>
+                )
+              })}
+            </div>
           </div>
         </div>
       </div>
-      </div>
-    </div>
+    </SurfacePanel>
   )
 })

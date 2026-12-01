@@ -1,11 +1,12 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Compass, Copy, Check, MoreVertical } from 'lucide-react'
+import { Copy, Check, MoreVertical } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Platform } from '@/hooks/usePwaInstall'
+import { MacIcon } from '@/components/system'
 
 interface InAppBrowserGuideModalProps {
   open: boolean
@@ -15,13 +16,9 @@ interface InAppBrowserGuideModalProps {
 
 /**
  * 인앱(내장) 브라우저 안내 모달
- * 카카오톡·네이버앱·인스타그램 등 내장 브라우저는 "홈 화면에 추가"가 불가능하므로
- * Safari(iOS) / Chrome(Android) 같은 외부 브라우저로 열도록 안내한다.
- * 현재 URL 복사 버튼을 폴백으로 제공한다.
  */
 export function InAppBrowserGuideModal({ open, onOpenChange, platform }: InAppBrowserGuideModalProps) {
   const [copied, setCopied] = useState(false)
-
   const targetBrowser = platform === 'ios' ? 'Safari' : 'Chrome'
 
   const handleCopyUrl = async () => {
@@ -30,7 +27,6 @@ export function InAppBrowserGuideModal({ open, onOpenChange, platform }: InAppBr
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url)
       } else {
-        // 구형 폴백
         const ta = document.createElement('textarea')
         ta.value = url
         ta.style.position = 'fixed'
@@ -50,69 +46,75 @@ export function InAppBrowserGuideModal({ open, onOpenChange, platform }: InAppBr
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[90vw] max-w-sm rounded-[24px] p-0 overflow-hidden bg-card border-none shadow-2xl">
-        {/* 헤더 */}
-        <div className="bg-gradient-to-br from-orange-500 to-amber-600 px-6 py-8 flex flex-col items-center justify-center text-center">
-          <div className="w-16 h-16 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center mb-4 shadow-lg ring-1 ring-white/30">
-            <Compass className="w-8 h-8 text-white" />
-          </div>
-          <h2 className="text-xl font-extrabold text-white tracking-tight">{targetBrowser}에서 열어주세요</h2>
-          <p className="text-[13px] font-medium text-white/90 mt-2 leading-relaxed">
-            지금은 다른 앱 안의 브라우저예요.<br />
-            앱 설치는 <strong>{targetBrowser}</strong>에서만 가능해요.
+      <DialogContent className="w-[92vw] max-w-sm p-0 overflow-hidden">
+        <DialogHeader className="px-6 py-5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] flex flex-col items-center text-center gap-2">
+          <MacIcon kind="app-icon" size={44} alt="Calentask" />
+          <DialogTitle className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]">
+            {targetBrowser}에서 열어주세요
+          </DialogTitle>
+          <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+            내장 브라우저에서는 설치가 지원되지 않아 <strong>{targetBrowser}</strong>에서 여셔야 합니다.
           </p>
-        </div>
+        </DialogHeader>
 
-        {/* 안내 */}
-        <div className="p-6 space-y-5">
-          <div className="flex items-start gap-4">
-            <div className="w-8 h-8 shrink-0 rounded-full bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm shadow-sm border border-orange-200">
+        <div className="p-5 space-y-4">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-[12px] font-bold text-[var(--ct-warning)] ct-tnum">
               1
-            </div>
-            <p className="flex-1 pt-0.5 text-[14px] font-bold text-foreground leading-snug">
+            </span>
+            <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
               화면 오른쪽 위{' '}
-              <span className="inline-flex items-center gap-1 text-orange-700 px-1.5 py-0.5 bg-orange-50 rounded-md">
-                <MoreVertical className="w-4 h-4" /> 메뉴
-              </span>{' '}
+              <span className="inline-flex items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-0.5 text-[12px] font-semibold whitespace-nowrap">
+                <MoreVertical className="w-3.5 h-3.5" /> 메뉴
+              </span>
               를 누르세요.
             </p>
           </div>
-          <div className="flex items-start gap-4">
-            <div className="w-8 h-8 shrink-0 rounded-full bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm shadow-sm border border-orange-200">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-[12px] font-bold text-[var(--ct-warning)] ct-tnum">
               2
-            </div>
-            <p className="flex-1 pt-0.5 text-[14px] font-bold text-foreground leading-snug">
-              {platform === 'ios'
-                ? <><strong>&ldquo;기본 브라우저로 열기&rdquo;</strong> 또는 <strong>&ldquo;Safari로 열기&rdquo;</strong>를 선택하세요.</>
-                : <><strong>&ldquo;다른 브라우저로 열기&rdquo;</strong> 또는 <strong>&ldquo;Chrome으로 열기&rdquo;</strong>를 선택하세요.</>}
+            </span>
+            <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+              {platform === 'ios' ? (
+                <>
+                  <strong>&ldquo;기본 브라우저로 열기&rdquo;</strong> 또는{' '}
+                  <strong>&ldquo;Safari로 열기&rdquo;</strong>를 선택하세요.
+                </>
+              ) : (
+                <>
+                  <strong>&ldquo;다른 브라우저로 열기&rdquo;</strong> 또는{' '}
+                  <strong>&ldquo;Chrome으로 열기&rdquo;</strong>를 선택하세요.
+                </>
+              )}
             </p>
           </div>
-          <div className="flex items-start gap-4">
-            <div className="w-8 h-8 shrink-0 rounded-full bg-orange-100 flex items-center justify-center font-black text-orange-600 text-sm shadow-sm border border-orange-200">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-[12px] font-bold text-[var(--ct-warning)] ct-tnum">
               3
-            </div>
-            <p className="flex-1 pt-0.5 text-[14px] font-bold text-foreground leading-snug">
-              열린 브라우저에서 다시 <strong className="text-orange-600">앱 설치</strong> 를 눌러주세요.
+            </span>
+            <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+              열린 브라우저에서 다시 <strong className="text-[var(--ct-accent)]">앱 설치</strong>를 눌러주세요.
             </p>
           </div>
 
-          <p className="text-xs text-muted-foreground leading-relaxed pt-1">
-            메뉴를 못 찾겠다면 아래 버튼으로 주소를 복사한 뒤, {targetBrowser}를 직접 열어 붙여넣어 주세요.
+          <p className="text-[12px] text-[var(--ct-text-muted)] leading-relaxed">
+            메뉴가 보이지 않으면 주소를 복사해 {targetBrowser} 주소창에 직접 붙여넣어 주세요.
           </p>
         </div>
 
-        {/* 푸터 */}
-        <div className="p-5 pt-0 space-y-2">
-          <Button
-            onClick={handleCopyUrl}
-            className="w-full h-12 text-[15px] font-bold rounded-xl bg-orange-500 hover:bg-orange-600 text-white transition-all active:scale-95"
-          >
-            {copied ? <><Check className="w-4 h-4 mr-2" /> 복사됨</> : <><Copy className="w-4 h-4 mr-2" /> 주소 복사하기</>}
+        <div className="px-5 pb-5 space-y-2">
+          <Button variant="accent" onClick={handleCopyUrl} className="w-full h-9">
+            {copied ? (
+              <>
+                <Check className="w-4 h-4 mr-1.5" /> 복사됨
+              </>
+            ) : (
+              <>
+                <Copy className="w-4 h-4 mr-1.5" /> 주소 복사하기
+              </>
+            )}
           </Button>
-          <Button
-            onClick={() => onOpenChange(false)}
-            className="w-full h-11 text-[14px] font-bold rounded-xl bg-muted text-foreground hover:bg-accent border border-transparent hover:border-border transition-all active:scale-95"
-          >
+          <Button variant="outline" onClick={() => onOpenChange(false)} className="w-full h-9">
             닫기
           </Button>
         </div>

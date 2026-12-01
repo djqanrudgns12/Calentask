@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import { findUsername, resetUserPassword } from '@/app/actions/recovery'
 import { Button } from '@/components/ui/button'
-import Image from 'next/image'
 import Link from 'next/link'
-import { APP_ICON_URL, APP_VERSION_LABEL } from '@/lib/appVersion'
+import { APP_VERSION_LABEL } from '@/lib/appVersion'
+import { MacIcon } from '@/components/system'
 
 export default function RecoveryPage() {
   const [activeTab, setActiveTab] = useState<'id' | 'password'>('id')
@@ -57,21 +57,14 @@ export default function RecoveryPage() {
   }
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-muted p-6">
-      <div className="w-full max-w-[420px] rounded-3xl bg-card p-10 shadow-apple-float border border-border">
-        <div className="text-center space-y-3 mb-8">
-          <h2 className="flex items-center justify-center gap-2 text-3xl font-bold tracking-tight text-foreground">
-            <Image
-              src={APP_ICON_URL}
-              alt="Calentask 로고"
-              width={32}
-              height={32}
-              unoptimized
-              className="w-8 h-8 object-contain drop-shadow-[0_1px_2px_rgba(15,23,42,0.14)]"
-            />
+    <div className="flex min-h-screen w-full items-center justify-center bg-[var(--ct-bg-well)] p-5">
+      <div className="w-full max-w-[400px] rounded-[var(--ct-radius-panel)] bg-[var(--ct-bg-canvas)] p-8 shadow-[var(--ct-shadow-modal)] border border-[var(--ct-border-hairline)]">
+        <div className="text-center space-y-2 mb-7">
+          <h2 className="flex items-center justify-center gap-2 font-display text-[24px] font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] whitespace-nowrap">
+            <MacIcon kind="app-icon" size={34} priority alt="Calentask 로고" />
             계정 복구
           </h2>
-          <p className="text-sm text-muted-foreground font-medium">
+          <p className="text-[13px] text-[var(--ct-text-muted)] font-medium">
             가입 시 등록한 정보를 입력해주세요.
           </p>
         </div>
@@ -81,8 +74,8 @@ export default function RecoveryPage() {
           <button
             className={`flex-1 py-3 text-sm font-semibold transition-colors border-b-2 ${
               activeTab === 'id' 
-                ? 'border-blue-600 text-blue-600' 
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'border-[var(--ct-accent)] text-[var(--ct-accent)]'
+                : 'border-transparent text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]'
             }`}
             onClick={() => setActiveTab('id')}
           >
@@ -91,8 +84,8 @@ export default function RecoveryPage() {
           <button
             className={`flex-1 py-3 text-sm font-semibold transition-colors border-b-2 ${
               activeTab === 'password' 
-                ? 'border-blue-600 text-blue-600' 
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'border-[var(--ct-accent)] text-[var(--ct-accent)]'
+                : 'border-transparent text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]'
             }`}
             onClick={() => setActiveTab('password')}
           >
@@ -113,7 +106,7 @@ export default function RecoveryPage() {
                   name="fullName"
                   type="text"
                   required
-                  className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                  className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                   placeholder="가입 시 입력한 이름"
                 />
               </div>
@@ -127,19 +120,19 @@ export default function RecoveryPage() {
                   name="recoveryEmail"
                   type="email"
                   required
-                  className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                  className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                   placeholder="user@example.com"
                 />
               </div>
             </div>
 
             {idError && (
-              <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-600 text-center font-medium">
+              <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-danger-soft)] border border-[var(--ct-danger)]/20 p-3 text-[13px] text-[var(--ct-danger)] text-center font-medium">
                 {idError}
               </div>
             )}
             {idResult && (
-              <div className="rounded-2xl bg-blue-50 p-4 text-sm text-blue-800 text-center font-medium">
+              <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] p-3 text-[13px] text-[var(--ct-accent)] text-center font-medium">
                 {idResult}
               </div>
             )}
@@ -148,7 +141,7 @@ export default function RecoveryPage() {
               <Button 
                 type="submit" 
                 disabled={isIdLoading}
-                className="w-full rounded-full bg-blue-600 py-6 text-[15px] font-semibold text-white hover:bg-blue-700 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:hover:scale-100 transition-all shadow-md"
+                className="w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-cta-bg)] text-[14px] font-semibold text-[var(--ct-cta-fg)] hover:opacity-90 active:scale-[0.98] disabled:opacity-50 transition-all shadow-[var(--ct-shadow-xs)]"
               >
                 {isIdLoading ? '확인 중...' : '아이디 찾기'}
               </Button>
@@ -169,7 +162,7 @@ export default function RecoveryPage() {
                   name="username"
                   type="text"
                   required
-                  className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                  className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                   placeholder="가입 시 입력한 아이디"
                 />
               </div>
@@ -183,7 +176,7 @@ export default function RecoveryPage() {
                   name="fullName"
                   type="text"
                   required
-                  className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                  className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                   placeholder="가입 시 입력한 이름"
                 />
               </div>
@@ -197,7 +190,7 @@ export default function RecoveryPage() {
                   name="recoveryEmail"
                   type="email"
                   required
-                  className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                  className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                   placeholder="user@example.com"
                 />
               </div>
@@ -214,7 +207,7 @@ export default function RecoveryPage() {
                   type="password"
                   required
                   minLength={8}
-                  className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                  className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                   placeholder="새로운 비밀번호 (8자 이상)"
                 />
               </div>
@@ -229,19 +222,19 @@ export default function RecoveryPage() {
                   type="password"
                   required
                   minLength={8}
-                  className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                  className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                   placeholder="새로운 비밀번호 재입력"
                 />
               </div>
             </div>
 
             {pwError && (
-              <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-600 text-center font-medium">
+              <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-danger-soft)] border border-[var(--ct-danger)]/20 p-3 text-[13px] text-[var(--ct-danger)] text-center font-medium">
                 {pwError}
               </div>
             )}
             {pwResult && (
-              <div className="rounded-2xl bg-blue-50 p-4 text-sm text-blue-800 text-center font-medium">
+              <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] p-3 text-[13px] text-[var(--ct-accent)] text-center font-medium">
                 {pwResult}
               </div>
             )}
@@ -250,7 +243,7 @@ export default function RecoveryPage() {
               <Button 
                 type="submit" 
                 disabled={isPwLoading}
-                className="w-full rounded-full bg-blue-600 py-6 text-[15px] font-semibold text-white hover:bg-blue-700 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:hover:scale-100 transition-all shadow-md"
+                className="w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-cta-bg)] text-[14px] font-semibold text-[var(--ct-cta-fg)] hover:opacity-90 active:scale-[0.98] disabled:opacity-50 transition-all shadow-[var(--ct-shadow-xs)]"
               >
                 {isPwLoading ? '처리 중...' : '비밀번호 재설정'}
               </Button>
@@ -259,7 +252,7 @@ export default function RecoveryPage() {
         )}
         
         <div className="text-center mt-6 pt-6 border-t border-border space-y-2">
-          <Link href="/login" className="text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+          <Link href="/login" className="text-sm font-semibold text-[var(--ct-accent)] hover:opacity-80 transition-opacity whitespace-nowrap">
             로그인 화면으로 돌아가기
           </Link>
           <p className="text-[11px] font-mono tracking-tight text-muted-foreground/70">

@@ -1,4 +1,6 @@
-import { Plus } from 'lucide-react'
+'use client'
+
+import { UiIcon } from '@/components/system'
 
 interface Props {
   onClick: () => void
@@ -6,19 +8,22 @@ interface Props {
 
 export function AddSchoolPlaceholderCard({ onClick }: Props) {
   return (
-    <button 
+    <button
+      type="button"
       onClick={onClick}
-      className="flex flex-col items-center justify-center w-full h-full min-h-[300px] rounded-3xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all group"
+      className="group flex h-full min-h-[260px] w-full flex-col items-center justify-center gap-3 rounded-[var(--ct-radius-panel)] border border-dashed border-[var(--ct-border-strong)] bg-[var(--ct-bg-well)] p-6 text-center transition-colors duration-[150ms] ease-[var(--ct-ease)] hover:border-[var(--ct-accent-border)] hover:bg-[var(--ct-bg-hover)] cursor-pointer"
     >
-      <div className="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-orange-100 dark:group-hover:bg-orange-900/30 transition-all">
-        <Plus className="w-8 h-8 text-slate-500 group-hover:text-orange-500 transition-colors" />
+      <div className="flex size-11 items-center justify-center rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] shadow-[var(--ct-shadow-xs)] transition-colors duration-[150ms] group-hover:border-[var(--ct-accent-border)] group-hover:bg-[var(--ct-accent-soft)] group-hover:text-[var(--ct-accent)]">
+        <UiIcon name="plus" size={20} />
       </div>
-      <h3 className="text-xl font-extrabold text-slate-700 dark:text-slate-300 mb-2">
-        내 학교 찾기
-      </h3>
-      <p className="text-sm font-medium text-slate-500 dark:text-slate-500 text-center px-6">
-        클릭하여 학교를 추가하세요<br/>(최대 4개 등록 가능)
-      </p>
+      <div className="space-y-1">
+        <h3 className="font-display text-[15px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] whitespace-nowrap">
+          내 학교 찾기
+        </h3>
+        <p className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+          클릭하여 학교를 추가하세요 (최대 4개)
+        </p>
+      </div>
     </button>
   )
 }

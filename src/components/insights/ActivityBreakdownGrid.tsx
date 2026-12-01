@@ -1,135 +1,186 @@
-"use client";
-import { ResponsiveContainer, Cell, PieChart, Pie, Tooltip as RechartsTooltip } from 'recharts';
-import { LayoutGrid } from 'lucide-react';
-import { motion } from 'framer-motion';
+'use client'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-const CustomPieTooltip = ({ active, payload }: any) => {
-  if (active && payload && payload.length) {
-    const data = payload[0].payload;
-    return (
-      <div className="bg-card/95 backdrop-blur-md px-3 py-2 rounded-xl border border-border shadow-lg text-sm font-bold flex items-center gap-2">
-        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: data.hex_color || '#9CA3AF' }} />
-        <span className="text-foreground">{data.name}</span>
-        <span className="text-muted-foreground font-medium ml-1">{data.percentage}%</span>
-      </div>
-    );
-  }
-  return null;
-};
+import { ResponsiveContainer, Cell, PieChart, Pie, Tooltip as RechartsTooltip } from 'recharts'
+import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
+import { EmptyState, PanelHeader, SurfacePanel, SurfaceWell, UiIcon } from '@/components/system'
+import { Badge } from '@/components/ui/badge'
 
-export default function ActivityBreakdownGrid({ breakdown, onSelectSubject }: { breakdown: Record<string, any>, onSelectSubject: (id: string) => void }) {
-  const categories = Object.keys(breakdown).map(key => ({
+export interface BreakdownEntry {
+  name: string
+  hex_color?: string | null
+  minutes: number
+  count: number
+}
+
+interface SortedCategory extends BreakdownEntry {
+  id: string
+  safeColor: string
+  percentage: number
+  hours: number
+}
+
+interface PieTooltipProps {
+  active?: boolean
+  payload?: Array<{ payload: SortedCategory }>
+}
+
+function CustomPieTooltip({ active, payload }: PieTooltipProps) {
+  if (!active || !payload?.length) return null
+  const data = payload[0].payload
+  return (
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px] flex items-center gap-2">
+      <span
+        className="size-2.5 rounded-full shrink-0"
+        style={{ backgroundColor: data.safeColor }}
+      />
+      <span className="font-semibold text-[var(--ct-text-primary)]">{data.name}</span>
+      <span className="font-semibold text-[var(--ct-text-muted)] ct-tnum">
+        {data.percentage}%
+      </span>
+    </div>
+  )
+}
+
+export default function ActivityBreakdownGrid({
+  breakdown,
+  onSelectSubject,
+}: {
+  breakdown: Record<string, BreakdownEntry>
+  onSelectSubject: (id: string) => void
+}) {
+  const categories = Object.keys(breakdown).map((key) => ({
     id: key,
-    ...breakdown[key]
-  }));
-  
+    ...breakdown[key],
+  }))
+
+  const totalMinutes = categories.reduce((acc, cat) => acc + cat.minutes, 0)
+
   if (categories.length === 0) {
     return (
-      <div className="mt-8">
-        <h2 className="text-[17px] font-extrabold text-foreground mb-4 tracking-tight">카테고리별 활동 분석</h2>
-        <div className="bg-card rounded-[24px] p-8 text-center text-muted-foreground font-medium text-sm border border-border shadow-sm">
-          분석할 활동 내역이 없습니다.
-        </div>
-      </div>
-    );
+      <SurfacePanel className="overflow-hidden h-full">
+        <PanelHeader icon="grid" title="카테고리별 활동 분석" />
+        <EmptyState
+          spot="empty-calendar"
+          compact
+          title="분석할 활동 내역이 없습니다"
+          description="선택한 기간에 기록된 일정이 있으면 비중을 보여줍니다."
+        />
+      </SurfacePanel>
+    )
   }
 
-  const totalMinutes = categories.reduce((acc, cat) => acc + cat.minutes, 0);
-  
-  // Calculate percentage and sort
-  const sortedCategories = categories.map(cat => ({
-    ...cat,
-    percentage: totalMinutes > 0 ? Math.round((cat.minutes / totalMinutes) * 100) : 0,
-    hours: Number((cat.minutes / 60).toFixed(1))
-  })).sort((a, b) => b.minutes - a.minutes);
+  const sortedCategories: SortedCategory[] = categories
+    .map((cat) => ({
+      ...cat,
+      safeColor: normalizeCategoryColor(cat.hex_color),
+      percentage: totalMinutes > 0 ? Math.round((cat.minutes / totalMinutes) * 100) : 0,
+      hours: Number((cat.minutes / 60).toFixed(1)),
+    }))
+    .sort((a, b) => b.minutes - a.minutes)
 
-  const topCategories = sortedCategories.slice(0, 4);
+  const topCategories = sortedCategories.slice(0, 4)
 
   return (
-    <div className="mt-8">
-      <h2 className="text-[17px] font-extrabold text-foreground mb-4 tracking-tight">카테고리별 활동 분석</h2>
-      
-      <div className="flex flex-col gap-4">
-        {/* Donut Chart Section */}
-        <div className="bg-card rounded-[24px] p-6 shadow-sm border border-border flex items-center justify-between">
-          <div className="flex-1 pr-6">
-            <h3 className="text-[13px] font-bold text-muted-foreground mb-4 tracking-wider">점유율 요약</h3>
-            <div className="space-y-3">
-              {topCategories.map((cat, idx) => (
-                <div key={idx} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cat.hex_color || '#9CA3AF' }} />
-                    <span className="text-[13px] font-bold text-foreground">{cat.name}</span>
+    <SurfacePanel className="overflow-hidden h-full flex flex-col">
+      <PanelHeader
+        icon="grid"
+        title="카테고리별 활동 분석"
+        meta={
+          <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
+            총 {Math.round(totalMinutes / 60)}h
+          </Badge>
+        }
+      />
+
+      <div className="p-4 flex flex-col gap-3 flex-1">
+        <SurfaceWell className="p-3.5 flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-2">
+            <p className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">점유율 요약</p>
+            <div className="space-y-1.5">
+              {topCategories.map((cat) => (
+                <div key={cat.id} className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="size-2 rounded-full shrink-0"
+                      style={{ backgroundColor: cat.safeColor }}
+                    />
+                    <span className="text-[12.5px] font-medium text-[var(--ct-text-primary)] truncate">
+                      {cat.name}
+                    </span>
                   </div>
-                  <span className="text-[13px] font-bold text-foreground">{cat.percentage}%</span>
+                  <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum shrink-0">
+                    {cat.percentage}%
+                  </span>
                 </div>
               ))}
             </div>
           </div>
-          <div className="w-[140px] h-[140px] relative shrink-0">
+
+          <div className="relative size-[120px] shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={sortedCategories}
                   cx="50%"
                   cy="50%"
-                  innerRadius={45}
-                  outerRadius={65}
+                  innerRadius={38}
+                  outerRadius={56}
                   paddingAngle={2}
                   dataKey="minutes"
                   stroke="none"
                 >
-                  {sortedCategories.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.hex_color || '#9CA3AF'} />
+                  {sortedCategories.map((entry) => (
+                    <Cell key={entry.id} fill={entry.safeColor} />
                   ))}
                 </Pie>
                 <RechartsTooltip content={<CustomPieTooltip />} />
               </PieChart>
             </ResponsiveContainer>
-            {/* Center Label */}
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-xs font-bold text-muted-foreground">Total</span>
-              <span className="text-[15px] font-black text-foreground leading-tight">
+              <span className="text-[10.5px] font-medium text-[var(--ct-text-muted)]">합계</span>
+              <span className="font-display text-[14px] font-bold text-[var(--ct-text-primary)] ct-tnum leading-tight">
                 {Math.round(totalMinutes / 60)}h
               </span>
             </div>
           </div>
-        </div>
+        </SurfaceWell>
 
-        {/* Grid Section */}
-        <div className="grid grid-cols-2 gap-4">
-          {topCategories.map((cat, idx) => {
-            const color = cat.hex_color || '#9CA3AF';
-            const bgRgba = color.startsWith('#') ? `${color}1A` : '#F3F4F6';
+        <div className="grid grid-cols-2 gap-2.5">
+          {topCategories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => onSelectSubject(cat.id)}
+              style={getCategoryTintVars(cat.safeColor)}
+              className="group flex flex-col justify-between gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-3 text-left transition-colors hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]"
+            >
+              <div className="flex items-center gap-1.5 min-w-0 w-full">
+                <span
+                  className="flex size-5 shrink-0 items-center justify-center rounded-[5px] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)]"
+                  style={{ color: cat.safeColor }}
+                >
+                  <UiIcon name="folder" size={11} />
+                </span>
+                <span className="text-[11.5px] font-semibold text-[var(--ct-text-secondary)] truncate">
+                  {cat.name}
+                </span>
+              </div>
 
-            return (
-              <motion.div 
-                key={idx}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => onSelectSubject(cat.id)}
-                className="bg-card rounded-[24px] p-5 shadow-sm border border-border flex flex-col justify-between h-[150px] cursor-pointer hover:shadow-md transition-shadow"
-              >
-                <div className="flex items-center gap-2 text-muted-foreground font-semibold text-sm">
-                  <div className="p-1.5 rounded-[10px]" style={{ backgroundColor: bgRgba, color: color }}>
-                    <LayoutGrid size={15} />
-                  </div>
-                  <span className="uppercase tracking-wider text-[11px] truncate max-w-[80px]">{cat.name}</span>
-                </div>
-                <div className="text-[32px] font-black text-foreground mt-2 tracking-tighter leading-none">
-                  {cat.percentage}<span className="text-[16px] text-muted-foreground font-bold ml-0.5">%</span>
-                </div>
-                <div className="flex items-center gap-2 mt-3 text-[11px] font-bold text-muted-foreground">
-                  <span className="text-foreground">{cat.hours}h</span>
-                  <span className="text-muted-foreground/50">·</span>
-                  <span className="text-foreground">{cat.count}회</span>
-                </div>
-              </motion.div>
-            );
-          })}
+              <div className="flex items-baseline justify-between gap-2 w-full">
+                <span className="font-display text-[22px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
+                  {cat.percentage}
+                  <span className="text-[12px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+                    %
+                  </span>
+                </span>
+                <span className="text-[11.5px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                  {cat.hours}h · {cat.count}회
+                </span>
+              </div>
+            </button>
+          ))}
         </div>
       </div>
-    </div>
-  );
+    </SurfacePanel>
+  )
 }

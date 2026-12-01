@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react'
 import { endOfWeek, startOfWeek } from 'date-fns'
 import type { Activity } from '@/app/actions/calendar'
+import { DEFAULT_CATEGORY_HEX } from '@/config/palette'
 import { useActivities } from '@/hooks/useCalendarQueries'
 import { useAnniversaryOverlay } from '@/hooks/useAnniversaryOverlay'
 import { useAgendaStore } from '@/store/useAgendaStore'
@@ -56,11 +57,11 @@ export function LegacyCalendarViews({ viewMode, currentDate }: LegacyCalendarVie
         title: task.title,
         start_time: taskDate.toISOString(),
         end_time: new Date(taskDate.getTime() + 60 * 60 * 1000).toISOString(),
-        categories: [{ id: 'agenda-category', name: 'Agenda', color: '#3b82f6', hex_color: '#3b82f6' }],
+        categories: [{ id: 'agenda-category', name: 'Agenda', color: DEFAULT_CATEGORY_HEX, hex_color: DEFAULT_CATEGORY_HEX }],
         is_all_day: false,
         memo: task.memo || 'From Archive Agenda',
-        color: '#3b82f6',
-        hex_color: '#3b82f6',
+        color: DEFAULT_CATEGORY_HEX,
+        hex_color: DEFAULT_CATEGORY_HEX,
       }
     }) as unknown as Activity[], [tasks])
 

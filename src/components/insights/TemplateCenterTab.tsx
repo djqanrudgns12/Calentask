@@ -1,41 +1,96 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { TemplateSparkline } from './TemplateSparkline'
-import { Plus, Pencil, Trash2, BarChart3, CalendarDays, Trophy, Medal, TrendingUp, TrendingDown, MoreVertical } from 'lucide-react'
-import { useAllTemplatesSummary, useDeleteTemplate } from '@/hooks/useInsightsQueries'
-import { useSharedPeriodStore, getDatesForPreset } from '@/store/useSharedPeriodStore'
-import SharedPeriodDropdown from './SharedPeriodDropdown'
+import dynamic from 'next/dynamic'
 import { formatDistanceToNow } from 'date-fns'
 import { ko } from 'date-fns/locale'
+import { Medal, TrendingDown, TrendingUp, Trophy } from 'lucide-react'
+import { toast } from 'sonner'
+import { useAllTemplatesSummary, useDeleteTemplate } from '@/hooks/useInsightsQueries'
+import { useSharedPeriodStore, getDatesForPreset } from '@/store/useSharedPeriodStore'
 import type { ActivityTemplate } from '@/app/actions/insights'
-import dynamic from 'next/dynamic'
+import {
+  getCategoryBadgeStyle,
+  getCategoryLeftStripStyle,
+  normalizeCategoryColor,
+} from '@/lib/colorTokens'
+import {
+  ConfirmAlertDialog,
+  EmptyState,
+  PageShell,
+  PanelHeader,
+  SurfacePanel,
+  SurfaceWell,
+  UiIcon,
+} from '@/components/system'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import SharedPeriodDropdown from './SharedPeriodDropdown'
+import { TemplateSparkline } from './TemplateSparkline'
 
-const LazyTemplateFormDialog = dynamic(() => import('./TemplateFormDialog').then(m => m.TemplateFormDialog), { ssr: false })
-const LazyTemplateAnalyticsSheet = dynamic(() => import('./TemplateAnalyticsSheet').then(m => m.TemplateAnalyticsSheet), { ssr: false })
+const LazyTemplateFormDialog = dynamic(
+  () => import('./TemplateFormDialog').then((m) => m.TemplateFormDialog),
+  { ssr: false },
+)
+const LazyTemplateAnalyticsSheet = dynamic(
+  () => import('./TemplateAnalyticsSheet').then((m) => m.TemplateAnalyticsSheet),
+  { ssr: false },
+)
 
 export default function TemplateCenterTab() {
   const { preset, customRange, isLoaded } = useSharedPeriodStore()
-  const { startDate, endDate, prevStartDate, prevEndDate, trendType, currentLabel, prevLabel } = getDatesForPreset(preset, customRange)
+  const {
+    startDate,
+    endDate,
+    prevStartDate,
+    prevEndDate,
+    trendType,
+    currentLabel,
+    prevLabel,
+  } = getDatesForPreset(preset, customRange)
 
-  const { data: summaries = [], isLoading, error, isFetching, isPlaceholderData } = useAllTemplatesSummary(startDate, endDate, prevStartDate, prevEndDate, trendType)
+  const {
+    data: summaries = [],
+    isLoading,
+    error,
+    isFetching,
+    isPlaceholderData,
+  } = useAllTemplatesSummary(
+    startDate,
+    endDate,
+    prevStartDate,
+    prevEndDate,
+    trendType,
+  )
   const { mutate: deleteTemplate } = useDeleteTemplate()
 
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState<ActivityTemplate | null>(null)
   const [analyticsTemplateId, setAnalyticsTemplateId] = useState<string | null>(null)
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
-
-  // 랭킹 정렬 (이번 달 시간 기준)
-  const ranked = useMemo(() => 
-    [...summaries].sort((a, b) => b.currentMonthHours - a.currentMonthHours),
-    [summaries]
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(
+    null,
   )
 
-  const totalMonthHours = useMemo(() => 
-    ranked.reduce((acc, s) => acc + s.currentMonthHours, 0),
-    [ranked]
+  const ranked = useMemo(
+    () => [...summaries].sort((a, b) => b.currentMonthHours - a.currentMonthHours),
+    [summaries],
+  )
+
+  const totalMonthHours = useMemo(
+    () => ranked.reduce((acc, s) => acc + s.currentMonthHours, 0),
+    [ranked],
   )
 
   const handleCreateNew = () => {
@@ -43,7 +98,7 @@ export default function TemplateCenterTab() {
     setIsFormOpen(true)
   }
 
-  const handleEdit = (summary: typeof summaries[0]) => {
+  const handleEdit = (summary: (typeof summaries)[0]) => {
     const catIds = summary.categoryIds || []
     setEditingTemplate({
       id: summary.templateId,
@@ -54,23 +109,15 @@ export default function TemplateCenterTab() {
       hex_color: summary.hexColor,
       default_start_time: summary.templateStartTime,
       custom_unit_enabled: summary.customUnitEnabled,
-      custom_unit_minutes: summary.customUnitMinutes
+      custom_unit_minutes: summary.customUnitMinutes,
     } as ActivityTemplate)
     setIsFormOpen(true)
-    setOpenMenuId(null)
-  }
-
-  const handleDelete = (id: string, title: string) => {
-    if (window.confirm(`'${title}' 템플릿을 삭제하시겠습니까?`)) {
-      deleteTemplate(id)
-    }
-    setOpenMenuId(null)
   }
 
   const getMedalIcon = (idx: number) => {
-    if (idx === 0) return <Trophy className="w-4 h-4 text-amber-500" />
-    if (idx === 1) return <Medal className="w-4 h-4 text-muted-foreground" />
-    if (idx === 2) return <Medal className="w-4 h-4 text-amber-700" />
+    if (idx === 0) return <Trophy size={13} className="text-[var(--ct-warning)] shrink-0" />
+    if (idx === 1) return <Medal size={13} className="text-[var(--ct-text-secondary)] shrink-0" />
+    if (idx === 2) return <Medal size={13} className="text-[var(--ct-cat-ochre)] shrink-0" />
     return null
   }
 
@@ -93,8 +140,12 @@ export default function TemplateCenterTab() {
     if (mins === 0) {
       return (
         <>
-          <span className="text-[24px] font-black text-foreground tracking-tighter">0</span>
-          <span className="text-[13px] font-bold text-muted-foreground ml-1">분</span>
+          <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
+            0
+          </span>
+          <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+            분
+          </span>
         </>
       )
     }
@@ -103,12 +154,20 @@ export default function TemplateCenterTab() {
       const m = mins % 60
       return (
         <>
-          <span className="text-[24px] font-black text-foreground tracking-tighter">{h}</span>
-          <span className="text-[13px] font-bold text-muted-foreground ml-1">시간</span>
+          <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
+            {h}
+          </span>
+          <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+            시간
+          </span>
           {m > 0 && (
             <>
-              <span className="text-[24px] font-black text-foreground tracking-tighter ml-1.5">{m}</span>
-              <span className="text-[13px] font-bold text-muted-foreground ml-1">분</span>
+              <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum ml-1.5">
+                {m}
+              </span>
+              <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+                분
+              </span>
             </>
           )}
         </>
@@ -116,284 +175,472 @@ export default function TemplateCenterTab() {
     }
     return (
       <>
-        <span className="text-[24px] font-black text-foreground tracking-tighter">{mins}</span>
-        <span className="text-[13px] font-bold text-muted-foreground ml-1">분</span>
+        <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
+          {mins}
+        </span>
+        <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+          분
+        </span>
       </>
     )
   }
 
-  const analyticsTemplate = summaries.find(s => s.templateId === analyticsTemplateId)
-  if (error && !summaries.length) return <p role="alert" className="p-4 text-sm text-destructive">템플릿 통계를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.</p>
+  const analyticsTemplate = summaries.find((s) => s.templateId === analyticsTemplateId)
+
+  if (error && !summaries.length) {
+    return (
+      <PageShell archetype="bento" className="min-h-full">
+        <SurfaceWell
+          role="alert"
+          className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] p-4 text-[13px] font-medium text-[var(--ct-danger)]"
+        >
+          템플릿 통계를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
+        </SurfaceWell>
+      </PageShell>
+    )
+  }
 
   if (!isLoaded || isLoading) {
     return (
-      <div className="space-y-6 animate-pulse mt-4">
-        <div className="h-10 w-24 bg-muted rounded-xl ml-auto" />
-        <div className="h-16 bg-muted rounded-2xl" />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1,2,3].map(i => <div key={i} className="h-64 bg-muted rounded-3xl" />)}
+      <PageShell archetype="bento" className="min-h-full">
+        <div className="space-y-4 animate-pulse">
+          <div className="h-12 rounded-[var(--ct-radius-panel)] bg-[var(--ct-bg-subtle)]" />
+          <div className="h-24 rounded-[var(--ct-radius-panel)] bg-[var(--ct-bg-subtle)]" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-64 rounded-[var(--ct-radius-panel)] bg-[var(--ct-bg-subtle)]"
+              />
+            ))}
+          </div>
         </div>
-      </div>
+      </PageShell>
     )
   }
 
   return (
-    <div className="space-y-6 mt-2" aria-busy={isFetching}>
-      {error && <p role="alert" className="text-sm text-destructive">템플릿 통계를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.</p>}
-      {isPlaceholderData && <p role="status" className="text-sm text-muted-foreground">이전 기간 데이터를 표시하며 선택한 기간을 불러오는 중입니다.</p>}
-      <SharedPeriodDropdown className="mb-[-12px]" />
+    <PageShell
+      archetype="bento"
+      className="min-h-full"
+      innerClassName="flex flex-col gap-4 pb-10"
+    >
+      <div aria-busy={isFetching} className="flex flex-col gap-4">
+      {/* 상단 헤더 */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="font-display text-[22px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
+              루틴 템플릿
+            </h1>
+            <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
+              {ranked.length}개
+            </Badge>
+          </div>
+          <p className="text-[12.5px] text-[var(--ct-text-muted)] truncate">
+            자주 반복하는 일정 템플릿의 누적 투입 시간과 차시 통계를 관리합니다.
+          </p>
+        </div>
 
-      {/* ── 랭킹 요약 바 ── */}
-      {ranked.length > 0 && totalMonthHours > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-card rounded-[20px] p-5 shadow-sm border border-border"
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <SharedPeriodDropdown />
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={handleCreateNew}
+            className="whitespace-nowrap shrink-0"
+          >
+            <UiIcon name="plus" size={13.5} />
+            <span>새 템플릿 추가</span>
+          </Button>
+        </div>
+      </header>
+
+      {error && (
+        <SurfaceWell
+          role="alert"
+          className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--ct-danger)]"
         >
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-[13px] font-bold text-muted-foreground tracking-wider">{currentLabel} 템플릿 랭킹</h3>
-            <span className="text-[13px] font-bold text-foreground">총 {totalMonthHours.toFixed(1)}시간</span>
-          </div>
-
-          {/* 100% 스택 바 */}
-          <div className="flex h-3 rounded-full overflow-hidden mb-4">
-            {ranked.filter(s => s.currentMonthHours > 0).map(s => (
-              <div
-                key={s.templateId}
-                className="h-full transition-all duration-500 first:rounded-l-full last:rounded-r-full relative group"
-                style={{
-                  width: `${Math.max((s.currentMonthHours / totalMonthHours) * 100, 2)}%`,
-                  backgroundColor: s.hexColor,
-                }}
-              >
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[11px] font-bold rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 whitespace-nowrap">
-                  {s.title} · {s.currentMonthHours}h ({Math.round((s.currentMonthHours / totalMonthHours) * 100)}%)
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* 상위 3개 텍스트 */}
-          <div className="flex items-center gap-4 flex-wrap">
-            {ranked.slice(0, 3).map((s, idx) => (
-              <div key={s.templateId} className="flex items-center gap-1.5 text-[12px]">
-                {getMedalIcon(idx)}
-                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: s.hexColor }} />
-                <span className="font-bold text-foreground">{s.title}</span>
-                <span className="font-bold text-muted-foreground">{s.currentMonthHours}h</span>
-              </div>
-            ))}
-          </div>
-        </motion.div>
+          템플릿 통계를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
+        </SurfaceWell>
+      )}
+      {isPlaceholderData && (
+        <SurfaceWell
+          role="status"
+          className="px-3.5 py-2 text-[12.5px] font-medium text-[var(--ct-text-secondary)]"
+        >
+          이전 기간 데이터를 표시하며 선택한 기간을 불러오는 중입니다.
+        </SurfaceWell>
       )}
 
-      {/* ── 템플릿 카드 그리드 ── */}
-      {ranked.length === 0 ? (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          onClick={handleCreateNew}
-          className="text-center py-16 px-4 bg-card rounded-[24px] border border-dashed border-gray-300 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/30 transition-colors group"
-        >
-          <div className="w-14 h-14 bg-indigo-50 text-indigo-400 rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:bg-indigo-100 group-hover:text-indigo-600 transition-colors">
-            <Plus className="w-7 h-7" />
+      {/* 랭킹 요약 바 */}
+      {ranked.length > 0 && totalMonthHours > 0 && (
+        <SurfacePanel className="overflow-hidden">
+          <PanelHeader
+            icon="templates"
+            title={`${currentLabel} 템플릿 랭킹`}
+            meta={
+              <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
+                총 {totalMonthHours.toFixed(1)}시간
+              </Badge>
+            }
+          />
+          <div className="p-4 space-y-3.5">
+            <TooltipProvider delay={100}>
+              <div className="flex h-3 rounded-[var(--ct-radius-pill)] overflow-hidden bg-[var(--ct-bg-subtle)] gap-px">
+                {ranked
+                  .filter((s) => s.currentMonthHours > 0)
+                  .map((s) => {
+                    const safeColor = normalizeCategoryColor(s.hexColor)
+                    const pct = Math.round((s.currentMonthHours / totalMonthHours) * 100)
+                    return (
+                      <Tooltip key={s.templateId}>
+                        <TooltipTrigger
+                          render={
+                            <button
+                              type="button"
+                              onClick={() => setAnalyticsTemplateId(s.templateId)}
+                              aria-label={`${s.title} ${s.currentMonthHours}시간 (${pct}%)`}
+                              className="h-full transition-opacity hover:opacity-85 cursor-pointer outline-none"
+                              style={{
+                                width: `${Math.max((s.currentMonthHours / totalMonthHours) * 100, 2)}%`,
+                                backgroundColor: safeColor,
+                              }}
+                            />
+                          }
+                        />
+                        <TooltipContent>
+                          {s.title} · {s.currentMonthHours}h ({pct}%)
+                        </TooltipContent>
+                      </Tooltip>
+                    )
+                  })}
+              </div>
+            </TooltipProvider>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {ranked.slice(0, 3).map((s, idx) => {
+                const safeColor = normalizeCategoryColor(s.hexColor)
+                return (
+                  <span
+                    key={s.templateId}
+                    style={getCategoryBadgeStyle(safeColor)}
+                    className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-2 py-1 text-[12px] font-semibold whitespace-nowrap shrink-0 ct-tnum"
+                  >
+                    {getMedalIcon(idx)}
+                    <span
+                      className="size-2 rounded-full shrink-0"
+                      style={{ backgroundColor: safeColor }}
+                    />
+                    <span className="max-w-[140px] truncate">{s.title}</span>
+                    <span>{s.currentMonthHours}h</span>
+                  </span>
+                )
+              })}
+            </div>
           </div>
-          <h3 className="text-base font-bold text-foreground mb-1 group-hover:text-indigo-900">템플릿이 없습니다</h3>
-          <p className="text-sm text-muted-foreground group-hover:text-indigo-600">첫 번째 템플릿을 만들어 활동을 추적해보세요.</p>
-        </motion.div>
+        </SurfacePanel>
+      )}
+
+      {/* 템플릿 카드 그리드 */}
+      {ranked.length === 0 ? (
+        <SurfacePanel>
+          <EmptyState
+            spot="empty-calendar"
+            compact
+            title="등록된 루틴 템플릿이 없습니다"
+            description="첫 번째 템플릿을 만들어 반복 일정과 투입 시간을 추적해 보세요."
+            action={
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={handleCreateNew}
+                className="whitespace-nowrap"
+              >
+                <UiIcon name="plus" size={13} />
+                <span>첫 템플릿 만들기</span>
+              </Button>
+            }
+          />
+        </SurfacePanel>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {ranked.map(summary => {
-            const changePercent = getChangePercent(summary.currentMonthHours, summary.prevMonthHours)
+          {ranked.map((summary) => {
+            const changePercent = getChangePercent(
+              summary.currentMonthHours,
+              summary.prevMonthHours,
+            )
             const isPositive = changePercent > 0
             const isNeutral = changePercent === 0
-            // BUG-07 수정: categoryNames는 이제 실제 이름 배열
-            const catNames = summary.categoryNames.join(', ') || '미분류'
-            // FEAT-02: 커스텀 단위 계산
+            const safeColor = normalizeCategoryColor(summary.hexColor)
+            const catNames = summary.categoryNames.length > 0 ? summary.categoryNames : ['미분류']
 
             return (
-              <motion.div
-                layout
+              <SurfacePanel
                 key={summary.templateId}
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3 }}
-                className="bg-card rounded-[24px] p-5 shadow-sm border border-border hover:shadow-lg transition-all group relative overflow-hidden"
+                style={getCategoryLeftStripStyle(safeColor)}
+                className="overflow-hidden border-l-[3px] flex flex-col justify-between"
               >
-                {/* 좌측 색상 스트립 */}
-                <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-[24px]" style={{ backgroundColor: summary.hexColor }} />
-
-                {/* 헤더 */}
-                <div className="flex items-start justify-between mb-4 pl-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: summary.hexColor }} />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-[15px] font-bold text-foreground truncate">{summary.title}</h4>
-                        {summary.customUnitEnabled && (
-                          <span className="shrink-0 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-indigo-50 text-indigo-600 border border-indigo-100">
-                            {summary.customUnitMinutes}분/1차시
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] font-medium text-muted-foreground truncate mt-0.5">{catNames}</p>
-                    </div>
-                  </div>
-                  <div className="relative">
-                    <button
-                      onClick={() => setOpenMenuId(openMenuId === summary.templateId ? null : summary.templateId)}
-                      className="p-1.5 text-muted-foreground/50 hover:text-foreground hover:bg-muted rounded-lg transition-colors"
-                    >
-                      <MoreVertical className="w-4 h-4" />
-                    </button>
-                    <AnimatePresence>
-                      {openMenuId === summary.templateId && (
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.95 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.95 }}
-                          className="absolute right-0 top-full mt-1 bg-card rounded-xl shadow-xl border border-border py-1 z-20 min-w-[120px]"
+                <PanelHeader
+                  title={summary.title}
+                  meta={
+                    summary.customUnitEnabled ? (
+                      <Badge variant="accent" className="ct-tnum whitespace-nowrap shrink-0">
+                        {summary.customUnitMinutes}분/1차시
+                      </Badge>
+                    ) : undefined
+                  }
+                  actions={
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`${summary.title} 메뉴`}
+                            className="shrink-0 text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
+                          />
+                        }
+                      >
+                        <UiIcon name="dots" size={14} />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleEdit(summary)}>
+                          <UiIcon name="edit" size={13} />
+                          <span>편집</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          destructive
+                          onClick={() =>
+                            setDeleteTarget({
+                              id: summary.templateId,
+                              title: summary.title,
+                            })
+                          }
                         >
-                          <button onClick={() => handleEdit(summary)} className="w-full flex items-center gap-2 px-3 py-2 text-[13px] font-medium text-foreground hover:bg-muted">
-                            <Pencil className="w-3.5 h-3.5" /> 편집
-                          </button>
-                          <button onClick={() => handleDelete(summary.templateId, summary.title)} className="w-full flex items-center gap-2 px-3 py-2 text-[13px] font-medium text-red-500 hover:bg-red-50">
-                            <Trash2 className="w-3.5 h-3.5" /> 삭제
-                          </button>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                </div>
+                          <UiIcon name="trash" size={13} />
+                          <span>삭제</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  }
+                />
 
-                {/* 이번 달 / 저번 달 통계 */}
-                <div className="pl-3 mb-3">
-                  <div className="flex items-baseline gap-2 mb-1">
-                    <span className="text-[11px] font-bold text-muted-foreground">{currentLabel}</span>
-                    {preset !== 'all' && !isNeutral && (
-                      <span className={`flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                        isPositive ? 'text-emerald-500 bg-emerald-50' : 'text-red-500 bg-red-50'
-                      }`}>
-                        {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                        {Math.abs(changePercent)}%
+                <div className="p-4 flex flex-col gap-3.5 flex-1">
+                  {/* 카테고리 배지 */}
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    {catNames.map((catName, idx) => (
+                      <span
+                        key={`${catName}-${idx}`}
+                        style={getCategoryBadgeStyle(safeColor)}
+                        className="inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-[11px] font-semibold max-w-[140px] truncate whitespace-nowrap shrink-0"
+                      >
+                        <span
+                          className="size-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: safeColor }}
+                        />
+                        <span className="truncate">{catName}</span>
                       </span>
-                    )}
+                    ))}
                   </div>
-                  <div className="flex items-baseline gap-2">
-                    {summary.customUnitEnabled ? (
-                      <>
-                        <span className="text-[24px] font-black text-foreground tracking-tighter">{summary.currentMonthUnits}</span>
-                        <span className="text-[13px] font-bold text-muted-foreground">차시</span>
-                        <span className="text-[13px] font-bold text-muted-foreground/50">/</span>
-                        <span className="text-[13px] font-bold text-muted-foreground">{formatMinutesText(summary.currentMonthMinutes)}</span>
-                      </>
-                    ) : (
-                      <>
-                        {renderTimePrimary(summary.currentMonthMinutes)}
-                        <span className="text-[13px] font-bold text-muted-foreground/50 ml-1">/</span>
-                        <span className="text-[13px] font-bold text-muted-foreground ml-1">{summary.currentMonthCount}회</span>
-                      </>
-                    )}
-                  </div>
-                  {preset !== 'all' && (
-                    <div className="flex items-baseline gap-1.5 mt-2 text-[12px] font-medium text-muted-foreground bg-muted/80 px-2.5 py-1.5 rounded-lg w-fit">
-                      <span className="font-bold text-muted-foreground">{prevLabel}:</span>
+
+                  {/* 현재/이전 기간 통계 */}
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+                        {currentLabel}
+                      </span>
+                      {preset !== 'all' && !isNeutral && (
+                        <Badge
+                          variant={isPositive ? 'success' : 'danger'}
+                          className="ct-tnum whitespace-nowrap shrink-0"
+                        >
+                          {isPositive ? (
+                            <TrendingUp size={10.5} />
+                          ) : (
+                            <TrendingDown size={10.5} />
+                          )}
+                          {Math.abs(changePercent)}%
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex items-baseline gap-1.5 flex-wrap">
                       {summary.customUnitEnabled ? (
                         <>
-                          <span className="font-bold text-foreground">{summary.prevMonthUnits}</span>
-                          <span className="text-[11px]">차시</span>
-                          <span className="text-muted-foreground/50">/</span>
-                          <span className="font-bold text-foreground">{formatMinutesText(summary.prevMonthMinutes)}</span>
+                          <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
+                            {summary.currentMonthUnits}
+                          </span>
+                          <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
+                            차시
+                          </span>
+                          <span className="text-[12.5px] text-[var(--ct-text-muted)]">/</span>
+                          <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
+                            {formatMinutesText(summary.currentMonthMinutes)}
+                          </span>
                         </>
                       ) : (
                         <>
-                          <span className="font-bold text-foreground">{formatMinutesText(summary.prevMonthMinutes)}</span>
-                          <span className="text-muted-foreground/50">/</span>
-                          <span className="font-bold text-foreground">{summary.prevMonthCount}</span>
-                          <span className="text-[11px]">회</span>
+                          {renderTimePrimary(summary.currentMonthMinutes)}
+                          <span className="text-[12.5px] text-[var(--ct-text-muted)] ml-0.5">
+                            /
+                          </span>
+                          <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
+                            {summary.currentMonthCount}회
+                          </span>
                         </>
                       )}
                     </div>
-                  )}
-                </div>
 
-                {/* 스파크라인 */}
-                <div className="h-[40px] w-full pl-3 mb-3">
-                  <TemplateSparkline
-                    id={summary.templateId}
-                    color={summary.hexColor}
-                    values={summary.customUnitEnabled ? summary.dailyTrendUnits.map(point => point.units) : summary.dailyTrend.map(point => point.minutes)}
-                  />
-                </div>
-
-                {/* 총 누적 통계 */}
-                <div className="pl-3 space-y-1.5 mb-4">
-                  <div className="flex items-center gap-2 text-[12px]">
-                    <BarChart3 className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span className="font-bold text-muted-foreground">총 누적:</span>
-                    {summary.customUnitEnabled ? (
-                      <>
-                        <span className="font-black text-foreground">{summary.totalUnits}차시</span>
-                        <span className="text-muted-foreground/50">/</span>
-                        <span className="font-bold text-foreground">{formatMinutesText(summary.totalMinutes)}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="font-black text-foreground">{formatMinutesText(summary.totalMinutes)}</span>
-                        <span className="text-muted-foreground/50">/</span>
-                        <span className="font-bold text-foreground">{summary.totalCount}회</span>
-                      </>
+                    {preset !== 'all' && (
+                      <SurfaceWell className="inline-flex items-baseline gap-1.5 px-2.5 py-1 text-[12px] ct-tnum w-fit">
+                        <span className="font-medium text-[var(--ct-text-muted)]">
+                          {prevLabel}:
+                        </span>
+                        {summary.customUnitEnabled ? (
+                          <>
+                            <span className="font-semibold text-[var(--ct-text-primary)]">
+                              {summary.prevMonthUnits}차시
+                            </span>
+                            <span className="text-[var(--ct-text-muted)]">/</span>
+                            <span className="font-medium text-[var(--ct-text-secondary)]">
+                              {formatMinutesText(summary.prevMonthMinutes)}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-semibold text-[var(--ct-text-primary)]">
+                              {formatMinutesText(summary.prevMonthMinutes)}
+                            </span>
+                            <span className="text-[var(--ct-text-muted)]">/</span>
+                            <span className="font-semibold text-[var(--ct-text-primary)]">
+                              {summary.prevMonthCount}회
+                            </span>
+                          </>
+                        )}
+                      </SurfaceWell>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 text-[12px]">
-                    <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span className="font-bold text-muted-foreground">마지막 수행:</span>
-                    <span className="font-bold text-foreground">
-                      {summary.lastPerformedAt 
-                        ? formatDistanceToNow(new Date(summary.lastPerformedAt), { addSuffix: true, locale: ko })
-                        : '기록 없음'}
-                    </span>
-                  </div>
-                </div>
 
-                {/* 상세 통계 버튼 */}
-                <button
-                  onClick={() => setAnalyticsTemplateId(summary.templateId)}
-                  className="w-full pl-3 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-muted hover:bg-indigo-50 text-muted-foreground hover:text-indigo-600 text-[13px] font-bold transition-colors border border-border hover:border-indigo-200"
-                >
-                  <BarChart3 className="w-4 h-4" />
-                  상세 통계 보기
-                </button>
-              </motion.div>
+                  {/* 스파크라인 */}
+                  <SurfaceWell className="h-[46px] w-full px-2 py-1">
+                    <TemplateSparkline
+                      id={summary.templateId}
+                      color={safeColor}
+                      values={
+                        summary.customUnitEnabled
+                          ? summary.dailyTrendUnits.map((point) => point.units)
+                          : summary.dailyTrend.map((point) => point.minutes)
+                      }
+                    />
+                  </SurfaceWell>
+
+                  {/* 총 누적 & 마지막 수행 */}
+                  <div className="space-y-1 text-[12px] ct-tnum">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <UiIcon
+                        name="insights"
+                        size={12.5}
+                        className="text-[var(--ct-text-muted)] shrink-0"
+                      />
+                      <span className="font-medium text-[var(--ct-text-muted)] shrink-0">
+                        총 누적:
+                      </span>
+                      {summary.customUnitEnabled ? (
+                        <span className="font-semibold text-[var(--ct-text-primary)] truncate">
+                          {summary.totalUnits}차시 · {formatMinutesText(summary.totalMinutes)}
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-[var(--ct-text-primary)] truncate">
+                          {formatMinutesText(summary.totalMinutes)} · {summary.totalCount}회
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <UiIcon
+                        name="calendar"
+                        size={12.5}
+                        className="text-[var(--ct-text-muted)] shrink-0"
+                      />
+                      <span className="font-medium text-[var(--ct-text-muted)] shrink-0">
+                        마지막 수행:
+                      </span>
+                      <span className="font-semibold text-[var(--ct-text-primary)] truncate">
+                        {summary.lastPerformedAt
+                          ? formatDistanceToNow(new Date(summary.lastPerformedAt), {
+                              addSuffix: true,
+                              locale: ko,
+                            })
+                          : '기록 없음'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 상세 통계 버튼 */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setAnalyticsTemplateId(summary.templateId)}
+                    className="w-full mt-auto whitespace-nowrap"
+                  >
+                    <UiIcon name="insights" size={13.5} />
+                    <span>상세 통계 보기</span>
+                  </Button>
+                </div>
+              </SurfacePanel>
             )
           })}
         </div>
       )}
 
-      {/* ── 새 템플릿 추가 버튼 ── */}
-      <motion.button
-        whileHover={{ scale: 1.01 }}
-        whileTap={{ scale: 0.99 }}
-        onClick={handleCreateNew}
-        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl h-14 shadow-lg shadow-indigo-200/50 transition-all font-bold text-[15px] flex items-center justify-center gap-2"
-      >
-        <Plus className="w-5 h-5" /> 새 템플릿 추가
-      </motion.button>
+      {/* 폼 다이얼로그 */}
+      {isFormOpen && (
+        <LazyTemplateFormDialog
+          isOpen={isFormOpen}
+          onClose={() => setIsFormOpen(false)}
+          editingTemplate={editingTemplate}
+        />
+      )}
 
-      {/* ── 폼 다이얼로그 ── */}
-      {isFormOpen && <LazyTemplateFormDialog
-        isOpen={isFormOpen}
-        onClose={() => setIsFormOpen(false)}
-        editingTemplate={editingTemplate}
-      />}
+      {/* 상세 통계 시트 (DEF-09: customUnitEnabled & customUnitMinutes 전달) */}
+      {analyticsTemplateId && (
+        <LazyTemplateAnalyticsSheet
+          templateId={analyticsTemplateId}
+          templateTitle={analyticsTemplate?.title || ''}
+          templateColor={analyticsTemplate?.hexColor || ''}
+          customUnitEnabled={analyticsTemplate?.customUnitEnabled}
+          customUnitMinutes={analyticsTemplate?.customUnitMinutes}
+          onClose={() => setAnalyticsTemplateId(null)}
+        />
+      )}
 
-      {/* ── 상세 통계 시트 ── */}
-      {analyticsTemplateId && <LazyTemplateAnalyticsSheet
-        templateId={analyticsTemplateId}
-        templateTitle={analyticsTemplate?.title || ''}
-        templateColor={analyticsTemplate?.hexColor || '#4f46e5'}
-        onClose={() => setAnalyticsTemplateId(null)}
-      />}
-    </div>
+      {/* DEF-12: 삭제 확인 다이얼로그 */}
+      <ConfirmAlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title="템플릿 삭제"
+        description={
+          deleteTarget
+            ? `'${deleteTarget.title}' 템플릿을 삭제하시겠습니까?`
+            : undefined
+        }
+        confirmLabel="삭제"
+        destructive
+        onConfirm={() => {
+          if (!deleteTarget) return
+          const id = deleteTarget.id
+          setDeleteTarget(null)
+          deleteTemplate(id)
+          toast.success('템플릿을 삭제했습니다.')
+        }}
+      />
+      </div>
+    </PageShell>
   )
 }

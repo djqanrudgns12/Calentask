@@ -1,119 +1,109 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import type { OverlayEvent } from '@/utils/anniversaryCalculator';
-import { Calendar, Settings2, Heart, Gift, Star, Banknote } from 'lucide-react';
-import { format } from 'date-fns';
-import { useCalendarStore } from '@/store/useCalendarStore';
-import { motion } from 'framer-motion';
+'use client'
+
+import { format } from 'date-fns'
+import { ko } from 'date-fns/locale'
+import { Calendar, Heart, Gift, Star, Banknote } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { UiIcon } from '@/components/system'
+import { DEFAULT_CATEGORY_HEX } from '@/config/palette'
+import { getCategoryBadgeStyle, normalizeCategoryColor } from '@/lib/colorTokens'
+import { useCalendarStore } from '@/store/useCalendarStore'
+import type { OverlayEvent } from '@/utils/anniversaryCalculator'
 
 export function AnniversarySummaryModal({
   open,
   onOpenChange,
   event,
   daysLeft,
-  isToday
+  isToday,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  event: OverlayEvent;
-  daysLeft: number;
-  isToday: boolean;
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  event: OverlayEvent
+  daysLeft: number
+  isToday: boolean
 }) {
-  const setViewMode = useCalendarStore(s => s.setViewMode);
-  const themeColor = event.hex_color || '#4f46e5';
+  const setViewMode = useCalendarStore((s) => s.setViewMode)
+  const themeColor = normalizeCategoryColor(event.hex_color || DEFAULT_CATEGORY_HEX)
+  const badgeStyle = getCategoryBadgeStyle(themeColor)
 
-  let Icon = Calendar;
-  if (themeColor === '#9f1239') Icon = Heart;
-  else if (themeColor === '#b45309') Icon = Gift;
-  else if (themeColor === '#047857') Icon = Banknote;
-  else if (themeColor === '#0369a1') Icon = Star;
+  let Icon = Calendar
+  const lowerHex = themeColor.toLowerCase()
+  if (lowerHex === '#9f1239' || lowerHex === '#c94a5a') Icon = Heart
+  else if (lowerHex === '#b45309' || lowerHex === '#c97a2b') Icon = Gift
+  else if (lowerHex === '#047857' || lowerHex === '#2e8b6e') Icon = Banknote
+  else if (lowerHex === '#0369a1' || lowerHex === '#1d7a8c') Icon = Star
 
   const handleGoToSettings = () => {
-    onOpenChange(false);
-    setViewMode('anniversary');
-  };
+    onOpenChange(false)
+    setViewMode('anniversary')
+  }
 
-  const formattedDate = format(new Date(event.start_time), 'yyyy년 M월 d일 (EEEE)');
+  const formattedDate = format(new Date(event.start_time), 'yyyy년 M월 d일 (EEEE)', {
+    locale: ko,
+  })
+  const dDayLabel = isToday ? 'D-Day' : `D-${daysLeft}`
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[400px] p-0 overflow-hidden bg-card/80 backdrop-blur-3xl border border-transparent/60 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.2)] rounded-[2.5rem]">
+      <DialogContent className="sm:max-w-[380px]">
         <DialogHeader className="sr-only">
           <DialogTitle>기념일 요약</DialogTitle>
           <DialogDescription>선택한 기념일의 상세 정보입니다.</DialogDescription>
         </DialogHeader>
 
-        {/* 배경 효과 */}
-        <div 
-          className="absolute -top-32 -left-32 w-64 h-64 rounded-full blur-3xl opacity-30 pointer-events-none"
-          style={{ backgroundColor: themeColor }}
-        />
-        <div 
-          className="absolute -bottom-32 -right-32 w-64 h-64 rounded-full blur-3xl opacity-30 pointer-events-none"
-          style={{ backgroundColor: themeColor }}
-        />
-
-        <div className="relative p-8 flex flex-col items-center text-center">
-          {/* 아이콘 */}
-          <motion.div 
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', damping: 20, stiffness: 300 }}
-            className="w-20 h-20 rounded-[1.5rem] flex items-center justify-center shadow-lg mb-6 ring-4 ring-white"
-            style={{ 
-              background: `linear-gradient(135deg, ${themeColor} 0%, ${themeColor}cc 100%)`,
-              color: 'white'
-            }}
+        <div className="flex flex-col items-center text-center pt-2 pb-1 gap-4">
+          <div
+            className="flex size-14 items-center justify-center rounded-[var(--ct-radius-panel)] border"
+            style={badgeStyle}
           >
-            <Icon className="w-10 h-10 drop-shadow-md" />
-          </motion.div>
+            <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />
+          </div>
 
-          {/* D-Day */}
-          <motion.div
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.1 }}
-            className="px-5 py-2 rounded-full font-black text-2xl tracking-tight shadow-sm border border-black/5 mb-4"
-            style={{ 
-              backgroundColor: isToday ? themeColor : 'white', 
-              color: isToday ? 'white' : themeColor,
-            }}
+          <span
+            className="inline-flex items-center rounded-[var(--ct-radius-pill)] border px-3.5 py-1 font-display text-[18px] font-bold tracking-[-0.02em] ct-tnum whitespace-nowrap shrink-0"
+            style={
+              isToday
+                ? {
+                    backgroundColor: themeColor,
+                    color: 'var(--ct-accent-fg)',
+                    borderColor: 'transparent',
+                  }
+                : badgeStyle
+            }
           >
-            {isToday ? 'D-Day🎉' : `D-${daysLeft}`}
-          </motion.div>
+            {dDayLabel}
+          </span>
 
-          {/* 제목 및 날짜 */}
-          <motion.div
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.2 }}
-            className="space-y-2 mb-8 w-full"
-          >
-            <h2 className="text-2xl font-extrabold text-foreground leading-tight">
+          <div className="space-y-1 w-full min-w-0">
+            <h2 className="text-[17px] font-semibold text-[var(--ct-text-primary)] leading-snug break-words">
               {event.title}
             </h2>
-            <p className="text-muted-foreground font-medium">
+            <p className="text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum">
               {formattedDate}
             </p>
-          </motion.div>
-
-          {/* 설정 버튼 */}
-          <motion.div
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            className="w-full"
-          >
-            <Button
-              onClick={handleGoToSettings}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-6 rounded-2xl shadow-lg hover:shadow-xl transition-all hover:scale-[1.02] active:scale-95 text-base flex items-center justify-center gap-2"
-            >
-              <Settings2 className="w-5 h-5" />
-              기념일 설정으로 이동
-            </Button>
-          </motion.div>
+          </div>
         </div>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            onClick={handleGoToSettings}
+            className="w-full whitespace-nowrap shrink-0"
+          >
+            <UiIcon name="settings" size={14} />
+            기념일 설정으로 이동
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
+  )
 }

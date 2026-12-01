@@ -2,18 +2,16 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { RefreshCw } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import {
-  Cloud,
-  Calendar,
-  CheckCircle2,
-  XCircle,
-  RefreshCw,
-  ArrowRight,
-  AlertTriangle,
-  Minus,
-  SkipForward,
-  Ban,
-} from 'lucide-react'
+  MacIcon,
+  SurfacePanel,
+  SurfaceWell,
+  UiIcon,
+  type UiGlyphKey,
+} from '@/components/system'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import {
@@ -26,16 +24,23 @@ import { useSyncJobControls } from '@/hooks/useSyncJob'
 import type { SyncJob } from '@/lib/google/exportJob'
 import type { ProviderId } from '@/lib/sync/types'
 
-type LogStatus = 'synced' | 'skipped' | 'failed' | 'task_skipped' | 'failed_retry' | 'failed_permanent' | 'auth'
+type LogStatus =
+  | 'synced'
+  | 'skipped'
+  | 'failed'
+  | 'task_skipped'
+  | 'failed_retry'
+  | 'failed_permanent'
+  | 'auth'
 
-const STATUS_ICON: Record<string, string> = {
-  synced: '✅',
-  skipped: '⏸️',
-  failed: '❌',
-  failed_retry: '🔄',
-  failed_permanent: '⛔',
-  auth: '🔐',
-  task_skipped: '⏭️',
+const STATUS_ICON: Record<string, UiGlyphKey> = {
+  synced: 'checkCircle',
+  skipped: 'clock',
+  failed: 'alert',
+  failed_retry: 'refresh',
+  failed_permanent: 'close',
+  auth: 'lock',
+  task_skipped: 'chevronRight',
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -49,13 +54,13 @@ const STATUS_LABEL: Record<string, string> = {
 }
 
 const STATUS_CLASS: Record<string, string> = {
-  synced: 'text-emerald-400',
-  skipped: 'text-blue-300',
-  failed: 'text-red-400',
-  failed_retry: 'text-amber-300',
-  failed_permanent: 'text-rose-400',
-  auth: 'text-rose-400',
-  task_skipped: 'text-slate-500',
+  synced: 'text-[var(--ct-success)]',
+  skipped: 'text-[var(--ct-accent)]',
+  failed: 'text-[var(--ct-danger)]',
+  failed_retry: 'text-[var(--ct-warning)]',
+  failed_permanent: 'text-[var(--ct-danger)]',
+  auth: 'text-[var(--ct-danger)]',
+  task_skipped: 'text-[var(--ct-text-muted)]',
 }
 
 function providerName(provider?: ProviderId): string {
@@ -66,17 +71,17 @@ function runningTitle(job: UnifiedSyncJob): string {
   const p = providerName(job.provider)
   switch (job.kind) {
     case 'SEED_PULL':
-      return `${p} 일정 가져오는 중...`
+      return `${p} 일정 가져오는 중…`
     case 'SEED_PUSH':
-      return `${p}로 초기 일정 내보내는 중...`
+      return `${p}로 초기 일정 내보내는 중…`
     case 'ROUTE_MIGRATE':
-      return `${p} 캘린더 이동 처리 중...`
+      return `${p} 캘린더 이동 처리 중…`
     case 'FORCE':
-      return `${p} 전체 재전송 중...`
+      return `${p} 전체 재전송 중…`
     case 'RETRY':
-      return `${p} 실패 항목 재시도 중...`
+      return `${p} 실패 항목 재시도 중…`
     default:
-      return `${p} 동기화 진행 중...`
+      return `${p} 동기화 진행 중…`
   }
 }
 
@@ -125,39 +130,56 @@ export function SyncProgressModal() {
   const skippedCount = job.task_skipped ?? job.skipped ?? 0
   const unchangedCount = job.task_skipped !== undefined ? job.skipped : 0
 
+  const progressBarClass =
+    job.status === 'FAILED'
+      ? 'bg-[var(--ct-danger)]'
+      : job.status === 'CANCELLED'
+        ? 'bg-[var(--ct-text-muted)]'
+        : job.status === 'SUCCEEDED' && job.failed === 0
+          ? 'bg-[var(--ct-success)]'
+          : job.failed > 0
+            ? 'bg-[var(--ct-warning)]'
+            : 'bg-[var(--ct-accent)]'
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[var(--ct-bg-backdrop)] backdrop-blur-sm">
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 10 }}
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200 max-h-[90dvh] flex flex-col"
+        className="w-full max-w-md ct-modal-surface rounded-[var(--ct-radius-panel)] overflow-hidden max-h-[90dvh] flex flex-col"
       >
-        <div className="p-6 md:p-7 relative overflow-y-auto flex-1 min-h-0">
-          <button
+        <div className="p-5 md:p-6 relative overflow-y-auto flex-1 min-h-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={closePanel}
             title="최소화 (동기화는 계속 진행됩니다)"
-            className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+            aria-label="최소화"
+            className="absolute top-3.5 right-3.5 text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
           >
-            <Minus className="w-4 h-4" />
-          </button>
+            <UiIcon name="chevronDown" size={16} />
+          </Button>
 
           {/* 다중 연결 동시 실행 시 프로바이더 전환 탭 */}
           {jobList.length > 1 && (
-            <div className="flex items-center justify-center gap-1.5 mb-5 pr-6 flex-wrap">
+            <div className="flex items-center justify-center gap-1.5 mb-5 pr-8 flex-wrap">
               {jobList.map((j) => {
                 const slot = jobSlotKey(j)
                 const isActive = jobSlotKey(job) === slot
-                const pct = j.total > 0 ? Math.min(Math.round((j.processed / j.total) * 100), 100) : 0
+                const pct =
+                  j.total > 0 ? Math.min(Math.round((j.processed / j.total) * 100), 100) : 0
                 return (
                   <button
                     key={j.id}
                     type="button"
                     onClick={() => setActiveSlotKey(slot)}
-                    className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ct-tnum',
                       isActive
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
+                        ? 'border-transparent bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)]'
+                        : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
+                    )}
                   >
                     {j.provider === 'naver_caldav' ? 'Naver' : 'Google'} {pct}%
                   </button>
@@ -166,113 +188,87 @@ export function SyncProgressModal() {
             </div>
           )}
 
-          {/* Header Icons */}
-          <div className="flex items-center justify-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-indigo-50 rounded-full flex items-center justify-center text-indigo-500 shadow-sm">
-              <Cloud className="w-6 h-6" />
-            </div>
-            <div className="text-slate-300">
-              <ArrowRight className={`w-5 h-5 ${inFlight ? 'animate-pulse text-indigo-400' : ''}`} />
-            </div>
-            <div
-              className={`w-12 h-12 rounded-full flex items-center justify-center shadow-sm ${
-                job.provider === 'naver_caldav'
-                  ? 'bg-emerald-50 text-[#03C75A]'
-                  : 'bg-blue-50 text-blue-600'
-              }`}
-            >
-              <Calendar className="w-6 h-6" />
-            </div>
+          {/* 헤더 아이콘 브리지 */}
+          <div className="flex items-center justify-center gap-3.5 mb-4">
+            <MacIcon kind="app-icon" size={38} alt="Calentask" />
+            <UiIcon
+              name="chevronRight"
+              size={18}
+              className={cn(
+                'text-[var(--ct-text-muted)]',
+                inFlight && 'text-[var(--ct-accent)] animate-pulse',
+              )}
+            />
+            <MacIcon
+              kind={job.provider === 'naver_caldav' ? 'naver' : 'google'}
+              size={38}
+              alt={providerName(job.provider)}
+            />
           </div>
 
-          {/* Title */}
+          {/* 제목 */}
           <div className="text-center mb-4">
-            <h3 className="text-lg md:text-xl font-bold text-slate-900">
+            <h3 className="text-[16px] font-semibold text-[var(--ct-text-primary)] tracking-[-0.015em]">
               {job.status === 'RUNNING' && runningTitle(job)}
-              {job.status === 'PAUSED' && `${providerName(job.provider)} 이어서 진행 대기...`}
-              {job.status === 'SUCCEEDED' && job.failed === 0 && '모든 일정이 동기화되었습니다!'}
+              {job.status === 'PAUSED' && `${providerName(job.provider)} 이어서 진행 대기…`}
+              {job.status === 'SUCCEEDED' && job.failed === 0 && '모든 일정이 동기화되었습니다'}
               {job.status === 'SUCCEEDED' && job.failed > 0 && '일부 일정 동기화 실패'}
               {job.status === 'FAILED' && '동기화 중 오류 발생'}
               {job.status === 'CANCELLED' && '동기화를 중단했습니다'}
             </h3>
 
             {job.total > 0 && (
-              <p className="text-sm font-medium text-slate-500 mt-1.5">
+              <p className="text-[13px] font-medium text-[var(--ct-text-secondary)] mt-1 ct-tnum">
                 {job.processed} / {job.total} ({percentage}%)
               </p>
             )}
 
             {inFlight && (
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-1">
                 창을 닫아도 동기화는 서버에서 계속 진행됩니다.
               </p>
             )}
           </div>
 
-          {/* Progress Bar */}
-          <div className="relative h-3.5 bg-slate-100 rounded-full overflow-hidden mb-4 shadow-inner">
+          {/* 진행률 바 */}
+          <div className="relative h-2.5 bg-[var(--ct-bg-subtle)] rounded-full overflow-hidden mb-4 border border-[var(--ct-border-hairline)]">
             <motion.div
-              className={`absolute top-0 left-0 h-full rounded-full ${
-                job.status === 'FAILED'
-                  ? 'bg-red-500'
-                  : job.status === 'CANCELLED'
-                    ? 'bg-slate-400'
-                    : job.status === 'SUCCEEDED' && job.failed === 0
-                      ? 'bg-emerald-500'
-                      : job.failed > 0
-                        ? 'bg-amber-500'
-                        : 'bg-gradient-to-r from-blue-500 to-indigo-600'
-              }`}
+              className={cn('absolute top-0 left-0 h-full rounded-full', progressBarClass)}
               initial={{ width: 0 }}
               animate={{ width: `${percentage}%` }}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
             />
-            {inFlight && (
-              <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full animate-[shimmer_1.5s_infinite]" />
-            )}
           </div>
 
           {/* 4-stat grid */}
-          <div className="grid grid-cols-4 gap-1.5 text-[11px] font-medium text-slate-600 mb-4">
-            <StatCell
-              icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />}
-              label="동기화"
-              value={job.synced}
-            />
-            <StatCell
-              icon={<SkipForward className="w-3.5 h-3.5 text-blue-400" />}
-              label="변경 없음"
-              value={unchangedCount}
-            />
-            <StatCell
-              icon={<Ban className="w-3.5 h-3.5 text-slate-400" />}
-              label="건너뜀"
-              value={skippedCount}
-            />
-            <StatCell
-              icon={<XCircle className="w-3.5 h-3.5 text-red-400" />}
-              label="실패"
-              value={job.failed}
-            />
+          <div className="grid grid-cols-4 gap-2 mb-4">
+            <StatCell icon="checkCircle" tone="success" label="동기화" value={job.synced} />
+            <StatCell icon="clock" tone="accent" label="변경 없음" value={unchangedCount} />
+            <StatCell icon="chevronRight" tone="muted" label="건너뜀" value={skippedCount} />
+            <StatCell icon="alert" tone="danger" label="실패" value={job.failed} />
           </div>
 
           {notBumpedCount > 0 && (
-            <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] px-3 py-2 text-[12px] text-[var(--ct-warning)] flex items-start gap-2">
+              <UiIcon name="alert" size={14} className="shrink-0 mt-0.5" />
               <span>
-                강제 재전송 중 Google에서 수정 시각이 갱신되지 않은 항목 {notBumpedCount}건이 있습니다(외부 미러에서는 변경으로 인식되지 않을 수 있습니다).
+                강제 재전송 중 Google에서 수정 시각이 갱신되지 않은 항목 {notBumpedCount}건이
+                있습니다.
               </span>
             </div>
           )}
 
           {job.status === 'PAUSED' && (
-            <div className="mb-4 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2.5 text-xs text-indigo-900 flex items-center justify-between gap-2">
-              <span>실행 시간 분할로 잠시 멈췄습니다. 약 {pauseCountdown}초 후 자동 이어하기됩니다.</span>
+            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] px-3 py-2.5 text-[12px] text-[var(--ct-text-primary)] flex items-center justify-between gap-2">
+              <span className="ct-tnum">
+                실행 시간 분할로 잠시 멈췄습니다. 약 {pauseCountdown}초 후 자동 이어하기됩니다.
+              </span>
               <Button
-                size="sm"
+                type="button"
+                size="xs"
                 onClick={() => void resume(job.connection_id ?? undefined)}
                 disabled={isSubmitting}
-                className="h-7 px-2.5 text-[11px] shrink-0"
+                className="whitespace-nowrap shrink-0"
               >
                 지금 이어하기
               </Button>
@@ -281,56 +277,68 @@ export function SyncProgressModal() {
 
           {/* 실시간 로그 피드 */}
           {recentLog.length > 0 && (
-            <div className="bg-slate-900 rounded-lg p-3 mb-4 max-h-36 overflow-y-auto font-mono text-[11px] leading-relaxed scroll-smooth">
+            <SurfaceWell className="p-2.5 mb-4 max-h-36 overflow-y-auto font-mono text-[11px] leading-relaxed space-y-1">
               {recentLog.map((entry, idx) => {
                 const st = (entry.status || entry.outcome || 'synced') as LogStatus
+                const iconName = STATUS_ICON[st] ?? 'refresh'
                 return (
                   <div
                     key={`${entry.title}-${idx}`}
-                    className={`flex items-start gap-1.5 py-0.5 ${STATUS_CLASS[st] ?? 'text-slate-400'}`}
+                    className={cn(
+                      'flex items-start gap-1.5',
+                      STATUS_CLASS[st] ?? 'text-[var(--ct-text-muted)]',
+                    )}
                   >
-                    <span className="shrink-0">{STATUS_ICON[st] ?? '•'}</span>
-                    <span className="truncate">
+                    <UiIcon name={iconName} size={12} className="mt-0.5 shrink-0" />
+                    <span className="min-w-0 truncate">
                       &quot;{entry.title || '일정'}&quot; → {STATUS_LABEL[st] ?? st}
-                      {entry.error && <span className="text-red-300 ml-1">({entry.error})</span>}
+                      {entry.error && (
+                        <span className="text-[var(--ct-danger)] ml-1">({entry.error})</span>
+                      )}
                     </span>
                   </div>
                 )
               })}
               <div ref={logEndRef} />
-            </div>
+            </SurfaceWell>
           )}
 
           {job.status === 'SUCCEEDED' && job.failed === 0 && (
-            <div className="flex items-center justify-center gap-2 text-emerald-600 font-bold mb-2 text-sm">
-              <CheckCircle2 className="w-5 h-5" />
-              동기화가 성공적으로 완료되었습니다!
+            <div className="flex items-center justify-center gap-1.5 text-[var(--ct-success)] font-semibold mb-3 text-[13px]">
+              <UiIcon name="checkCircle" size={16} />
+              동기화가 성공적으로 완료되었습니다
             </div>
           )}
 
           {job.status === 'FAILED' && job.error_message && (
-            <div className="mb-4 bg-red-50 border border-red-100 rounded-lg p-3 text-xs text-red-600">
+            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12px] text-[var(--ct-danger)]">
               {job.error_message}
             </div>
           )}
 
           {/* 실패 목록 */}
           {failedItems.length > 0 && (
-            <div className="mb-4 bg-red-50 border border-red-100 rounded-lg p-3 max-h-32 overflow-y-auto">
-              <h4 className="text-xs font-bold text-red-600 mb-2 flex items-center gap-1">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                실패 사유 ({failedItems.length}건)
+            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 max-h-36 overflow-y-auto space-y-2">
+              <h4 className="text-[12px] font-semibold text-[var(--ct-danger)] flex items-center gap-1.5">
+                <UiIcon name="alert" size={13} />
+                실패 사유
+                <Badge variant="danger" className="ct-tnum">
+                  {failedItems.length}건
+                </Badge>
               </h4>
               <ul className="space-y-1.5">
                 {failedItems.map((item, idx) => {
                   const aid = item.activity_id || item.id || String(idx)
                   return (
-                    <li
-                      key={`${aid}-${idx}`}
-                      className="text-xs text-slate-700 bg-white p-2 rounded shadow-sm border border-red-50"
-                    >
-                      <span className="font-semibold">{item.title || '일정'}</span>
-                      <p className="text-red-500 mt-0.5 line-clamp-2">{item.error || '알 수 없는 오류'}</p>
+                    <li key={`${aid}-${idx}`}>
+                      <SurfacePanel className="p-2 text-[12px]">
+                        <span className="font-semibold text-[var(--ct-text-primary)] block truncate">
+                          {item.title || '일정'}
+                        </span>
+                        <p className="text-[11.5px] text-[var(--ct-danger)] mt-0.5 line-clamp-2">
+                          {item.error || '알 수 없는 오류'}
+                        </p>
+                      </SurfacePanel>
                     </li>
                   )
                 })}
@@ -339,17 +347,22 @@ export function SyncProgressModal() {
           )}
 
           {/* 액션 */}
-          <div className="mt-4 space-y-2.5">
+          <div className="mt-4 space-y-2">
             {inFlight ? (
               <>
-                <Button onClick={closePanel} className="w-full bg-indigo-600 hover:bg-indigo-700">
+                <Button
+                  type="button"
+                  onClick={closePanel}
+                  className="w-full whitespace-nowrap shrink-0"
+                >
                   백그라운드에서 계속하기
                 </Button>
                 <Button
+                  type="button"
                   onClick={() => void cancel(job.id, job.connection_id ?? undefined)}
                   disabled={isSubmitting}
                   variant="outline"
-                  className="w-full"
+                  className="w-full whitespace-nowrap shrink-0"
                 >
                   동기화 중단
                 </Button>
@@ -358,32 +371,43 @@ export function SyncProgressModal() {
               <>
                 {failedItems.length > 0 && (
                   <Button
+                    type="button"
                     onClick={() =>
                       void retryFailed(
-                        failedItems.map((i) => i.activity_id || i.id).filter((x): x is string => Boolean(x)),
-                        job.connection_id ?? undefined
+                        failedItems
+                          .map((i) => i.activity_id || i.id)
+                          .filter((x): x is string => Boolean(x)),
+                        job.connection_id ?? undefined,
                       )
                     }
                     disabled={isSubmitting}
-                    className="w-full bg-indigo-600 hover:bg-indigo-700"
+                    variant="accent"
+                    className="w-full whitespace-nowrap shrink-0"
                   >
-                    <RefreshCw className="w-4 h-4 mr-2" />
+                    <UiIcon name="refresh" size={14} />
                     실패한 항목만 다시 시도 ({failedItems.length}건)
                   </Button>
                 )}
                 {(job.status === 'FAILED' || job.status === 'CANCELLED') && (
                   <Button
+                    type="button"
                     onClick={() =>
                       void start({ restart: true, connectionId: job.connection_id ?? undefined })
                     }
                     disabled={isSubmitting}
-                    className="w-full bg-indigo-600 hover:bg-indigo-700"
+                    variant="accent"
+                    className="w-full whitespace-nowrap shrink-0"
                   >
-                    <RefreshCw className="w-4 h-4 mr-2" />
+                    <UiIcon name="refresh" size={14} />
                     처음부터 다시 시도
                   </Button>
                 )}
-                <Button onClick={closePanel} variant="outline" className="w-full">
+                <Button
+                  type="button"
+                  onClick={closePanel}
+                  variant="outline"
+                  className="w-full whitespace-nowrap shrink-0"
+                >
                   닫기
                 </Button>
               </>
@@ -391,24 +415,40 @@ export function SyncProgressModal() {
           </div>
         </div>
       </motion.div>
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `@keyframes shimmer { 100% { transform: translateX(100%); } }`,
-        }}
-      />
     </div>
   )
 }
 
-function StatCell({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+function StatCell({
+  icon,
+  tone,
+  label,
+  value,
+}: {
+  icon: UiGlyphKey
+  tone: 'success' | 'accent' | 'muted' | 'danger'
+  label: string
+  value: number
+}) {
+  const toneClass =
+    tone === 'success'
+      ? 'text-[var(--ct-success)]'
+      : tone === 'accent'
+        ? 'text-[var(--ct-accent)]'
+        : tone === 'danger'
+          ? 'text-[var(--ct-danger)]'
+          : 'text-[var(--ct-text-muted)]'
+
   return (
-    <div className="flex flex-col items-center gap-0.5 bg-slate-50 rounded-lg py-2">
+    <SurfaceWell className="flex flex-col items-center gap-0.5 py-2 px-1">
       <span className="flex items-center gap-1">
-        {icon}
-        <span className="font-bold text-slate-800">{value}</span>
+        <UiIcon name={icon} size={13} className={toneClass} />
+        <span className="font-semibold text-[13px] text-[var(--ct-text-primary)] ct-tnum">
+          {value}
+        </span>
       </span>
-      <span className="text-[10px] text-slate-500">{label}</span>
-    </div>
+      <span className="text-[10.5px] text-[var(--ct-text-muted)] whitespace-nowrap">{label}</span>
+    </SurfaceWell>
   )
 }
 
@@ -453,31 +493,46 @@ export function SyncStatusPill() {
     <AnimatePresence>
       {visible && (
         <motion.button
-          initial={{ opacity: 0, y: 20 }}
+          type="button"
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 20 }}
+          exit={{ opacity: 0, y: 16 }}
           onClick={() => openPanel(jobSlotKey(inFlightJobs[0]))}
-          className={`fixed ${positionClass} z-[55] flex items-center gap-3 pl-3 pr-4 py-2.5 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-full shadow-lg hover:shadow-xl transition-shadow`}
+          className={cn(
+            'fixed z-[55] flex items-center gap-2.5 pl-2.5 pr-4 py-2 rounded-[var(--ct-radius-pill)] bg-[var(--ct-bg-elevated)] border border-[var(--ct-border-strong)] shadow-[var(--ct-shadow-modal)] transition-colors hover:bg-[var(--ct-bg-hover)] whitespace-nowrap shrink-0',
+            positionClass,
+          )}
         >
-          <span className="relative flex items-center justify-center w-8 h-8">
-            <svg className="w-8 h-8 -rotate-90" viewBox="0 0 32 32">
-              <circle cx="16" cy="16" r="13" fill="none" stroke="#e2e8f0" strokeWidth="4" />
+          <span className="relative flex items-center justify-center size-7 shrink-0">
+            <svg className="size-7 -rotate-90" viewBox="0 0 32 32">
               <circle
                 cx="16"
                 cy="16"
                 r="13"
                 fill="none"
-                stroke="#4f46e5"
-                strokeWidth="4"
+                stroke="var(--ct-border-hairline)"
+                strokeWidth="3.5"
+              />
+              <circle
+                cx="16"
+                cy="16"
+                r="13"
+                fill="none"
+                stroke="var(--ct-accent)"
+                strokeWidth="3.5"
                 strokeLinecap="round"
                 strokeDasharray={`${(percentage / 100) * 81.7} 81.7`}
               />
             </svg>
-            <RefreshCw className="absolute w-3.5 h-3.5 text-indigo-600 animate-spin" />
+            <RefreshCw className="absolute size-3 text-[var(--ct-accent)] animate-spin" />
           </span>
           <span className="text-left">
-            <span className="block text-xs font-bold text-slate-800">{titleText}</span>
-            <span className="block text-[10px] text-slate-500">{subtitleText}</span>
+            <span className="block text-[12px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+              {titleText}
+            </span>
+            <span className="block text-[10.5px] text-[var(--ct-text-muted)] ct-tnum">
+              {subtitleText}
+            </span>
           </span>
         </motion.button>
       )}

@@ -1,726 +1,1566 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { format, differenceInDays } from 'date-fns';
-import { ko } from 'date-fns/locale';
-import { 
-  CheckCircle2, Circle, Clock, Trash2, 
-  Archive as ArchiveIcon, Calendar, 
-  Plus, Check, ChevronRight, CheckSquare, AlignLeft, Tag, X,
-  List, Columns, LayoutGrid, Star
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { parseNLPDate } from '@/lib/nlp';
-import { DateTimePickerPopover } from '@/components/ui/DateTimePickerPopover';
-import { AgendaTaskContextMenu } from './AgendaTaskContextMenu';
-import { EditAgendaTaskDialog } from './EditAgendaTaskDialog';
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { format, differenceInDays } from 'date-fns'
+import { ko } from 'date-fns/locale'
+import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
+import { parseNLPDate } from '@/lib/nlp'
+import { DateTimePickerPopover } from '@/components/shared/DateTimePickerPopover'
+import {
+  useAgendaStore,
+  type AgendaSubtask,
+  type AgendaTask,
+  type AgendaViewMode,
+  type TaskStatus,
+} from '@/store/useAgendaStore'
+import { useCategories } from '@/hooks/useCalendarQueries'
+import type { Category } from '@/app/actions/calendar'
+import { useCalendarStore } from '@/store/useCalendarStore'
+import {
+  getCategoryBadgeStyle,
+  getCategoryLeftStripStyle,
+  normalizeCategoryColor,
+} from '@/lib/colorTokens'
+import {
+  ConfirmAlertDialog,
+  EmptyState,
+  HairlineRow,
+  InspectorSplit,
+  PageShell,
+  PanelHeader,
+  SurfacePanel,
+  SurfaceWell,
+  UiIcon,
+} from '@/components/system'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { AgendaTaskContextMenu } from './AgendaTaskContextMenu'
+import { AgendaKanbanView } from './agenda/AgendaKanbanView'
+import { AgendaMatrixView } from './agenda/AgendaMatrixView'
 
-import { useAgendaStore, TaskStatus, AgendaTask } from '@/store/useAgendaStore';
-import { useCategories } from '@/hooks/useCalendarQueries';
-import { useCalendarStore } from '@/store/useCalendarStore';
-import { AgendaKanbanView } from './agenda/AgendaKanbanView';
-import { AgendaMatrixView } from './agenda/AgendaMatrixView';
+type DeadlineVariant = 'danger' | 'warning' | 'success' | 'accent'
 
-const TABS = [
-  { id: 'inbox', label: 'Inbox', icon: Circle },
-  { id: 'done', label: 'Done', icon: CheckCircle2 },
-  { id: 'trash', label: 'Bin', icon: Trash2 }
-] as const;
+function getDeadlineInfo(isoDate: string): { label: string; variant: DeadlineVariant } {
+  const date = new Date(isoDate)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const target = new Date(date)
+  target.setHours(0, 0, 0, 0)
+  const diffDays = differenceInDays(target, today)
+
+  if (diffDays < 0) return { label: '기한 지남', variant: 'danger' }
+  if (diffDays === 0) return { label: '오늘 마감', variant: 'danger' }
+  if (diffDays <= 3) return { label: `D-${diffDays}`, variant: 'warning' }
+  if (diffDays <= 6) return { label: `D-${diffDays}`, variant: 'success' }
+  return { label: `D-${diffDays}`, variant: 'accent' }
+}
+
+const STATUS_TABS: readonly { id: TaskStatus; label: string }[] = [
+  { id: 'inbox', label: '할 일' },
+  { id: 'done', label: '완료' },
+  { id: 'trash', label: '휴지통' },
+]
+
+const STATUS_OPTIONS: readonly { value: TaskStatus; label: string }[] = [
+  { value: 'inbox', label: '할 일' },
+  { value: 'in_progress', label: '진행 중' },
+  { value: 'done', label: '완료됨' },
+  { value: 'trash', label: '휴지통' },
+]
+
+interface TaskInspectorPanelProps {
+  task: AgendaTask
+  categories: Category[]
+  onClose: () => void
+  onSave: (id: string, updates: Partial<AgendaTask>) => Promise<void>
+  onChangeStatus: (id: string, status: TaskStatus) => Promise<void>
+  onDelete: (id: string) => Promise<void>
+  onAddSubtask: (taskId: string, title: string) => Promise<void>
+  onUpdateSubtask: (
+    taskId: string,
+    subtaskId: string,
+    updates: Partial<AgendaSubtask>,
+  ) => Promise<void>
+  onDeleteSubtask: (taskId: string, subtaskId: string) => Promise<void>
+  onAddToCalendar: (task: AgendaTask) => void
+}
+
+function TaskInspectorPanel({
+  task,
+  categories,
+  onClose,
+  onSave,
+  onChangeStatus,
+  onDelete,
+  onAddSubtask,
+  onUpdateSubtask,
+  onDeleteSubtask,
+  onAddToCalendar,
+}: TaskInspectorPanelProps) {
+  const [title, setTitle] = useState(task.title)
+  const [status, setStatus] = useState<TaskStatus>(task.status)
+  const [categoryId, setCategoryId] = useState<string | null>(task.category_id)
+  const [deadline, setDeadline] = useState<string | null>(task.deadline)
+  const [isImportant, setIsImportant] = useState(task.is_important)
+  const [memo, setMemo] = useState(task.memo ?? '')
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState('')
+  const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null)
+  const [editSubtaskTitle, setEditSubtaskTitle] = useState('')
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+
+  const categoryItems = useMemo(
+    () => [
+      { value: '__none__', label: '카테고리 없음' },
+      ...categories.map((c) => ({ value: c.id, label: c.name })),
+    ],
+    [categories],
+  )
+
+  const handleSave = async () => {
+    const trimmed = title.trim()
+    if (!trimmed) return
+    setIsSaving(true)
+    try {
+      await onSave(task.id, {
+        title: trimmed,
+        status,
+        category_id: categoryId,
+        deadline,
+        is_important: isImportant,
+        memo: memo.trim() || null,
+      })
+      toast.success('할 일 정보가 저장되었습니다.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleAddSubtaskSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newSubtaskTitle.trim()) return
+    await onAddSubtask(task.id, newSubtaskTitle.trim())
+    setNewSubtaskTitle('')
+  }
+
+  const completedSubtaskCount = task.subtasks?.filter((s) => s.is_completed).length ?? 0
+  const totalSubtaskCount = task.subtasks?.length ?? 0
+
+  return (
+    <SurfacePanel className="flex flex-col overflow-hidden">
+      <PanelHeader
+        icon="agenda"
+        title="상세 인스펙터"
+        actions={
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="삭제"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)]"
+            >
+              <UiIcon name="trash" size={13} />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="선택 해제"
+              onClick={onClose}
+              className="text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
+            >
+              <UiIcon name="close" size={13} />
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
+        {/* 제목 */}
+        <div className="space-y-1.5">
+          <Label className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">제목</Label>
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="font-semibold text-[13.5px]"
+          />
+        </div>
+
+        {/* 상태 + 중요도 */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="space-y-1.5">
+            <Label className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+              상태
+            </Label>
+            <Select
+              items={[...STATUS_OPTIONS]}
+              value={status === 'archive' ? 'inbox' : status}
+              onValueChange={(value) => {
+                if (typeof value === 'string') {
+                  const next = value as TaskStatus
+                  setStatus(next)
+                  void onChangeStatus(task.id, next)
+                }
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                {STATUS_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+              우선순위
+            </Label>
+            <Button
+              type="button"
+              size="sm"
+              variant={isImportant ? 'secondary' : 'outline'}
+              onClick={() => setIsImportant((prev) => !prev)}
+              className={cn(
+                'w-full justify-center whitespace-nowrap',
+                isImportant &&
+                  'border-[color-mix(in_srgb,var(--ct-warning)_32%,transparent)] bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]',
+              )}
+            >
+              <UiIcon name="star" size={13} />
+              <span>{isImportant ? '중요' : '일반'}</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* 카테고리 + 마감일 */}
+        <div className="space-y-2.5">
+          <div className="space-y-1.5">
+            <Label className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+              카테고리
+            </Label>
+            <Select
+              items={categoryItems}
+              value={categoryId ?? '__none__'}
+              onValueChange={(value) => {
+                if (typeof value === 'string') {
+                  setCategoryId(value === '__none__' ? null : value)
+                }
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full">
+                <SelectValue placeholder="카테고리 없음" />
+              </SelectTrigger>
+              <SelectContent align="start">
+                <SelectItem value="__none__">카테고리 없음</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className="size-2 rounded-full shrink-0"
+                        style={{ backgroundColor: normalizeCategoryColor(c.hex_color) }}
+                      />
+                      <span className="truncate">{c.name}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+              마감일
+            </Label>
+            <DateTimePickerPopover
+              date={deadline ? new Date(deadline) : null}
+              setDate={(d: Date | null) => setDeadline(d ? d.toISOString() : null)}
+              align="start"
+            >
+              <div className="flex h-7 w-full items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12px] font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
+                <UiIcon name="clock" size={12} className="text-[var(--ct-text-muted)]" />
+                <span
+                  className={cn(
+                    'flex-1 truncate text-left ct-tnum',
+                    deadline ? 'text-[var(--ct-text-primary)]' : 'text-[var(--ct-text-muted)]',
+                  )}
+                >
+                  {deadline
+                    ? format(new Date(deadline), 'yyyy.M.d a h:mm', { locale: ko })
+                    : '마감일 설정'}
+                </span>
+              </div>
+            </DateTimePickerPopover>
+          </div>
+        </div>
+
+        {/* 캘린더 등록 액션 */}
+        {status !== 'trash' && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[12px] font-semibold text-[var(--ct-text-primary)] truncate">
+                {task.is_calendar_registered ? '캘린더에 등록된 할 일' : '캘린더 일정 연동'}
+              </p>
+              <p className="text-[11px] text-[var(--ct-text-muted)] truncate">
+                {task.is_calendar_registered
+                  ? '홈 타임라인과 달력에 표시됩니다.'
+                  : '시간 블록 일정으로 달력에 등록합니다.'}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => onAddToCalendar(task)}
+              className="whitespace-nowrap shrink-0"
+            >
+              <UiIcon name="calendarPlus" size={12} />
+              <span>{task.is_calendar_registered ? '일정 보기' : '등록'}</span>
+            </Button>
+          </div>
+        )}
+
+        {/* 하위 체크리스트 */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+              하위 체크리스트
+            </Label>
+            {totalSubtaskCount > 0 && (
+              <span className="text-[11px] font-semibold text-[var(--ct-text-muted)] ct-tnum">
+                {completedSubtaskCount}/{totalSubtaskCount}
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            {task.subtasks?.map((sub) => (
+              <div
+                key={sub.id}
+                className="flex items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-1.5"
+              >
+                <Checkbox
+                  checked={sub.is_completed}
+                  onCheckedChange={() =>
+                    void onUpdateSubtask(task.id, sub.id, { is_completed: !sub.is_completed })
+                  }
+                  aria-label={`${sub.title} 완료 토글`}
+                />
+
+                {editingSubtaskId === sub.id ? (
+                  <Input
+                    autoFocus
+                    value={editSubtaskTitle}
+                    onChange={(e) => setEditSubtaskTitle(e.target.value)}
+                    onBlur={() => {
+                      if (editSubtaskTitle.trim() && editSubtaskTitle.trim() !== sub.title) {
+                        void onUpdateSubtask(task.id, sub.id, { title: editSubtaskTitle.trim() })
+                      }
+                      setEditingSubtaskId(null)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        if (editSubtaskTitle.trim() && editSubtaskTitle.trim() !== sub.title) {
+                          void onUpdateSubtask(task.id, sub.id, { title: editSubtaskTitle.trim() })
+                        }
+                        setEditingSubtaskId(null)
+                      } else if (e.key === 'Escape') {
+                        setEditingSubtaskId(null)
+                      }
+                    }}
+                    className="h-6 flex-1 text-[12px]"
+                  />
+                ) : (
+                  <span
+                    className={cn(
+                      'min-w-0 flex-1 text-[12px] font-medium truncate',
+                      sub.is_completed
+                        ? 'line-through text-[var(--ct-text-muted)]'
+                        : 'text-[var(--ct-text-primary)]',
+                    )}
+                  >
+                    {sub.title}
+                  </span>
+                )}
+
+                {editingSubtaskId !== sub.id && (
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="하위 작업 수정"
+                      onClick={() => {
+                        setEditingSubtaskId(sub.id)
+                        setEditSubtaskTitle(sub.title)
+                      }}
+                      className="text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
+                    >
+                      <UiIcon name="edit" size={11} />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="하위 작업 삭제"
+                      onClick={() => void onDeleteSubtask(task.id, sub.id)}
+                      className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)]"
+                    >
+                      <UiIcon name="trash" size={11} />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+
+            <form onSubmit={(e) => void handleAddSubtaskSubmit(e)} className="flex items-center gap-1.5">
+              <Input
+                value={newSubtaskTitle}
+                onChange={(e) => setNewSubtaskTitle(e.target.value)}
+                placeholder="하위 작업 추가 후 엔터..."
+                className="h-7 flex-1 text-[12px]"
+              />
+              {newSubtaskTitle.trim() && (
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="xs"
+                  className="whitespace-nowrap shrink-0"
+                >
+                  추가
+                </Button>
+              )}
+            </form>
+          </div>
+        </div>
+
+        {/* 메모 */}
+        <div className="space-y-1.5">
+          <Label className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">메모</Label>
+          <Textarea
+            rows={3}
+            value={memo}
+            onChange={(e) => setMemo(e.target.value)}
+            placeholder="참고사항을 남겨주세요."
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-2 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3.5 py-2.5 shrink-0">
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          disabled={isSaving || !title.trim()}
+          onClick={() => void handleSave()}
+          className="w-full whitespace-nowrap"
+        >
+          {isSaving ? '저장 중...' : '변경사항 저장'}
+        </Button>
+      </div>
+
+      <ConfirmAlertDialog
+        open={confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+        title={task.status === 'trash' ? '항목을 영구 삭제할까요?' : '휴지통으로 이동할까요?'}
+        description={
+          task.status === 'trash'
+            ? `'${task.title}' 항목을 영구 삭제합니다. 복구할 수 없습니다.`
+            : `'${task.title}' 항목을 휴지통으로 이동합니다.`
+        }
+        confirmLabel={task.status === 'trash' ? '영구 삭제' : '이동'}
+        destructive
+        onConfirm={async () => {
+          if (task.status === 'trash') {
+            await onDelete(task.id)
+          } else {
+            await onChangeStatus(task.id, 'trash')
+          }
+          onClose()
+        }}
+      />
+    </SurfacePanel>
+  )
+}
 
 export function ArchiveAgendaView() {
-  const [activeTab, setActiveTab] = useState<TaskStatus>('inbox');
-  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
-  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
-  const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
-  const [editSubtaskTitle, setEditSubtaskTitle] = useState<string>('');
-  const [newSubtaskTitles, setNewSubtaskTitles] = useState<Record<string, string>>({});
+  const [activeTab, setActiveTab] = useState<TaskStatus>('inbox')
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set())
+  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set())
+  const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null)
+  const [editSubtaskTitle, setEditSubtaskTitle] = useState<string>('')
+  const [newSubtaskTitles, setNewSubtaskTitles] = useState<Record<string, string>>({})
 
-  const toggleTaskExpansion = (taskId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setExpandedTasks(prev => {
-      const next = new Set(prev);
-      if (next.has(taskId)) next.delete(taskId);
-      else next.add(taskId);
-      return next;
-    });
-  };
+  // 상단 필터 상태
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [onlyImportant, setOnlyImportant] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
 
-  const handleQuickAddSubtask = (taskId: string, e: React.FormEvent) => {
-    e.preventDefault();
-    const title = newSubtaskTitles[taskId]?.trim();
-    if (title) {
-      addSubtask(taskId, title);
-      setNewSubtaskTitles(prev => ({ ...prev, [taskId]: '' }));
+  // 인스펙터 및 모바일 Sheet 상태
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false)
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false)
+
+  // Quick Add 상태
+  const [inputValue, setInputValue] = useState('')
+  const [parsedData, setParsedData] = useState<{
+    title: string
+    date: Date | null
+    hasTime: boolean
+  }>({ title: '', date: null, hasTime: false })
+  const [isQuickAddExpanded, setIsQuickAddExpanded] = useState(false)
+  const [quickSubtasks, setQuickSubtasks] = useState<string[]>([])
+  const [quickSubtaskInput, setQuickSubtaskInput] = useState('')
+  const [quickCategoryId, setQuickCategoryId] = useState<string | null>(null)
+  const [quickMemo, setQuickMemo] = useState('')
+  const [showTitleError, setShowTitleError] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const {
+    tasks,
+    fetchTasks,
+    isInitialized,
+    addTask,
+    updateTask,
+    setTaskStatus,
+    addSubtask,
+    updateSubtask,
+    deleteSubtask,
+    deleteTask,
+    viewMode,
+    setViewMode,
+    openAddDialog,
+  } = useAgendaStore()
+  const { data: categories = [] } = useCategories()
+  const openAddEventWithPrefill = useCalendarStore((s) => s.openAddEventWithPrefill)
+
+  useEffect(() => {
+    if (!isInitialized) {
+      void fetchTasks()
     }
-  };
+  }, [isInitialized, fetchTasks])
 
-  const handleTabChange = (tabId: TaskStatus) => {
-    setActiveTab(tabId);
-    setSelectedTaskIds(new Set());
-  };
-
-  const { tasks, fetchTasks, isInitialized, addTask, updateTask, setTaskStatus, addSubtask, updateSubtask, deleteSubtask, deleteTask, viewMode, setViewMode } = useAgendaStore();
-  const { data: categories = [] } = useCategories();
-  const openAddEvent = useCalendarStore(s => s.openAddEvent);
-  const openAddEventWithPrefill = useCalendarStore(s => s.openAddEventWithPrefill);
+  // 데스크톱(>=1024px)으로 전환 시 모바일 Sheet 강제 닫기 (오버레이 차단 방지)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileInspectorOpen(false)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
 
   const handleAddToCalendar = (task: AgendaTask) => {
     openAddEventWithPrefill(task.id, {
       title: task.title,
       memo: task.memo || '',
       ...(task.category_id && { category_ids: [task.category_id] }),
-      ...(task.deadline && { start_time: task.deadline })
-    });
-  };
+      ...(task.deadline && { start_time: task.deadline }),
+    })
+  }
 
+  const openDetail = (task: AgendaTask) => {
+    setSelectedTaskId(task.id)
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+      setMobileInspectorOpen(true)
+    }
+  }
 
-  const filteredTasks = tasks.filter(t => {
-    if (activeTab === 'inbox') return t.status === 'inbox' || t.status === 'in_progress';
-    return t.status === activeTab;
-  });
-  
+  const toggleTaskExpansion = (taskId: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    setExpandedTasks((prev) => {
+      const next = new Set(prev)
+      if (next.has(taskId)) next.delete(taskId)
+      else next.add(taskId)
+      return next
+    })
+  }
+
+  const handleQuickAddSubtask = (taskId: string, e: React.FormEvent) => {
+    e.preventDefault()
+    const title = newSubtaskTitles[taskId]?.trim()
+    if (title) {
+      void addSubtask(taskId, title)
+      setNewSubtaskTitles((prev) => ({ ...prev, [taskId]: '' }))
+    }
+  }
+
+  const handleTabChange = (tabId: TaskStatus) => {
+    setActiveTab(tabId)
+    setSelectedTaskIds(new Set())
+  }
+
+  // 공통 필터 (검색 + 카테고리 + 중요 여부)
+  const commonFilteredTasks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return tasks.filter((t) => {
+      if (categoryFilter === '__none__' && t.category_id !== null) return false
+      if (categoryFilter !== 'all' && categoryFilter !== '__none__' && t.category_id !== categoryFilter) {
+        return false
+      }
+      if (onlyImportant && !t.is_important) return false
+      if (q && !t.title.toLowerCase().includes(q) && !(t.memo ?? '').toLowerCase().includes(q)) {
+        return false
+      }
+      return true
+    })
+  }, [tasks, categoryFilter, onlyImportant, searchQuery])
+
+  const filteredTasks = useMemo(() => {
+    return commonFilteredTasks.filter((t) => {
+      if (activeTab === 'inbox') return t.status === 'inbox' || t.status === 'in_progress'
+      return t.status === activeTab
+    })
+  }, [commonFilteredTasks, activeTab])
+
+  const tabCounts = useMemo(() => {
+    let inbox = 0
+    let done = 0
+    let trash = 0
+    let inProgress = 0
+    let important = 0
+    for (const t of tasks) {
+      if (t.status === 'inbox') inbox += 1
+      else if (t.status === 'in_progress') {
+        inbox += 1
+        inProgress += 1
+      } else if (t.status === 'done') done += 1
+      else if (t.status === 'trash') trash += 1
+      if (t.status !== 'trash' && t.status !== 'done' && t.is_important) important += 1
+    }
+    return { inbox, done, trash, inProgress, important }
+  }, [tasks])
+
   const handleSelectAll = () => {
     if (selectedTaskIds.size === filteredTasks.length) {
-      setSelectedTaskIds(new Set());
+      setSelectedTaskIds(new Set())
     } else {
-      setSelectedTaskIds(new Set(filteredTasks.map(t => t.id)));
+      setSelectedTaskIds(new Set(filteredTasks.map((t) => t.id)))
     }
-  };
+  }
 
   const toggleTaskSelection = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const newSet = new Set(selectedTaskIds);
-    if (newSet.has(id)) newSet.delete(id);
-    else newSet.add(id);
-    setSelectedTaskIds(newSet);
-  };
+    e.stopPropagation()
+    const newSet = new Set(selectedTaskIds)
+    if (newSet.has(id)) newSet.delete(id)
+    else newSet.add(id)
+    setSelectedTaskIds(newSet)
+  }
 
-  const handleBulkDelete = () => {
-    if (confirm(`선택한 ${selectedTaskIds.size}개 항목을 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.`)) {
-      selectedTaskIds.forEach(id => deleteTask(id));
-      setSelectedTaskIds(new Set());
+  const handleBulkDeleteConfirm = async () => {
+    for (const id of selectedTaskIds) {
+      await deleteTask(id)
     }
-  };
-  
+    setSelectedTaskIds(new Set())
+    setBulkDeleteConfirmOpen(false)
+  }
+
   const handleBulkRestore = () => {
-    selectedTaskIds.forEach(id => setTaskStatus(id, 'inbox'));
-    setSelectedTaskIds(new Set());
-  };
-
-  useEffect(() => {
-    if (!isInitialized) {
-      fetchTasks();
-    }
-  }, [isInitialized, fetchTasks]);
-
-  const [inputValue, setInputValue] = useState('');
-  const [parsedData, setParsedData] = useState<{ title: string; date: Date | null; hasTime: boolean }>({ title: '', date: null, hasTime: false });
-
-  // Quick Add State
-  const [isQuickAddExpanded, setIsQuickAddExpanded] = useState(false);
-  const [quickSubtasks, setQuickSubtasks] = useState<string[]>([]);
-  const [quickSubtaskInput, setQuickSubtaskInput] = useState('');
-  const [quickCategoryId, setQuickCategoryId] = useState<string | null>(null);
-  const [quickMemo, setQuickMemo] = useState('');
-  const [showTitleError, setShowTitleError] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-
-  // Detail Modal State
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<Partial<AgendaTask> | null>(null);
-  const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+    selectedTaskIds.forEach((id) => void setTaskStatus(id, 'inbox'))
+    setSelectedTaskIds(new Set())
+  }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setInputValue(val);
-    setParsedData(parseNLPDate(val));
-  };
+    const val = e.target.value
+    setInputValue(val)
+    setParsedData(parseNLPDate(val))
+    if (showTitleError) setShowTitleError(false)
+  }
 
   const handleAddTask = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+    if (e) e.preventDefault()
     if (!parsedData.title.trim()) {
-      setShowTitleError(true);
-      setTimeout(() => setShowTitleError(false), 500);
-      inputRef.current?.focus();
-      return;
+      setShowTitleError(true)
+      inputRef.current?.focus()
+      return
     }
 
-    addTask({
+    void addTask({
       title: parsedData.title,
       memo: quickMemo.trim() || null,
       deadline: parsedData.date ? parsedData.date.toISOString() : null,
       category_id: quickCategoryId,
-      subtasks: quickSubtasks.length > 0 ? quickSubtasks : undefined
-    });
-    
-    setInputValue('');
-    setParsedData({ title: '', date: null, hasTime: false });
-    setIsQuickAddExpanded(false);
-    setQuickSubtasks([]);
-    setQuickCategoryId(null);
-    setQuickMemo('');
-  };
+      subtasks: quickSubtasks.length > 0 ? quickSubtasks : undefined,
+    })
+
+    setInputValue('')
+    setParsedData({ title: '', date: null, hasTime: false })
+    setIsQuickAddExpanded(false)
+    setQuickSubtasks([])
+    setQuickCategoryId(null)
+    setQuickMemo('')
+    setShowTitleError(false)
+  }
 
   const handleQuickSubtaskKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
-      e.preventDefault(); // Prevent form submission
-      e.stopPropagation();
+      e.preventDefault()
+      e.stopPropagation()
       if (quickSubtaskInput.trim()) {
-        setQuickSubtasks(prev => [...prev, quickSubtaskInput.trim()]);
-        setQuickSubtaskInput('');
+        setQuickSubtasks((prev) => [...prev, quickSubtaskInput.trim()])
+        setQuickSubtaskInput('')
       }
     }
-  };
+  }
 
   const handleMainInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleAddTask();
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      handleAddTask()
     }
-  };
+  }
 
+  const selectedTaskData = tasks.find((t) => t.id === selectedTaskId) ?? null
 
-  const openDetail = (task: AgendaTask) => {
-    setSelectedTaskId(task.id);
-    setEditForm(task);
-  };
+  const categoryFilterItems = useMemo(
+    () => [
+      { value: 'all', label: '전체 카테고리' },
+      { value: '__none__', label: '미분류' },
+      ...categories.map((c) => ({ value: c.id, label: c.name })),
+    ],
+    [categories],
+  )
 
-  const saveDetail = () => {
-    if (selectedTaskId && editForm) {
-      updateTask(selectedTaskId, editForm);
-    }
-    setSelectedTaskId(null);
-    setEditForm(null);
-  };
+  const mainContent = (
+    <div className="flex flex-col gap-3.5 min-w-0">
+      {/* 빠른 추가 카드 */}
+      <SurfacePanel
+        className={cn(
+          'p-3 transition-colors',
+          showTitleError && 'border-[var(--ct-danger)]',
+        )}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <UiIcon
+              name="plus"
+              size={15}
+              className="text-[var(--ct-text-muted)] shrink-0"
+            />
+            <Input
+              ref={inputRef}
+              type="text"
+              value={inputValue}
+              onChange={handleInputChange}
+              onKeyDown={handleMainInputKeyDown}
+              aria-invalid={showTitleError}
+              placeholder="예: '내일 오후 3시 팀 미팅 준비'"
+              className="flex-1 font-medium"
+            />
+          </div>
 
-  const handleAddSubtask = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSubtaskTitle.trim() || !selectedTaskId) return;
-    addSubtask(selectedTaskId, newSubtaskTitle);
-    setNewSubtaskTitle('');
-  };
-
-  const selectedTaskData = tasks.find(t => t.id === selectedTaskId);
-
-  const getDeadlineInfo = (isoDate: string) => {
-    const date = new Date(isoDate);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const target = new Date(date);
-    target.setHours(0, 0, 0, 0);
-    const diffDays = differenceInDays(target, today);
-
-    if (diffDays < 0) return { label: '지연됨', color: 'bg-purple-100 text-purple-700 border-purple-200' };
-    if (diffDays === 0) return { label: '오늘 마감', color: 'bg-red-100 text-red-700 border-red-200' };
-    if (diffDays <= 3) return { label: `D-${diffDays}`, color: 'bg-orange-100 text-orange-700 border-orange-200' };
-    if (diffDays <= 6) return { label: `D-${diffDays}`, color: 'bg-emerald-100 text-emerald-700 border-emerald-200' };
-    return { label: `D-${diffDays}`, color: 'bg-blue-100 text-blue-700 border-blue-200' };
-  };
-
-  return (
-    <div className="relative flex flex-col h-full bg-muted overflow-hidden">
-      {/* Subtle Background */}
-      <div className="absolute top-0 left-0 w-full h-64 bg-gradient-to-b from-purple-50/50 to-transparent pointer-events-none" />
-
-      {/* Main Container */}
-      <div className="relative z-10 flex-1 overflow-y-auto hide-scrollbar w-full">
-        <div className="flex flex-col min-h-full max-w-5xl mx-auto w-full px-4 md:px-8 py-6">
-
-        {/* View Mode Switcher */}
-        <div className="flex justify-end mb-4">
-          <div className="flex items-center bg-card/80 backdrop-blur-md border border-border rounded-xl p-1 shadow-sm">
-            <button onClick={() => setViewMode('list')} className={cn("p-1.5 rounded-lg transition-colors", viewMode === 'list' ? "bg-muted text-indigo-600" : "text-muted-foreground hover:text-foreground")} title="리스트 뷰"><List className="w-5 h-5"/></button>
-            <button onClick={() => setViewMode('kanban')} className={cn("p-1.5 rounded-lg transition-colors", viewMode === 'kanban' ? "bg-muted text-indigo-600" : "text-muted-foreground hover:text-foreground")} title="칸반 보드 뷰"><Columns className="w-5 h-5"/></button>
-            <button onClick={() => setViewMode('matrix')} className={cn("p-1.5 rounded-lg transition-colors", viewMode === 'matrix' ? "bg-muted text-indigo-600" : "text-muted-foreground hover:text-foreground")} title="우선순위 매트릭스 뷰"><LayoutGrid className="w-5 h-5"/></button>
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
+            {parsedData.date && !isQuickAddExpanded && (
+              <Badge variant="accent" className="whitespace-nowrap shrink-0 ct-tnum">
+                <UiIcon name="clock" size={11} />
+                <span>{format(parsedData.date, 'M/d a h:mm', { locale: ko })}</span>
+              </Badge>
+            )}
+            <Button
+              type="button"
+              variant={isQuickAddExpanded ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => setIsQuickAddExpanded((prev) => !prev)}
+              className="whitespace-nowrap shrink-0"
+            >
+              {isQuickAddExpanded ? '접기' : '옵션'}
+            </Button>
+            {inputValue.trim() && (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => handleAddTask()}
+                className="whitespace-nowrap shrink-0"
+              >
+                추가
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* Quick Add Form (Minimalist & Professional) */}
-        <motion.div 
-          animate={showTitleError ? { x: [-10, 10, -10, 10, 0] } : {}}
-          transition={{ duration: 0.4 }}
-          className={cn(
-            "relative z-20 shrink-0 mb-6 bg-card/80 backdrop-blur-3xl shadow-sm border transition-all duration-300",
-            isQuickAddExpanded ? "rounded-3xl border-border/60 shadow-lg" : "rounded-full border-transparent/80",
-            showTitleError && "border-red-400 ring-4 ring-red-500/10"
-          )}
-        >
-          {/* Main Input Line */}
-          <div className="relative flex flex-col sm:flex-row sm:items-center min-h-[3rem] p-2.5 sm:px-4 sm:py-0 gap-2.5 group">
-            <div className="flex items-center flex-1 w-full gap-2">
-              <Plus className="w-4 h-4 sm:w-5 sm:h-5 text-muted-foreground group-focus-within:text-indigo-600 transition-colors shrink-0" />
-              <input 
-                ref={inputRef}
-                type="text"
-                value={inputValue}
-                onChange={handleInputChange}
-                onKeyDown={handleMainInputKeyDown}
-                placeholder="예: '내일 오후 3시 팀 미팅 준비'"
-                className="flex-1 h-10 sm:h-full bg-transparent px-2 sm:px-3 outline-none text-foreground font-bold text-sm sm:text-lg placeholder:text-muted-foreground placeholder:font-medium"
-              />
+        {isQuickAddExpanded && (
+          <div className="mt-3 pt-3 border-t border-[var(--ct-border-hairline)] space-y-3">
+            {/* 카테고리 선택 */}
+            <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
+              <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)] shrink-0 w-16 pt-1">
+                카테고리
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {categories.map((cat) => {
+                  const isSelected = quickCategoryId === cat.id
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setQuickCategoryId(isSelected ? null : cat.id)}
+                      style={isSelected ? getCategoryBadgeStyle(cat.hex_color) : undefined}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap shrink-0 transition-colors',
+                        !isSelected &&
+                          'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
+                      )}
+                    >
+                      <span
+                        className="size-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: normalizeCategoryColor(cat.hex_color) }}
+                      />
+                      <span>{cat.name}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-            
-            <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
-              {parsedData.date && !isQuickAddExpanded && (
-                <div className="flex items-center gap-1.5 px-2.5 py-1 bg-indigo-50 text-indigo-600 rounded-full border border-indigo-100">
-                  <Clock className="w-3 h-3" />
-                  <span className="text-[11px] font-bold uppercase tracking-wide truncate max-w-[120px] sm:max-w-none">
-                    {format(parsedData.date, 'MMM d, h:mm a', { locale: ko })}
+
+            {/* 마감일 */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)] shrink-0 w-16">
+                마감일
+              </span>
+              <DateTimePickerPopover
+                date={parsedData.date}
+                setDate={(d: Date | null) =>
+                  setParsedData((prev) => ({ ...prev, date: d, hasTime: true }))
+                }
+                align="start"
+              >
+                <div className="inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12px] font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
+                  <UiIcon name="clock" size={12} className="text-[var(--ct-text-muted)]" />
+                  <span
+                    className={cn(
+                      'whitespace-nowrap ct-tnum',
+                      parsedData.date
+                        ? 'text-[var(--ct-text-primary)]'
+                        : 'text-[var(--ct-text-muted)]',
+                    )}
+                  >
+                    {parsedData.date
+                      ? format(parsedData.date, 'yyyy년 M월 d일 a h:mm', { locale: ko })
+                      : '마감일 설정'}
                   </span>
                 </div>
-              )}
-              <button 
+              </DateTimePickerPopover>
+            </div>
+
+            {/* 하위 작업 */}
+            <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
+              <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)] shrink-0 w-16 pt-1.5">
+                체크리스트
+              </span>
+              <div className="flex-1 space-y-1.5">
+                {quickSubtasks.map((st, idx) => (
+                  <div
+                    key={`${st}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-1.5"
+                  >
+                    <span className="min-w-0 flex-1 text-[12px] font-medium text-[var(--ct-text-primary)] truncate">
+                      {st}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="하위 작업 삭제"
+                      onClick={() =>
+                        setQuickSubtasks((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="shrink-0 text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)]"
+                    >
+                      <UiIcon name="trash" size={12} />
+                    </Button>
+                  </div>
+                ))}
+                <Input
+                  type="text"
+                  value={quickSubtaskInput}
+                  onChange={(e) => setQuickSubtaskInput(e.target.value)}
+                  onKeyDown={handleQuickSubtaskKeyDown}
+                  placeholder="하위 작업을 입력하고 엔터..."
+                  className="h-7 text-[12px]"
+                />
+              </div>
+            </div>
+
+            {/* 메모 */}
+            <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
+              <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)] shrink-0 w-16 pt-1.5">
+                메모
+              </span>
+              <Textarea
+                rows={2}
+                value={quickMemo}
+                onChange={(e) => setQuickMemo(e.target.value)}
+                placeholder="추가 메모를 입력하세요..."
+                className="flex-1 text-[12.5px]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
                 type="button"
-                onClick={() => setIsQuickAddExpanded(!isQuickAddExpanded)}
-                className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[13px] font-bold transition-all border",
-                  isQuickAddExpanded 
-                    ? "bg-muted text-foreground border-border"
-                    : "bg-card text-muted-foreground border-border shadow-sm hover:border-indigo-300 hover:text-indigo-600"
-                )}
+                variant="outline"
+                size="sm"
+                onClick={() => setIsQuickAddExpanded(false)}
+                className="whitespace-nowrap"
               >
-                {isQuickAddExpanded ? '닫기' : '+ 상세'}
-              </button>
+                취소
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => handleAddTask()}
+                className="whitespace-nowrap"
+              >
+                추가하기
+              </Button>
             </div>
           </div>
+        )}
+      </SurfacePanel>
 
-          {/* Expanded Panel */}
-          <AnimatePresence>
-            {isQuickAddExpanded && (
-              <motion.div 
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.3, ease: 'easeInOut' }}
-                className="overflow-hidden"
-              >
-                <div className="p-5 pt-3 border-t border-border/60 space-y-4">
-                  {/* Category Chips */}
-                  <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
-                    <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider shrink-0 w-20 pt-1">Category</label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {categories.map(cat => {
-                        const isSelected = quickCategoryId === cat.id;
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            onClick={() => setQuickCategoryId(isSelected ? null : cat.id)}
-                            className={cn(
-                              "flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border shadow-sm",
-                              isSelected ? "bg-card border-transparent" : "bg-muted border-border text-muted-foreground hover:bg-muted"
-                            )}
-                            style={isSelected ? { color: cat.hex_color, borderColor: cat.hex_color, boxShadow: `0 0 0 1px ${cat.hex_color}20` } : {}}
-                          >
-                            <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: cat.hex_color }} />
-                            {cat.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Custom DateTime Picker (Expanded View) */}
-                  <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
-                    <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider shrink-0 w-20 pt-1.5">Deadline</label>
-                    <DateTimePickerPopover 
-                      date={parsedData.date} 
-                      setDate={(d: Date | null) => setParsedData(prev => ({ ...prev, date: d, hasTime: true }))}
-                      align="start"
-                    >
-                      <div className="flex items-center gap-1.5 px-2.5 py-1 bg-muted hover:bg-card rounded-md border border-border hover:border-indigo-300 hover:shadow-sm transition-all w-max cursor-pointer">
-                        <Clock className="w-3 h-3 text-muted-foreground" />
-                        <span className={cn(
-                          "text-[11px] font-bold text-left whitespace-nowrap",
-                          parsedData.date ? "text-foreground" : "text-muted-foreground"
-                        )}>
-                          {parsedData.date ? format(parsedData.date, 'yyyy년 M월 d일 a h:mm', { locale: ko }) : '마감일 설정'}
-                        </span>
-                      </div>
-                    </DateTimePickerPopover>
-                  </div>
-
-                  {/* Subtasks */}
-                  <div className="flex flex-col sm:flex-row gap-2 sm:gap-4">
-                    <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider shrink-0 w-20 pt-2">Subtasks</label>
-                    <div className="flex-1 space-y-2 max-w-xl">
-                      {quickSubtasks.map((st, idx) => (
-                        <div key={idx} className="flex items-center gap-2 p-2 bg-muted/80 rounded-lg border border-border group">
-                          <Circle className="w-3 h-3 text-muted-foreground/50" />
-                          <span className="flex-1 text-[12px] font-bold text-foreground">{st}</span>
-                          <button 
-                            type="button"
-                            onClick={() => setQuickSubtasks(prev => prev.filter((_, i) => i !== idx))}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 transition-opacity p-0.5"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      ))}
-                      <div className="relative">
-                        <Plus className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground" />
-                        <input 
-                          type="text"
-                          value={quickSubtaskInput}
-                          onChange={e => setQuickSubtaskInput(e.target.value)}
-                          onKeyDown={handleQuickSubtaskKeyDown}
-                          placeholder="하위 작업을 입력하고 엔터..."
-                          className="w-full bg-muted/50 border border-transparent shadow-sm rounded-lg py-1.5 pl-7 pr-3 text-[12px] font-bold text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:bg-card transition-all"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Memo */}
-                  <div className="flex flex-col sm:flex-row gap-2 sm:gap-4">
-                    <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider shrink-0 w-20 pt-2">Memo</label>
-                    <div className="flex-1 max-w-xl">
-                      <textarea 
-                        rows={1}
-                        value={quickMemo}
-                        onChange={e => setQuickMemo(e.target.value)}
-                        placeholder="추가적인 메모..."
-                        className="w-full bg-muted/50 border border-transparent shadow-sm rounded-lg p-2 text-[12px] font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:bg-card resize-y min-h-[40px] transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end gap-2 pt-1">
-                    <button 
-                      type="button"
-                      onClick={() => setIsQuickAddExpanded(false)}
-                      className="px-4 py-1.5 text-muted-foreground hover:text-foreground hover:bg-muted text-[13px] font-bold rounded-lg transition-colors"
-                    >
-                      취소
-                    </button>
-                    <button 
-                      type="button"
-                      onClick={() => handleAddTask()}
-                      className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-bold rounded-lg shadow-sm transition-colors"
-                    >
-                      추가하기
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
-
-        {/* Views */}
-        {viewMode === 'list' && (
-          <>
-            {/* Tabs */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 shrink-0">
-          <div className="flex items-center p-1.5 bg-muted rounded-[1.25rem] w-full sm:w-auto overflow-x-auto hide-scrollbar border border-border/60 shadow-inner">
-            {TABS.map(tab => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              
-              let activeColor = "text-foreground bg-card shadow-sm border border-border/60";
-              let iconColor = "text-foreground";
-              if (isActive) {
-                if (tab.id === 'done') { activeColor = "bg-emerald-50 text-emerald-700 shadow-sm border border-emerald-200/60"; iconColor = "text-emerald-600"; }
-                else if (tab.id === 'trash') { activeColor = "bg-red-50 text-red-700 shadow-sm border border-red-200/60"; iconColor = "text-red-600"; }
-                else { activeColor = "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-200/60"; iconColor = "text-indigo-600"; }
-              }
-
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => handleTabChange(tab.id)}
-                  className={cn(
-                    "flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all duration-300",
-                    isActive ? activeColor : "text-muted-foreground hover:text-foreground hover:bg-slate-200/50"
-                  )}
-                >
-                  <Icon className={cn("w-4 h-4", isActive ? iconColor : "text-muted-foreground")} />
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
-          
+      {/* 목록 뷰 */}
+      {viewMode === 'list' && (
+        <div className="space-y-3">
+          {/* 휴지통 일괄 제어 바 */}
           {activeTab === 'trash' && filteredTasks.length > 0 && (
-            <div className="flex items-center gap-3">
-              <button
+            <SurfaceWell className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
                 onClick={handleSelectAll}
-                className="text-sm font-bold text-muted-foreground hover:text-foreground transition-colors"
+                className="whitespace-nowrap shrink-0"
               >
                 {selectedTaskIds.size === filteredTasks.length ? '선택 해제' : '전체 선택'}
-              </button>
+              </Button>
+
               {selectedTaskIds.size > 0 && (
-                <div className="flex items-center gap-2 animate-in fade-in zoom-in duration-200">
-                  <button
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={handleBulkRestore}
-                    className="px-3 py-1.5 text-sm font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+                    className="whitespace-nowrap shrink-0"
                   >
-                    선택 복구
-                  </button>
-                  <button
-                    onClick={handleBulkDelete}
-                    className="px-3 py-1.5 text-sm font-bold text-white bg-red-500 hover:bg-red-600 rounded-lg shadow-sm transition-colors"
+                    선택 복구 ({selectedTaskIds.size})
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="xs"
+                    onClick={() => setBulkDeleteConfirmOpen(true)}
+                    className="whitespace-nowrap shrink-0"
                   >
-                    선택 영구삭제
-                  </button>
+                    영구 삭제
+                  </Button>
                 </div>
               )}
-            </div>
+            </SurfaceWell>
           )}
-        </div>
 
-        {/* Task List */}
-        <div className="flex-1 space-y-3 pb-20">
-          {filteredTasks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-64 bg-card/40 backdrop-blur-md rounded-3xl border border-transparent/60 shadow-sm">
-              <div className="w-16 h-16 mb-4 rounded-2xl bg-card/80 flex items-center justify-center border border-border shadow-sm">
-                <CheckCircle2 className="w-8 h-8 text-muted-foreground/50" />
-              </div>
-              <p className="font-bold text-foreground text-lg">해당 항목이 없습니다</p>
-              <p className="text-sm text-muted-foreground mt-1">이곳은 깨끗하네요!</p>
-            </div>
-          ) : (
-            filteredTasks.map(task => {
-              const category = categories.find(c => c.id === task.category_id);
-              const deadlineInfo = task.status !== 'done' && task.deadline ? getDeadlineInfo(task.deadline) : null;
-              
-              return (
-                <div key={task.id} className="flex flex-col gap-1.5 group">
-                  <div 
-                    className="relative flex items-center gap-3.5 p-3 md:p-4 bg-card/70 backdrop-blur-xl hover:bg-card border border-transparent/60 rounded-2xl shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer"
-                    onClick={() => openDetail(task)}
-                  >
-                  {/* Status Toggle Button */}
-                  {activeTab === 'trash' ? (
-                    <button 
-                      className={cn(
-                        "flex-shrink-0 w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors",
-                        selectedTaskIds.has(task.id) ? "bg-indigo-500 border-indigo-500" : "border-slate-300 hover:border-indigo-400"
-                      )}
-                      onClick={(e) => toggleTaskSelection(task.id, e)}
-                    >
-                      {selectedTaskIds.has(task.id) && <Check className="w-3.5 h-3.5 text-white" />}
-                    </button>
-                  ) : (
-                    <button 
-                      className="flex-shrink-0 text-muted-foreground/50 hover:text-indigo-500 transition-colors"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTaskStatus(task.id, task.status === 'done' ? 'inbox' : 'done');
-                      }}
-                    >
-                      {task.status === 'done' ? (
-                        <CheckCircle2 className="w-6 h-6 text-indigo-500" />
-                      ) : (
-                        <Circle className="w-6 h-6" />
-                      )}
-                    </button>
-                  )}
+          {/* 할 일 리스트 */}
+          <SurfacePanel className="overflow-hidden">
+            <PanelHeader
+              icon="agenda"
+              title={
+                activeTab === 'done'
+                  ? '완료된 할 일'
+                  : activeTab === 'trash'
+                    ? '휴지통'
+                    : '진행 중인 할 일'
+              }
+              meta={`${filteredTasks.length}개`}
+            />
 
-                  {/* Task Content */}
-                  <div className="flex-1 min-w-0 pr-8 md:pr-0">
-                    <div className="flex flex-row items-center gap-1.5 mb-1">
-                      <button 
-                        onClick={(e) => { e.stopPropagation(); updateTask(task.id, { is_important: !task.is_important }); }}
-                        className={cn("p-1 -ml-1 rounded-full transition-colors flex-shrink-0 flex items-center justify-center", task.is_important ? "text-amber-400 hover:bg-amber-50" : "text-muted-foreground/50 hover:text-amber-400 hover:bg-muted")}
+            {filteredTasks.length === 0 ? (
+              <EmptyState
+                icon="checkCircle"
+                title="해당하는 할 일이 없습니다"
+                description={
+                  activeTab === 'inbox'
+                    ? '상단 입력창에서 새 할 일을 빠르게 추가해 보세요.'
+                    : '조건에 맞는 항목이 비어 있습니다.'
+                }
+              />
+            ) : (
+              <div className="px-3.5 py-1">
+                {filteredTasks.map((task) => {
+                  const category = categories.find((c) => c.id === task.category_id)
+                  const deadlineInfo =
+                    task.status !== 'done' && task.deadline
+                      ? getDeadlineInfo(task.deadline)
+                      : null
+                  const isSelected = selectedTaskId === task.id
+                  const isExpanded = expandedTasks.has(task.id)
+
+                  return (
+                    <div
+                      key={task.id}
+                      className="border-b border-[var(--ct-border-hairline)] last:border-b-0"
+                    >
+                      <HairlineRow
+                        active={isSelected}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openDetail(task)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            openDetail(task)
+                          }
+                        }}
+                        style={
+                          category ? getCategoryLeftStripStyle(category.hex_color) : undefined
+                        }
+                        className={cn(
+                          'items-start py-3 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]',
+                          category && 'border-l-2 pl-2.5',
+                          !isSelected && 'hover:bg-[var(--ct-bg-hover)] rounded-[var(--ct-radius-control)] px-2 -mx-2',
+                        )}
                       >
-                        <Star className={cn("w-4 h-4", task.is_important ? "fill-current" : "")} />
-                      </button>
-                      <h3 className={cn("text-[14px] md:text-[16px] leading-tight font-extrabold break-words transition-all mt-[1px]", task.status === 'done' ? "text-muted-foreground line-through" : "text-foreground")}>
-                        {task.title}
-                      </h3>
-                    </div>
-                    
-                    {/* Metadata Badges */}
-                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                      {category && (
-                        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-card border border-border shadow-sm hover:border-slate-300 transition-colors">
-                          <div className="w-2.5 h-2.5 rounded-full shadow-sm" style={{ backgroundColor: category.hex_color }} />
-                          <span className="text-[12px] font-bold text-foreground">{category.name}</span>
-                        </div>
-                      )}
-                      
-                      {deadlineInfo && (
-                        <div className={cn("flex items-center gap-1.5 px-3 py-1 rounded-full border shadow-sm bg-card", deadlineInfo.color.replace('bg-', 'text-').replace('text-', 'border-').replace('100', '200'))}>
-                          <Calendar className={cn("w-3.5 h-3.5", deadlineInfo.color.replace('bg-', 'text-').split(' ')[1])} />
-                          <span className={cn("text-[12px] font-bold", deadlineInfo.color.replace('bg-', 'text-').split(' ')[1])}>{deadlineInfo.label}</span>
-                        </div>
-                      )}
-                      
-                      {task.status === 'done' && task.completed_at && (
-                        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-muted border border-border text-muted-foreground shadow-sm transition-colors">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span className="text-[12px] font-bold">
-                            {format(new Date(task.completed_at), 'M월 d일 완료', { locale: ko })}
-                          </span>
-                        </div>
-                      )}
-                      
-                      {task.memo && (
-                        <div className="flex items-center gap-1 px-3 py-1 text-muted-foreground bg-muted rounded-full shadow-sm border border-border hover:bg-muted transition-colors">
-                          <AlignLeft className="w-3.5 h-3.5" />
-                          <span className="text-[12px] font-bold">메모 있음</span>
-                        </div>
-                      )}
+                        {/* 체크박스 / 완료 토글 */}
+                        {activeTab === 'trash' ? (
+                          <div
+                            className="pt-0.5 shrink-0"
+                            onClick={(e) => toggleTaskSelection(task.id, e)}
+                          >
+                            <Checkbox
+                              checked={selectedTaskIds.has(task.id)}
+                              aria-label={`${task.title} 선택`}
+                            />
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={task.status === 'done' ? '미완료로 변경' : '완료 처리'}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void setTaskStatus(
+                                task.id,
+                                task.status === 'done' ? 'inbox' : 'done',
+                              )
+                            }}
+                            className={cn(
+                              'mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-full border transition-colors',
+                              task.status === 'done'
+                                ? 'border-[var(--ct-accent)] bg-[var(--ct-accent)] text-[var(--ct-accent-fg)]'
+                                : 'border-[var(--ct-border-strong)] bg-[var(--ct-bg-canvas)] text-transparent hover:border-[var(--ct-accent)] hover:text-[var(--ct-accent)]',
+                            )}
+                          >
+                            <UiIcon name="check" size={11} strokeWidth={2.3} />
+                          </button>
+                        )}
 
-                      {task.is_calendar_registered && (
-                        <div className="flex items-center gap-1 px-3 py-1 text-indigo-700 bg-indigo-50 rounded-full shadow-sm border border-indigo-200 transition-colors">
-                          <Calendar className="w-3.5 h-3.5" />
-                          <span className="text-[12px] font-bold">캘린더에 등록됨</span>
-                        </div>
-                      )}
-
-                      {task.subtasks && task.subtasks.length > 0 && (
-                        <button 
-                          onClick={(e) => toggleTaskExpansion(task.id, e)}
-                          className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-blue-200 bg-blue-50 text-blue-700 shadow-sm hover:bg-blue-100 transition-colors"
-                        >
-                          <CheckSquare className="w-3.5 h-3.5" />
-                          <span className="text-[12px] font-bold">
-                            {task.subtasks.filter((s: any) => s.is_completed).length}/{task.subtasks.length} 서브태스크
-                          </span>
-                          <ChevronRight className={cn("w-3.5 h-3.5 transition-transform", expandedTasks.has(task.id) && "rotate-90")} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Hover Quick Actions */}
-                  <div className="flex-shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity flex items-center gap-1 md:gap-2 absolute right-3 md:right-5 top-4 md:top-1/2 md:-translate-y-1/2 bg-card/90 md:backdrop-blur-xl px-1 md:px-2 py-1 md:py-1.5 rounded-xl md:border md:border-border md:shadow-sm z-10">
-                    <AgendaTaskContextMenu 
-                      status={task.status} 
-                      onEdit={() => openDetail(task)} 
-                      onChangeStatus={(s) => setTaskStatus(task.id, s)} 
-                      onPermanentDelete={() => deleteTask(task.id)}
-                      onAddToCalendar={() => handleAddToCalendar(task)}
-                    />
-                  </div>
-                </div>
-
-                {/* Subtasks Accordion */}
-                <AnimatePresence>
-                  {expandedTasks.has(task.id) && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div className="pl-14 pr-4 pb-2 space-y-2">
-                        {task.subtasks?.map(sub => (
-                          <div key={sub.id} className="flex items-center gap-3 p-2.5 bg-card/50 border border-border shadow-sm rounded-xl group/sub hover:bg-card/80 transition-colors">
-                            <button 
-                              onClick={(e) => { e.stopPropagation(); updateSubtask(task.id, sub.id, { is_completed: !sub.is_completed }); }}
-                              className="shrink-0"
-                            >
-                              {sub.is_completed ? (
-                                <CheckCircle2 className="w-5 h-5 text-indigo-400" />
-                              ) : (
-                                <Circle className="w-5 h-5 text-muted-foreground/50 group-hover/sub:text-indigo-400" />
+                        {/* 본문 */}
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex items-start gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              aria-label={task.is_important ? '중요 해제' : '중요 표시'}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void updateTask(task.id, { is_important: !task.is_important })
+                              }}
+                              className={cn(
+                                'mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] transition-colors',
+                                task.is_important
+                                  ? 'text-[var(--ct-warning)]'
+                                  : 'text-[var(--ct-text-muted)] hover:text-[var(--ct-warning)]',
                               )}
+                            >
+                              <UiIcon name="star" size={13} />
                             </button>
-                            
-                            {editingSubtaskId === sub.id ? (
-                              <div className="flex-1 flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                                <input
-                                  autoFocus
-                                  value={editSubtaskTitle}
-                                  onChange={e => setEditSubtaskTitle(e.target.value)}
-                                  onKeyDown={e => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      if (editSubtaskTitle.trim()) {
-                                        updateSubtask(task.id, sub.id, { title: editSubtaskTitle.trim() });
-                                      }
-                                      setEditingSubtaskId(null);
-                                    } else if (e.key === 'Escape') {
-                                      setEditingSubtaskId(null);
-                                    }
-                                  }}
-                                  className="flex-1 bg-card border border-indigo-200 rounded-md px-2 py-1 text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                                />
-                                <button 
-                                  onClick={() => {
-                                    if (editSubtaskTitle.trim()) {
-                                      updateSubtask(task.id, sub.id, { title: editSubtaskTitle.trim() });
-                                    }
-                                    setEditingSubtaskId(null);
-                                  }}
-                                  className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded-md"
-                                >
-                                  저장
-                                </button>
-                              </div>
-                            ) : (
-                              <span className={cn("font-bold text-sm flex-1", sub.is_completed ? "text-muted-foreground line-through" : "text-foreground")}>
-                                {sub.title}
+
+                            <h3
+                              className={cn(
+                                'min-w-0 flex-1 text-[13.5px] font-semibold leading-snug line-clamp-2',
+                                task.status === 'done'
+                                  ? 'line-through text-[var(--ct-text-muted)]'
+                                  : 'text-[var(--ct-text-primary)]',
+                              )}
+                            >
+                              {task.title}
+                            </h3>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {task.status === 'in_progress' && (
+                              <Badge variant="accent" className="whitespace-nowrap shrink-0">
+                                진행 중
+                              </Badge>
+                            )}
+
+                            {category && (
+                              <span
+                                style={getCategoryBadgeStyle(category.hex_color)}
+                                className="inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[11px] font-semibold leading-tight max-w-[120px] truncate whitespace-nowrap shrink-0"
+                              >
+                                {category.name}
                               </span>
                             )}
 
-                            {!editingSubtaskId && (
-                              <div className="opacity-0 group-hover/sub:opacity-100 flex items-center gap-1 transition-opacity">
-                                <button 
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setEditingSubtaskId(sub.id);
-                                    setEditSubtaskTitle(sub.title);
-                                  }}
-                                  className="p-1.5 text-muted-foreground hover:text-indigo-500 rounded-md hover:bg-indigo-50 transition-colors"
-                                >
-                                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
-                                </button>
-                                <button 
-                                  onClick={(e) => { e.stopPropagation(); deleteSubtask(task.id, sub.id); }}
-                                  className="p-1.5 text-muted-foreground hover:text-red-500 rounded-md hover:bg-red-50 transition-colors"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
+                            {deadlineInfo && (
+                              <Badge
+                                variant={deadlineInfo.variant}
+                                className="whitespace-nowrap shrink-0 ct-tnum"
+                              >
+                                <UiIcon name="calendar" size={11} />
+                                <span>{deadlineInfo.label}</span>
+                              </Badge>
+                            )}
+
+                            {task.status === 'done' && task.completed_at && (
+                              <Badge variant="neutral" className="whitespace-nowrap shrink-0 ct-tnum">
+                                <UiIcon name="checkCircle" size={11} />
+                                <span>
+                                  {format(new Date(task.completed_at), 'M월 d일 완료', {
+                                    locale: ko,
+                                  })}
+                                </span>
+                              </Badge>
+                            )}
+
+                            {task.memo && (
+                              <Badge variant="neutral" className="whitespace-nowrap shrink-0">
+                                <UiIcon name="fileText" size={11} />
+                                <span>메모</span>
+                              </Badge>
+                            )}
+
+                            {task.is_calendar_registered && (
+                              <Badge variant="accent" className="whitespace-nowrap shrink-0">
+                                <UiIcon name="calendar" size={11} />
+                                <span>캘린더 등록</span>
+                              </Badge>
+                            )}
+
+                            {task.subtasks && task.subtasks.length > 0 && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={(e) => toggleTaskExpansion(task.id, e)}
+                                className="h-5 px-1.5 text-[11px] whitespace-nowrap shrink-0 ct-tnum"
+                              >
+                                <UiIcon name="checkCircle" size={11} />
+                                <span>
+                                  {task.subtasks.filter((s) => s.is_completed).length}/
+                                  {task.subtasks.length}
+                                </span>
+                                <UiIcon
+                                  name={isExpanded ? 'chevronDown' : 'chevronRight'}
+                                  size={11}
+                                />
+                              </Button>
                             )}
                           </div>
-                        ))}
-                        
-                        <form onSubmit={(e) => handleQuickAddSubtask(task.id, e)} className="relative mt-2" onClick={e => e.stopPropagation()}>
-                          <input 
-                            value={newSubtaskTitles[task.id] || ''}
-                            onChange={e => setNewSubtaskTitles(prev => ({ ...prev, [task.id]: e.target.value }))}
-                            placeholder="하위 작업 추가 후 엔터..."
-                            className="w-full bg-card/50 border border-transparent shadow-sm rounded-xl px-4 py-2.5 pl-9 font-bold text-[13px] focus-visible:ring-2 focus-visible:ring-indigo-500/30 text-foreground placeholder:text-muted-foreground transition-all focus:bg-card"
-                          />
-                          <Plus className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                        </form>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-              )
-            })
-          )}
-        </div>
-        </>
-        )}
+                        </div>
 
-        {viewMode === 'kanban' && <AgendaKanbanView openDetail={openDetail} onAddToCalendar={handleAddToCalendar} />}
-        {viewMode === 'matrix' && <AgendaMatrixView openDetail={openDetail} onAddToCalendar={handleAddToCalendar} />}
-      </div>
-      </div>
-      
-      <EditAgendaTaskDialog 
-        task={selectedTaskData || null}
-        isOpen={!!selectedTaskId}
-        onClose={() => {
-          setSelectedTaskId(null);
-          setEditForm(null);
-        }}
-        categories={categories}
-        onSave={updateTask}
-        onAddSubtask={addSubtask}
-        onUpdateSubtask={updateSubtask}
-        onDeleteSubtask={deleteSubtask}
-      />
+                        {/* 상시 노출 메뉴 */}
+                        <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <AgendaTaskContextMenu
+                            status={task.status}
+                            onEdit={() => openDetail(task)}
+                            onChangeStatus={(s) => void setTaskStatus(task.id, s)}
+                            onPermanentDelete={() => void deleteTask(task.id)}
+                            onAddToCalendar={() => handleAddToCalendar(task)}
+                          />
+                        </div>
+                      </HairlineRow>
+
+                      {/* 하위 체크리스트 아코디언 */}
+                      {isExpanded && (
+                        <div className="pl-7 pr-2 pb-3 space-y-1.5">
+                          {task.subtasks?.map((sub) => (
+                            <div
+                              key={sub.id}
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-1.5"
+                            >
+                              <Checkbox
+                                checked={sub.is_completed}
+                                onCheckedChange={() =>
+                                  void updateSubtask(task.id, sub.id, {
+                                    is_completed: !sub.is_completed,
+                                  })
+                                }
+                                aria-label={`${sub.title} 완료 토글`}
+                              />
+
+                              {editingSubtaskId === sub.id ? (
+                                <div className="flex-1 flex items-center gap-1.5">
+                                  <Input
+                                    autoFocus
+                                    value={editSubtaskTitle}
+                                    onChange={(e) => setEditSubtaskTitle(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault()
+                                        if (editSubtaskTitle.trim()) {
+                                          void updateSubtask(task.id, sub.id, {
+                                            title: editSubtaskTitle.trim(),
+                                          })
+                                        }
+                                        setEditingSubtaskId(null)
+                                      } else if (e.key === 'Escape') {
+                                        setEditingSubtaskId(null)
+                                      }
+                                    }}
+                                    className="h-6 flex-1 text-[12px]"
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="default"
+                                    onClick={() => {
+                                      if (editSubtaskTitle.trim()) {
+                                        void updateSubtask(task.id, sub.id, {
+                                          title: editSubtaskTitle.trim(),
+                                        })
+                                      }
+                                      setEditingSubtaskId(null)
+                                    }}
+                                    className="whitespace-nowrap shrink-0"
+                                  >
+                                    저장
+                                  </Button>
+                                </div>
+                              ) : (
+                                <span
+                                  className={cn(
+                                    'min-w-0 flex-1 text-[12.5px] font-medium truncate',
+                                    sub.is_completed
+                                      ? 'line-through text-[var(--ct-text-muted)]'
+                                      : 'text-[var(--ct-text-primary)]',
+                                  )}
+                                >
+                                  {sub.title}
+                                </span>
+                              )}
+
+                              {editingSubtaskId !== sub.id && (
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label="하위 작업 수정"
+                                    onClick={() => {
+                                      setEditingSubtaskId(sub.id)
+                                      setEditSubtaskTitle(sub.title)
+                                    }}
+                                    className="text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
+                                  >
+                                    <UiIcon name="edit" size={12} />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label="하위 작업 삭제"
+                                    onClick={() => void deleteSubtask(task.id, sub.id)}
+                                    className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)]"
+                                  >
+                                    <UiIcon name="trash" size={12} />
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+
+                          <form
+                            onSubmit={(e) => handleQuickAddSubtask(task.id, e)}
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex items-center gap-1.5"
+                          >
+                            <Input
+                              value={newSubtaskTitles[task.id] || ''}
+                              onChange={(e) =>
+                                setNewSubtaskTitles((prev) => ({
+                                  ...prev,
+                                  [task.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="하위 작업 추가 후 엔터..."
+                              className="h-7 flex-1 text-[12px]"
+                            />
+                            {newSubtaskTitles[task.id]?.trim() && (
+                              <Button
+                                type="submit"
+                                variant="outline"
+                                size="xs"
+                                className="whitespace-nowrap shrink-0"
+                              >
+                                추가
+                              </Button>
+                            )}
+                          </form>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </SurfacePanel>
+        </div>
+      )}
+
+      {/* 보드 뷰 */}
+      {viewMode === 'kanban' && (
+        <AgendaKanbanView
+          openDetail={openDetail}
+          onAddToCalendar={handleAddToCalendar}
+          tasks={commonFilteredTasks}
+          selectedTaskId={selectedTaskId}
+        />
+      )}
+
+      {/* 매트릭스 뷰 */}
+      {viewMode === 'matrix' && (
+        <AgendaMatrixView
+          openDetail={openDetail}
+          onAddToCalendar={handleAddToCalendar}
+          tasks={commonFilteredTasks}
+          selectedTaskId={selectedTaskId}
+        />
+      )}
     </div>
-  );
+  )
+
+  const inspectorContent = selectedTaskData ? (
+    <TaskInspectorPanel
+      key={selectedTaskData.id}
+      task={selectedTaskData}
+      categories={categories}
+      onClose={() => {
+        setSelectedTaskId(null)
+        setMobileInspectorOpen(false)
+      }}
+      onSave={updateTask}
+      onChangeStatus={setTaskStatus}
+      onDelete={deleteTask}
+      onAddSubtask={addSubtask}
+      onUpdateSubtask={updateSubtask}
+      onDeleteSubtask={deleteSubtask}
+      onAddToCalendar={handleAddToCalendar}
+    />
+  ) : (
+    <SurfacePanel className="overflow-hidden">
+      <PanelHeader icon="agenda" title="상세 인스펙터" />
+      <div className="p-3.5 space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          <SurfaceWell className="px-3 py-2.5">
+            <p className="text-[11px] font-medium text-[var(--ct-text-muted)]">진행 중</p>
+            <p className="mt-0.5 font-display text-[18px] font-bold text-[var(--ct-text-primary)] ct-tnum">
+              {tabCounts.inProgress}
+            </p>
+          </SurfaceWell>
+          <SurfaceWell className="px-3 py-2.5">
+            <p className="text-[11px] font-medium text-[var(--ct-text-muted)]">중요 항목</p>
+            <p className="mt-0.5 font-display text-[18px] font-bold text-[var(--ct-warning)] ct-tnum">
+              {tabCounts.important}
+            </p>
+          </SurfaceWell>
+        </div>
+        <EmptyState
+          icon="agenda"
+          compact
+          title="할 일을 선택하세요"
+          description="목록·보드·매트릭스에서 항목을 누르면 마감일, 하위 작업, 메모를 바로 수정할 수 있습니다."
+        />
+      </div>
+    </SurfacePanel>
+  )
+
+  return (
+    <PageShell
+      archetype="utility"
+      className="flex-1 min-h-0"
+      innerClassName="flex flex-col min-h-full gap-4"
+    >
+      {/* 상단 헤더 + 뷰 모드 세그먼트 */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2 min-w-0">
+          <h1 className="font-display text-[20px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] whitespace-nowrap">
+            할 일
+          </h1>
+          <Badge variant="neutral" className="whitespace-nowrap shrink-0 ct-tnum">
+            남은 항목 {tabCounts.inbox}개
+          </Badge>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Tabs
+            value={viewMode}
+            onValueChange={(value) => {
+              if (typeof value === 'string') setViewMode(value as AgendaViewMode)
+            }}
+          >
+            <TabsList variant="segmented">
+              <TabsTrigger value="list">
+                <UiIcon name="list" size={13} />
+                <span>목록</span>
+              </TabsTrigger>
+              <TabsTrigger value="kanban">
+                <UiIcon name="columns" size={13} />
+                <span>보드</span>
+              </TabsTrigger>
+              <TabsTrigger value="matrix">
+                <UiIcon name="grid" size={13} />
+                <span>매트릭스</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => openAddDialog()}
+            className="whitespace-nowrap shrink-0"
+          >
+            <UiIcon name="plus" size={13} />
+            <span>상세 추가</span>
+          </Button>
+        </div>
+      </header>
+
+      {/* 상단 필터 바 */}
+      <SurfaceWell className="p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {viewMode === 'list' && (
+            <Tabs
+              value={activeTab}
+              onValueChange={(value) => {
+                if (typeof value === 'string') handleTabChange(value as TaskStatus)
+              }}
+            >
+              <TabsList variant="segmented">
+                {STATUS_TABS.map((tab) => {
+                  const count =
+                    tab.id === 'inbox'
+                      ? tabCounts.inbox
+                      : tab.id === 'done'
+                        ? tabCounts.done
+                        : tabCounts.trash
+                  return (
+                    <TabsTrigger key={tab.id} value={tab.id}>
+                      <span>{tab.label}</span>
+                      <span className="text-[10.5px] text-[var(--ct-text-muted)] ct-tnum">
+                        {count}
+                      </span>
+                    </TabsTrigger>
+                  )
+                })}
+              </TabsList>
+            </Tabs>
+          )}
+
+          <Select
+            items={categoryFilterItems}
+            value={categoryFilter}
+            onValueChange={(value) => {
+              if (typeof value === 'string') setCategoryFilter(value)
+            }}
+          >
+            <SelectTrigger size="sm" className="w-[140px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              <SelectItem value="all">전체 카테고리</SelectItem>
+              <SelectItem value="__none__">미분류</SelectItem>
+              {categories.map((cat) => (
+                <SelectItem key={cat.id} value={cat.id}>
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      className="size-2 rounded-full shrink-0"
+                      style={{ backgroundColor: normalizeCategoryColor(cat.hex_color) }}
+                    />
+                    <span className="truncate">{cat.name}</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Button
+            type="button"
+            variant={onlyImportant ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() => setOnlyImportant((prev) => !prev)}
+            className={cn(
+              'whitespace-nowrap shrink-0',
+              onlyImportant &&
+                'border-[color-mix(in_srgb,var(--ct-warning)_32%,transparent)] bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]',
+            )}
+          >
+            <UiIcon name="star" size={12} />
+            <span>중요만</span>
+          </Button>
+        </div>
+
+        <div className="relative w-full sm:w-[190px]">
+          <UiIcon
+            name="search"
+            size={13}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ct-text-muted)]"
+          />
+          <Input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="할 일 검색..."
+            className="h-7 pl-7 text-[12px]"
+          />
+        </div>
+      </SurfaceWell>
+
+      {/* 2컬럼 인스펙터 분할 (≥1024px) + 모바일 Sheet 폴백 (<1024px) */}
+      <InspectorSplit
+        main={mainContent}
+        inspector={inspectorContent}
+        inspectorTitle={selectedTaskData ? selectedTaskData.title : '할 일 상세'}
+        inspectorOpenMobile={mobileInspectorOpen && !!selectedTaskData}
+        onInspectorOpenMobileChange={(open) => {
+          setMobileInspectorOpen(open)
+          if (!open) setSelectedTaskId(null)
+        }}
+        inspectorWidthClass="lg:grid-cols-[minmax(0,1.3fr)_350px]"
+      />
+
+      <ConfirmAlertDialog
+        open={bulkDeleteConfirmOpen}
+        onOpenChange={setBulkDeleteConfirmOpen}
+        title="선택한 항목을 영구 삭제할까요?"
+        description={`선택한 ${selectedTaskIds.size}개 항목을 영구 삭제합니다. 이 작업은 되돌릴 수 없습니다.`}
+        confirmLabel="영구 삭제"
+        destructive
+        onConfirm={handleBulkDeleteConfirm}
+      />
+    </PageShell>
+  )
 }

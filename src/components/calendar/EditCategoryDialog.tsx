@@ -1,147 +1,203 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
+import { toast } from 'sonner'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ConfirmAlertDialog, UiIcon } from '@/components/system'
+import { SEQUOIA_CATEGORY_SWATCHES, DEFAULT_CATEGORY_HEX } from '@/config/palette'
+import { normalizeCategoryColor } from '@/lib/colorTokens'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useUpdateCategory, useCategories } from '@/hooks/useCalendarQueries'
-import { Check } from 'lucide-react'
-
-const COLOR_SWATCHES = [
-  '#ef4444', // red
-  '#f97316', // orange
-  '#eab308', // yellow
-  '#22c55e', // green
-  '#14b8a6', // mint
-  '#0ea5e9', // light blue
-  '#3b82f6', // blue
-  '#6366f1', // indigo
-  '#a855f7', // purple
-  '#ec4899', // pink
-  '#f43f5e', // rose
-  '#84cc16', // lime
-  '#10b981', // emerald
-  '#06b6d4', // cyan
-  '#8b5cf6', // violet
-  '#d946ef', // fuchsia
-  '#64748b', // slate
-  '#78716c', // stone
-  '#000000', // black
-  '#475569'  // dark slate
-]
 
 export function EditCategoryDialog() {
-  const editingCategory = useCalendarStore(s => s.editingCategory)
-  const closeEditCategory = useCalendarStore(s => s.closeEditCategory)
+  const editingCategory = useCalendarStore((s) => s.editingCategory)
+  const closeEditCategory = useCalendarStore((s) => s.closeEditCategory)
   const { mutate: updateCategory, isPending } = useUpdateCategory()
   const { data: categories = [] } = useCategories()
 
   const [name, setName] = useState('')
-  const [hexColor, setHexColor] = useState('')
+  const [hexColor, setHexColor] = useState<string>(DEFAULT_CATEGORY_HEX)
+  const [confirmDuplicateOpen, setConfirmDuplicateOpen] = useState(false)
 
   useEffect(() => {
     if (editingCategory) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setName(editingCategory.name)
-      setHexColor(editingCategory.hex_color || '#4f46e5')
+      setHexColor(normalizeCategoryColor(editingCategory.hex_color))
+      setConfirmDuplicateOpen(false)
     }
   }, [editingCategory])
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (editingCategory && name.trim()) {
-      const isNameDuplicate = categories.some(c => c.id !== editingCategory.id && c.name === name.trim())
-      if (isNameDuplicate) {
-        alert('이미 존재하는 카테고리 이름입니다.')
-        return
-      }
-
-      const isColorDuplicate = categories.some(c => c.id !== editingCategory.id && c.hex_color === hexColor)
-      if (isColorDuplicate) {
-        if (!window.confirm('기존 카테고리와 색상이 중복되었는데 이대로 수정할까요?')) {
-          return
-        }
-      }
-
-      updateCategory({
+  const executeUpdate = () => {
+    if (!editingCategory || !name.trim()) return
+    updateCategory(
+      {
         id: editingCategory.id,
         name: name.trim(),
-        hexColor
-      }, {
+        hexColor,
+      },
+      {
         onSuccess: () => {
           closeEditCategory()
-        }
-      })
+        },
+      }
+    )
+  }
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingCategory || !name.trim()) return
+
+    const trimmedName = name.trim()
+    const isNameDuplicate = categories.some(
+      (c) => c.id !== editingCategory.id && c.name === trimmedName
+    )
+    if (isNameDuplicate) {
+      toast.error('이미 존재하는 카테고리 이름입니다.')
+      return
     }
+
+    const normalizedNext = normalizeCategoryColor(hexColor).toLowerCase()
+    const isColorDuplicate = categories.some(
+      (c) =>
+        c.id !== editingCategory.id &&
+        normalizeCategoryColor(c.hex_color).toLowerCase() === normalizedNext
+    )
+    if (isColorDuplicate) {
+      setConfirmDuplicateOpen(true)
+      return
+    }
+
+    executeUpdate()
   }
 
   const handleOpenChange = (open: boolean) => {
     if (!open) {
+      setConfirmDuplicateOpen(false)
       closeEditCategory()
     }
   }
 
+  const hasCustomLegacyColor =
+    Boolean(hexColor) &&
+    !SEQUOIA_CATEGORY_SWATCHES.some(
+      (s) => s.hex.toLowerCase() === normalizeCategoryColor(hexColor).toLowerCase()
+    )
+
   return (
-    <Dialog open={!!editingCategory} onOpenChange={handleOpenChange} modal>
-      <DialogContent className="sm:max-w-[400px] bg-card border-none shadow-2xl rounded-2xl z-[300]" showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle className="text-xl font-bold text-foreground">카테고리 수정</DialogTitle>
-          <DialogDescription className="sr-only">카테고리의 이름과 색상을 수정합니다.</DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={Boolean(editingCategory)} onOpenChange={handleOpenChange} modal>
+        <DialogContent className="sm:max-w-[400px]" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>카테고리 수정</DialogTitle>
+            <DialogDescription className="sr-only">
+              카테고리의 이름과 색상을 수정합니다.
+            </DialogDescription>
+          </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-6 mt-4">
-          <div className="space-y-2">
-            <Label htmlFor="category-name" className="text-sm font-semibold text-foreground">카테고리 이름</Label>
-            <Input
-              id="category-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="카테고리 이름을 입력하세요"
-              className="border-border focus-visible:ring-indigo-500 rounded-lg bg-background h-11"
-              required
-            />
-          </div>
-
-          <div className="space-y-3">
-            <Label className="text-sm font-semibold text-foreground">색상 지정</Label>
-            <div className="grid grid-cols-10 gap-2">
-              {COLOR_SWATCHES.map(color => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => setHexColor(color)}
-                  className={`w-6 h-6 rounded-full flex items-center justify-center transition-transform hover:scale-110 ${
-                    hexColor === color ? 'ring-2 ring-offset-2 ring-indigo-500 scale-110' : ''
-                  }`}
-                  style={{ backgroundColor: color }}
-                >
-                  {hexColor === color && <Check className="w-3.5 h-3.5 text-white" />}
-                </button>
-              ))}
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-2">
+              <Label
+                htmlFor="category-name"
+                className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]"
+              >
+                카테고리 이름
+              </Label>
+              <Input
+                id="category-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="카테고리 이름을 입력하세요"
+                required
+              />
             </div>
-          </div>
 
-          <DialogFooter className="pt-4 flex gap-2 sm:justify-end">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={closeEditCategory}
-              className="text-muted-foreground hover:text-foreground hover:bg-muted rounded-full px-5"
-            >
-              취소
-            </Button>
-            <Button
-              type="submit"
-              disabled={isPending || !name.trim()}
-              className="bg-indigo-500 hover:bg-indigo-600 text-white rounded-full px-6 shadow-sm shadow-indigo-200 transition-all active:scale-95"
-            >
-              {isPending ? '저장 중...' : '저장'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            <div className="space-y-2.5">
+              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                색상 지정
+              </Label>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {SEQUOIA_CATEGORY_SWATCHES.map((swatch) => {
+                  const selected =
+                    normalizeCategoryColor(hexColor).toLowerCase() === swatch.hex.toLowerCase()
+                  return (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      onClick={() => setHexColor(swatch.hex)}
+                      title={swatch.label}
+                      aria-label={swatch.label}
+                      className={`size-6 rounded-full flex items-center justify-center transition-transform hover:scale-105 ${
+                        selected
+                          ? 'ring-2 ring-offset-2 ring-[var(--ct-accent)] ring-offset-[var(--ct-bg-elevated)] scale-105'
+                          : ''
+                      }`}
+                      style={{ backgroundColor: swatch.hex }}
+                    >
+                      {selected && (
+                        <UiIcon name="check" size={12} className="text-[var(--ct-accent-fg)]" />
+                      )}
+                    </button>
+                  )
+                })}
+                {hasCustomLegacyColor && (
+                  <button
+                    type="button"
+                    onClick={() => setHexColor(hexColor)}
+                    title="현재 색상"
+                    aria-label="현재 색상"
+                    className="size-6 rounded-full flex items-center justify-center ring-2 ring-offset-2 ring-[var(--ct-accent)] ring-offset-[var(--ct-bg-elevated)]"
+                    style={{ backgroundColor: normalizeCategoryColor(hexColor) }}
+                  >
+                    <UiIcon name="check" size={12} className="text-[var(--ct-accent-fg)]" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={closeEditCategory}
+                className="whitespace-nowrap shrink-0"
+              >
+                취소
+              </Button>
+              <Button
+                type="submit"
+                variant="accent"
+                disabled={isPending || !name.trim()}
+                className="whitespace-nowrap shrink-0"
+              >
+                {isPending ? '저장 중...' : '저장'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmAlertDialog
+        open={confirmDuplicateOpen}
+        onOpenChange={setConfirmDuplicateOpen}
+        title="카테고리 색상 중복"
+        description="기존 카테고리와 색상이 중복되었습니다. 이대로 수정할까요?"
+        confirmLabel="수정"
+        onConfirm={() => {
+          setConfirmDuplicateOpen(false)
+          executeUpdate()
+        }}
+      />
+    </>
   )
 }

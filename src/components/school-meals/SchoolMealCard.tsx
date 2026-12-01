@@ -1,15 +1,21 @@
 'use client'
 
 import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { format } from 'date-fns'
 import { useQuery } from '@tanstack/react-query'
-import { Utensils, Flame, AlertCircle, Settings2, Link as LinkIcon, Trash2, Palette, RefreshCw } from 'lucide-react'
-import { getSchoolMeals, MealInfo } from './neisUtils'
-import { getColorClasses, CARD_COLORS } from './colorUtils'
-import { cn } from '@/lib/utils'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Loader2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { EmptyState, SurfacePanel, SurfaceWell, UiIcon } from '@/components/system'
+import { cn } from '@/lib/utils'
+import { getSchoolMeals, type MealInfo } from './neisUtils'
+import {
+  CARD_COLORS,
+  getSchoolBadgeStyle,
+  getSchoolTintVars,
+  resolveSchoolColorHex,
+} from './colorUtils'
 
 export interface SchoolConfig {
   id: string
@@ -28,11 +34,35 @@ interface Props {
   onDelete: (id: string) => void
 }
 
-export function SchoolMealCard({ config, currentDate, onChangeSchool, onChangeColor, onDelete }: Props) {
+function parseAllergens(text: string): string[] {
+  const items = text
+    .split(/\d+\.\s*/)
+    .filter(Boolean)
+    .map((s) => s.trim())
+  if (items.length <= 1 && text.includes(',')) {
+    return text
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  }
+  return items.length > 0 ? items : [text]
+}
+
+function formatCaloriesLabel(calories: string): string {
+  return calories.replace('Kcal', 'kcal')
+}
+
+export function SchoolMealCard({
+  config,
+  currentDate,
+  onChangeSchool,
+  onChangeColor,
+  onDelete,
+}: Props) {
   const [showDetails, setShowDetails] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const dateStr = format(currentDate, 'yyyyMMdd')
-  // 급식은 날짜 단위 정적 데이터 — React Query 캐시로 동일 날짜 재방문 시 재요청 방지
   const { data: meals = [], isLoading } = useQuery<MealInfo[]>({
     queryKey: ['school_meals', config.officeCode, config.schoolCode, dateStr],
     queryFn: () => getSchoolMeals(config.officeCode, config.schoolCode, dateStr),
@@ -41,69 +71,125 @@ export function SchoolMealCard({ config, currentDate, onChangeSchool, onChangeCo
     refetchOnWindowFocus: false,
   })
 
-  const parseAllergens = (text: string) => {
-    const items = text.split(/\d+\.\s*/).filter(Boolean).map(s => s.trim())
-    if (items.length <= 1 && text.includes(',')) {
-      return text.split(',').map(s => s.trim()).filter(Boolean)
-    }
-    return items.length > 0 ? items : [text]
-  }
+  const resolvedHex = resolveSchoolColorHex(config.themeColor)
+  const tintVars = getSchoolTintVars(config.themeColor)
+  const badgeStyle = getSchoolBadgeStyle(config.themeColor)
 
-  const colorClasses = getColorClasses(config.themeColor)
+  const homepageHref = config.hmpgAdres
+    ? config.hmpgAdres.startsWith('http')
+      ? config.hmpgAdres
+      : `http://${config.hmpgAdres}`
+    : `https://search.naver.com/search.naver?query=${encodeURIComponent(config.schoolName + ' 홈페이지')}`
 
   return (
-    <div className={cn("relative flex flex-col h-full rounded-3xl overflow-hidden shadow-sm border transition-all duration-300 group", colorClasses)}>
-      {/* 카드 헤더 */}
-      <div className="p-5 pb-4 flex items-start justify-between border-b border-black/5 dark:border-white/5">
-        <div>
-          <h3 className="text-xl font-extrabold flex items-center gap-2 mb-1">
-            {config.schoolName}
-          </h3>
-          <a 
-            href={
-              config.hmpgAdres
-                ? (config.hmpgAdres.startsWith('http') ? config.hmpgAdres : `http://${config.hmpgAdres}`)
-                : `https://search.naver.com/search.naver?query=${encodeURIComponent(config.schoolName + ' 홈페이지')}`
-            }
+    <SurfacePanel
+      style={tintVars}
+      className="flex h-full flex-col overflow-hidden shadow-[var(--ct-shadow-xs)]"
+    >
+      {/* 상단 학교 식별 컬러 스트립 */}
+      <div className="h-[3px] w-full shrink-0" style={{ backgroundColor: resolvedHex }} />
+
+      {/* 학교 카드 헤더 */}
+      <div
+        className="flex items-start justify-between gap-2 border-b border-[var(--ct-border-hairline)] px-4 py-3"
+        style={{ backgroundColor: 'var(--item-bg-soft)' }}
+      >
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: resolvedHex }}
+              aria-hidden="true"
+            />
+            <h3
+              className="font-display min-w-0 truncate whitespace-nowrap text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]"
+              title={config.schoolName}
+            >
+              {config.schoolName}
+            </h3>
+          </div>
+          <a
+            href={homepageHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-sm font-medium opacity-70 hover:opacity-100 transition-opacity"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--ct-text-muted)] transition-colors hover:text-[var(--ct-accent)] whitespace-nowrap"
           >
-            <LinkIcon className="w-3.5 h-3.5" />
+            <UiIcon name="externalLink" size={11} />
             홈페이지 바로가기
           </a>
         </div>
-        
-        {/* 설정 메뉴 */}
-        <Popover>
-          <PopoverTrigger render={
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100 -mr-2 -mt-2">
-              <Settings2 className="w-4 h-4" />
-            </Button>
-          } />
-          <PopoverContent className="w-48 p-2 rounded-2xl" align="end">
-            <div className="space-y-1">
-              <div className="px-2 py-1.5 text-xs font-semibold text-slate-500 mb-1">카드 색상</div>
-              <div className="flex gap-2 px-2 pb-2">
-                {CARD_COLORS.map(color => (
-                  <button
-                    key={color}
-                    onClick={() => onChangeColor(config.id, color)}
-                    className={cn(
-                      "w-6 h-6 rounded-full border-2 transition-all",
-                      getColorClasses(color).split(' ')[0],
-                      config.themeColor === color ? "border-slate-800 dark:border-white scale-110" : "border-transparent hover:scale-110"
-                    )}
-                  />
-                ))}
+
+        {/* 설정 메뉴 (모바일/터치에서도 항상 접근 가능) */}
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+          <PopoverTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`${config.schoolName} 설정`}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="shrink-0 opacity-100 text-[var(--ct-text-secondary)] hover:text-[var(--ct-text-primary)]"
+              />
+            }
+          >
+            <UiIcon name="sliders" size={14} />
+          </PopoverTrigger>
+          <PopoverContent className="w-52 p-2.5" align="end">
+            <div className="space-y-1.5">
+              <div className="px-1 text-[11px] font-semibold text-[var(--ct-text-muted)]">
+                카드 색상
               </div>
-              <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
-              <Button variant="ghost" size="sm" onClick={() => onChangeSchool(config.id)} className="w-full justify-start text-slate-700 dark:text-slate-300">
-                <RefreshCw className="w-4 h-4 mr-2" />
+              <div className="flex items-center justify-between gap-1.5 px-1 pb-1.5">
+                {CARD_COLORS.map((hex) => {
+                  const isActive = resolvedHex.toLowerCase() === hex.toLowerCase()
+                  return (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => onChangeColor(config.id, hex)}
+                      aria-label={`색상 ${hex}`}
+                      style={{ backgroundColor: hex }}
+                      className={cn(
+                        'flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-transform cursor-pointer hover:scale-105',
+                        isActive ? 'border-[var(--ct-text-primary)] scale-105' : 'border-transparent',
+                      )}
+                    >
+                      {isActive && (
+                        <UiIcon name="check" size={11} strokeWidth={2.5} className="text-[var(--ct-accent-fg)]" />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="h-px bg-[var(--ct-border-hairline)]" />
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onChangeSchool(config.id)
+                }}
+                className="w-full justify-start whitespace-nowrap"
+              >
+                <UiIcon name="refresh" size={13.5} />
                 학교 변경
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => onDelete(config.id)} className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30">
-                <Trash2 className="w-4 h-4 mr-2" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onDelete(config.id)
+                }}
+                className="w-full justify-start whitespace-nowrap text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] hover:text-[var(--ct-danger)]"
+              >
+                <UiIcon name="trash" size={13.5} />
                 카드 삭제
               </Button>
             </div>
@@ -111,92 +197,96 @@ export function SchoolMealCard({ config, currentDate, onChangeSchool, onChangeCo
         </Popover>
       </div>
 
-      {/* 급식 내용 영역 */}
-      <div className="flex-1 p-5 overflow-y-auto custom-scrollbar">
+      {/* 급식 식단 본문 */}
+      <div className="flex-1 overflow-y-auto p-4">
         {isLoading ? (
-          <div className="h-full min-h-[200px] flex flex-col items-center justify-center space-y-3 opacity-60">
-            <div className="w-8 h-8 border-3 border-current border-t-transparent rounded-full animate-spin"></div>
-            <p className="text-sm font-bold">식단을 불러오는 중...</p>
+          <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 text-[var(--ct-text-muted)]">
+            <Loader2 className="size-6 animate-spin text-[var(--ct-accent)]" />
+            <p className="text-[12.5px] font-medium">식단을 불러오는 중…</p>
           </div>
         ) : meals.length === 0 ? (
-          <div className="h-full min-h-[200px] flex flex-col items-center justify-center space-y-4 opacity-70 text-center">
-            <div className="w-16 h-16 rounded-full bg-black/5 dark:bg-white/5 flex items-center justify-center">
-              <Utensils className="w-8 h-8 opacity-50" />
-            </div>
-            <div>
-              <p className="font-bold text-lg mb-1">급식 정보가 없습니다</p>
-              <p className="text-sm opacity-80">해당 날짜에는 등록된 식단이 없어요.</p>
-            </div>
-          </div>
+          <EmptyState
+            compact
+            icon="meals"
+            title="급식 정보가 없습니다"
+            description="해당 날짜에는 등록된 식단이 없어요."
+          />
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {meals.map((meal, idx) => (
-              <div key={`${meal.mealType}-${idx}`} className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-extrabold flex items-center gap-2">
-                    <Utensils className="w-4 h-4 opacity-70" />
+              <div key={`${meal.mealType}-${idx}`} className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge style={badgeStyle} className="whitespace-nowrap shrink-0">
+                    <UiIcon name="meals" size={11} />
                     {meal.mealType}
-                  </h4>
-                  {showDetails && meal.calories && (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 flex items-center gap-1">
-                      <Flame className="w-3 h-3" />
-                      {meal.calories.replace('Kcal', 'kcal')}
-                    </span>
+                  </Badge>
+                  {meal.calories && (
+                    <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
+                      {formatCaloriesLabel(meal.calories)}
+                    </Badge>
                   )}
                 </div>
-                
-                <ul className="space-y-2">
+
+                {/* Hairline 식단 리스트 */}
+                <ul className="divide-y divide-[var(--ct-border-hairline)] rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3">
                   {meal.menuItems.map((item, i) => (
-                    <li key={i} className="flex items-center gap-2 font-medium opacity-90">
-                      <div className="w-1.5 h-1.5 rounded-full bg-current opacity-50 shrink-0" />
-                      {/* 모바일 최적화: 한줄 말줄임 적용 */}
-                      <span className="truncate" title={item}>{item}</span>
+                    <li
+                      key={i}
+                      className="flex items-center gap-2 py-2 text-[13px] font-medium text-[var(--ct-text-primary)] min-w-0"
+                    >
+                      <span
+                        className="size-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: resolvedHex }}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 truncate" title={item}>
+                        {item}
+                      </span>
                     </li>
                   ))}
                 </ul>
 
-                {/* 영양/알레르기 상세 정보 아코디언 */}
-                <AnimatePresence>
-                  {showDetails && meal.allergies && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="overflow-hidden pt-2"
-                    >
-                      <div className="bg-black/5 dark:bg-white/5 rounded-xl p-3">
-                        <div className="flex items-start gap-1.5 mb-1.5">
-                          <AlertCircle className="w-3.5 h-3.5 mt-0.5 opacity-70 shrink-0" />
-                          <span className="text-[11px] font-bold opacity-70">알레르기 유발 물질</span>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {parseAllergens(meal.allergies).map((allergen, i) => (
-                            <span key={i} className="px-1.5 py-0.5 bg-black/5 dark:bg-white/10 rounded text-[10px] font-bold opacity-90">
-                              {allergen}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {/* 알레르기 상세 정보 */}
+                {showDetails && meal.allergies && (
+                  <SurfaceWell className="p-3 space-y-2 bg-[var(--ct-bg-canvas)]">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ct-text-secondary)]">
+                      <UiIcon name="alert" size={12.5} className="text-[var(--ct-warning)]" />
+                      <span className="whitespace-nowrap">알레르기 유발 물질</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {parseAllergens(meal.allergies).map((allergen, i) => (
+                        <Badge key={i} variant="neutral" className="text-[10.5px] font-medium">
+                          {allergen}
+                        </Badge>
+                      ))}
+                    </div>
+                  </SurfaceWell>
+                )}
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {/* 푸터 토글 */}
+      {/* 푸터: 식단 요약 & 알레르기 토글 */}
       {meals.length > 0 && (
-        <div className="p-3 border-t border-black/5 dark:border-white/5 text-center bg-black/5 dark:bg-white/5">
-          <button 
-            onClick={() => setShowDetails(!showDetails)}
-            className="text-xs font-bold opacity-70 hover:opacity-100 transition-opacity"
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-4 py-2">
+          <span className="text-[11.5px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+            식단 {meals.length}건
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setShowDetails((prev) => !prev)}
+            className="whitespace-nowrap shrink-0 text-[var(--ct-text-secondary)] hover:text-[var(--ct-text-primary)]"
           >
-            {showDetails ? '간단히 보기' : '자세히 보기'}
-          </button>
+            <UiIcon name={showDetails ? 'chevronUp' : 'chevronDown'} size={13} />
+            {showDetails ? '알레르기 접기' : '알레르기 보기'}
+          </Button>
         </div>
       )}
-    </div>
+    </SurfacePanel>
   )
 }

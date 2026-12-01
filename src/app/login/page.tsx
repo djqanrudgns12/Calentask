@@ -1,8 +1,8 @@
 import { login } from '@/app/actions/auth'
 import { AuthSubmitButton } from '@/components/auth/AuthSubmitButton'
-/* eslint-disable @next/next/no-img-element */
 import Link from 'next/link'
-import { APP_ICON_URL, APP_VERSION_LABEL } from '@/lib/appVersion'
+import { APP_VERSION_LABEL } from '@/lib/appVersion'
+import { MacIcon } from '@/components/system'
 
 export default async function LoginPage(
   props: {
@@ -11,14 +11,14 @@ export default async function LoginPage(
 ) {
   const searchParams = await props.searchParams
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-muted p-6">
-      <div className="w-full max-w-[420px] rounded-3xl bg-card p-10 shadow-apple-float border border-border">
-        <div className="text-center space-y-3 mb-10">
-          <h2 className="flex items-center justify-center gap-2.5 text-3xl font-bold tracking-tight text-foreground">
-            <img src={APP_ICON_URL} alt="Logo" className="w-9 h-9 object-contain drop-shadow-[0_2px_4px_rgba(15,23,42,0.14)]" />
+    <div className="flex min-h-screen w-full items-center justify-center bg-[var(--ct-bg-well)] p-5">
+      <div className="w-full max-w-[400px] rounded-[var(--ct-radius-panel)] bg-[var(--ct-bg-canvas)] p-8 shadow-[var(--ct-shadow-modal)] border border-[var(--ct-border-hairline)]">
+        <div className="text-center space-y-2 mb-8">
+          <h2 className="flex items-center justify-center gap-2.5 font-display text-[26px] font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] whitespace-nowrap">
+            <MacIcon kind="app-icon" size={34} priority alt="Calentask 로고" />
             Calentask
           </h2>
-          <p className="text-sm text-muted-foreground font-medium">
+          <p className="text-[13px] text-[var(--ct-text-muted)] font-medium">
             당신을 위한 Calentask입니다. 일정을 체계적으로 기록해보세요.
           </p>
         </div>
@@ -34,7 +34,7 @@ export default async function LoginPage(
                 name="username"
                 type="text"
                 required
-                className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                 placeholder="아이디를 입력하세요"
               />
             </div>
@@ -48,7 +48,7 @@ export default async function LoginPage(
                 name="password"
                 type="password"
                 required
-                className="block w-full rounded-2xl bg-muted border-none px-4 py-3.5 text-foreground placeholder-slate-400 focus:bg-card focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all sm:text-sm shadow-inner"
+                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                 placeholder="비밀번호를 입력하세요"
               />
             </div>
@@ -59,7 +59,7 @@ export default async function LoginPage(
                 name="keepLoggedIn"
                 type="checkbox"
                 defaultChecked={false}
-                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                className="h-4 w-4 rounded-[4px] border-[var(--ct-border-strong)] accent-[var(--ct-accent)]"
               />
               <label htmlFor="keepLoggedIn" className="text-sm font-medium text-foreground">
                 로그인 상태 유지
@@ -68,7 +68,7 @@ export default async function LoginPage(
           </div>
 
           {searchParams?.error && (
-            <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-600 text-center font-medium">
+            <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-danger-soft)] border border-[var(--ct-danger)]/20 p-3 text-[13px] text-[var(--ct-danger)] text-center font-medium">
               {searchParams.error === 'user_not_found'
                 ? '존재하지 않는 아이디입니다.'
                 : searchParams.error === 'invalid_password'
@@ -86,12 +86,12 @@ export default async function LoginPage(
         <div className="text-center pt-6 space-y-3">
             <p className="text-sm text-muted-foreground">
               계정이 없으신가요?{' '}
-              <Link href="/signup" className="font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+              <Link href="/signup" className="font-semibold text-[var(--ct-accent)] hover:opacity-80 transition-opacity whitespace-nowrap">
                 회원가입
               </Link>
             </p>
             <p className="text-sm text-muted-foreground">
-              <Link href="/recovery" className="font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+              <Link href="/recovery" className="font-semibold text-[var(--ct-accent)] hover:opacity-80 transition-opacity whitespace-nowrap">
                 아이디 / 비밀번호 찾기
               </Link>
             </p>

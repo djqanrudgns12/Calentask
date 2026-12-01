@@ -1,127 +1,157 @@
-"use client";
+'use client'
 
-import React, { useState, useRef, useEffect, startTransition } from 'react';
-import { Check, ChevronDown, Filter, RotateCcw } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Category } from '@/app/actions/calendar';
-import { useInsightsFilterStore } from '@/store/useInsightsFilterStore';
+import { startTransition, useState } from 'react'
+import type { Category } from '@/app/actions/calendar'
+import { useInsightsFilterStore } from '@/store/useInsightsFilterStore'
+import { normalizeCategoryColor } from '@/lib/colorTokens'
+import { cn } from '@/lib/utils'
+import { UiIcon } from '@/components/system'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-export type ActivityTypeFilter = 'ALL' | 'TASK' | 'EVENT';
+export type ActivityTypeFilter = 'ALL' | 'TASK' | 'EVENT'
 
 interface DashboardFilterBarProps {
-  categories: Category[];
+  categories: Category[]
 }
 
+const TYPE_OPTIONS: readonly { value: ActivityTypeFilter; label: string }[] = [
+  { value: 'ALL', label: '전체 보기' },
+  { value: 'TASK', label: '할 일' },
+  { value: 'EVENT', label: '일정' },
+]
+
 export default function DashboardFilterBar({ categories }: DashboardFilterBarProps) {
-  const activityType = useInsightsFilterStore(state => state.activityType);
-  const setActivityType = useInsightsFilterStore(state => state.setActivityType);
-  const selectedCategoryIds = useInsightsFilterStore(state => state.selectedCategoryIds);
-  const setSelectedCategoryIds = useInsightsFilterStore(state => state.setSelectedCategoryIds);
-  const resetFilter = useInsightsFilterStore(state => state.resetFilter);
+  const activityType = useInsightsFilterStore((state) => state.activityType)
+  const setActivityType = useInsightsFilterStore((state) => state.setActivityType)
+  const selectedCategoryIds = useInsightsFilterStore((state) => state.selectedCategoryIds)
+  const setSelectedCategoryIds = useInsightsFilterStore((state) => state.setSelectedCategoryIds)
+  const resetFilter = useInsightsFilterStore((state) => state.resetFilter)
 
-  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
-  const categoryRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (categoryRef.current && !categoryRef.current.contains(e.target as Node)) {
-        setIsCategoryOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false)
 
   const toggleCategory = (id: string) => {
     startTransition(() => {
       if (selectedCategoryIds.includes(id)) {
-        setSelectedCategoryIds(selectedCategoryIds.filter(catId => catId !== id));
+        setSelectedCategoryIds(selectedCategoryIds.filter((catId) => catId !== id))
       } else {
-        setSelectedCategoryIds([...selectedCategoryIds, id]);
+        setSelectedCategoryIds([...selectedCategoryIds, id])
       }
-    });
-  };
+    })
+  }
+
+  const hasActiveFilter = activityType !== 'ALL' || selectedCategoryIds.length > 0
 
   return (
-    <div className="flex flex-row md:flex-col gap-2 md:gap-4 w-full overflow-x-auto md:overflow-visible hide-scrollbar pb-1 md:pb-0 overscroll-x-contain touch-pan-x">
+    <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <Tabs
+        value={activityType}
+        onValueChange={(value) => {
+          if (typeof value === 'string') {
+            startTransition(() => setActivityType(value as ActivityTypeFilter))
+          }
+        }}
+        className="shrink-0"
+      >
+        <TabsList variant="segmented">
+          {TYPE_OPTIONS.map((option) => (
+            <TabsTrigger key={option.value} value={option.value}>
+              {option.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
-      {/* ── Advanced Filters (Type & Category) ── */}
-      <div className="flex items-center gap-2 shrink-0 md:shrink overflow-visible">
-        {/* Type Filter */}
-        <div className="flex items-center bg-card rounded-full border border-border/80 shadow-sm p-0.5 shrink-0">
-          {(['ALL', 'TASK', 'EVENT'] as const).map((type) => (
+      <Popover open={isCategoryOpen} onOpenChange={setIsCategoryOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap shrink-0"
+            />
+          }
+        >
+          <UiIcon name="filter" size={12.5} className="text-[var(--ct-text-secondary)]" />
+          <span>
+            {selectedCategoryIds.length === 0 ? '모든 카테고리' : '카테고리'}
+          </span>
+          {selectedCategoryIds.length > 0 && (
+            <Badge variant="accent" className="ct-tnum whitespace-nowrap shrink-0">
+              {selectedCategoryIds.length}
+            </Badge>
+          )}
+          <UiIcon name="chevronDown" size={12} className="text-[var(--ct-text-muted)]" />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-60 p-1.5">
+          <div className="max-h-72 overflow-y-auto space-y-0.5">
             <button
-              key={type}
+              type="button"
               onClick={() => {
                 startTransition(() => {
-                  setActivityType(type);
-                });
+                  setSelectedCategoryIds([])
+                })
               }}
               className={cn(
-                "px-3.5 py-1.5 rounded-full text-xs font-bold transition-all",
-                activityType === type
-                  ? "bg-blue-50 text-blue-600 shadow-sm border border-blue-100"
-                  : "text-muted-foreground hover:text-foreground"
+                'flex w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors',
+                selectedCategoryIds.length === 0
+                  ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
+                  : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',
               )}
             >
-              {type === 'ALL' ? '전체 보기' : type === 'TASK' ? '할 일' : '일정'}
+              <span className="truncate">모든 카테고리</span>
+              {selectedCategoryIds.length === 0 && (
+                <UiIcon name="check" size={13.5} className="shrink-0 text-[var(--ct-accent)]" />
+              )}
             </button>
-          ))}
-        </div>
 
-        {/* Category Multi-select */}
-        <div className="relative" ref={categoryRef}>
-          <button
-            onClick={() => setIsCategoryOpen(!isCategoryOpen)}
-            className="flex items-center gap-2 rounded-full border border-border/80 text-foreground shadow-sm h-[32px] px-3.5 shrink-0 text-xs font-bold bg-card hover:bg-muted transition-colors whitespace-nowrap"
-          >
-            <Filter size={13} />
-            {selectedCategoryIds.length === 0
-              ? '모든 카테고리'
-              : `${selectedCategoryIds.length}개 선택됨`}
-            <ChevronDown size={13} className="ml-0.5 opacity-50" />
-          </button>
-          {isCategoryOpen && (
-            <div className="absolute top-full left-0 mt-2 z-[100] bg-card rounded-2xl shadow-2xl border border-border p-2 w-[240px]">
-              <div className="space-y-0.5 max-h-[300px] overflow-y-auto">
+            {categories.map((cat) => {
+              const isSelected = selectedCategoryIds.includes(cat.id)
+              const color = normalizeCategoryColor(cat.hex_color)
+              return (
                 <button
-                  onClick={() => {
-                    startTransition(() => {
-                      setSelectedCategoryIds([]);
-                    });
-                  }}
+                  key={cat.id}
+                  type="button"
+                  onClick={() => toggleCategory(cat.id)}
                   className={cn(
-                    "w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                    selectedCategoryIds.length === 0 ? "bg-muted text-foreground" : "hover:bg-muted text-foreground"
+                    'flex w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors',
+                    isSelected
+                      ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-text-primary)] font-semibold'
+                      : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',
                   )}
                 >
-                  모든 카테고리
-                  {selectedCategoryIds.length === 0 && <Check size={16} />}
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span
+                      className="size-2.5 rounded-full shrink-0 border border-[var(--ct-border-hairline)]"
+                      style={{ backgroundColor: color }}
+                    />
+                    <span className="truncate">{cat.name}</span>
+                  </span>
+                  {isSelected && (
+                    <UiIcon name="check" size={13.5} className="shrink-0 text-[var(--ct-accent)]" />
+                  )}
                 </button>
-                {categories.map((cat) => {
-                  const isSelected = selectedCategoryIds.includes(cat.id);
-                  return (
-                    <button
-                      key={cat.id}
-                      onClick={() => toggleCategory(cat.id)}
-                      className={cn(
-                        "w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                        isSelected ? "bg-blue-50/50 text-blue-900" : "hover:bg-muted text-foreground"
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full border border-black/10" style={{ backgroundColor: cat.hex_color }} />
-                        {cat.name}
-                      </div>
-                      {isSelected && <Check size={16} className="text-blue-600" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+              )
+            })}
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      {hasActiveFilter && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={() => startTransition(() => resetFilter())}
+          className="whitespace-nowrap shrink-0 text-[var(--ct-text-muted)]"
+        >
+          <UiIcon name="restore" size={12} />
+          <span>초기화</span>
+        </Button>
+      )}
     </div>
-  );
+  )
 }

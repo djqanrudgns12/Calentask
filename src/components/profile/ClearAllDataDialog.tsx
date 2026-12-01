@@ -19,7 +19,7 @@ import { resetAllActivitiesV2Action } from '@/app/actions/syncIntegrations'
 import { useSyncConnections } from '@/hooks/useCalendarQueries'
 import { useSyncJobStore } from '@/store/useSyncJobStore'
 
-export function ClearAllDataDialog() {
+export function ClearAllDataDialog({ compact = false }: { compact?: boolean } = {}) {
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<1 | 2>(1)
   const [resetMode, setResetMode] = useState<'local_and_disconnect' | 'remote_too'>(
@@ -90,43 +90,53 @@ export function ClearAllDataDialog() {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         render={
-          <Button
-            variant="outline"
-            className="w-full text-sm font-medium border-red-200 flex items-center justify-center text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300"
-          />
+          compact ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="전체 내용 초기화"
+              aria-label="전체 내용 초기화"
+              className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] shrink-0"
+            />
+          ) : (
+            <Button
+              variant="outline"
+              className="w-full text-[13px] font-medium border-[var(--ct-danger-soft)] text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] hover:text-[var(--ct-danger)] justify-center"
+            />
+          )
         }
       >
-        <Trash2 className="w-4 h-4 mr-2" />
-        전체 내용 초기화
+        <Trash2 className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4 mr-1.5'} strokeWidth={1.65} />
+        {!compact && <span>전체 내용 초기화</span>}
       </DialogTrigger>
 
-      <DialogContent className="sm:max-w-[460px] rounded-2xl p-0 overflow-hidden bg-card shadow-apple-float border-0">
-        <div className="p-6 pb-7">
-          <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mb-5 mx-auto">
-            <AlertTriangle className="w-6 h-6 text-red-600" />
+      <DialogContent className="sm:max-w-[460px] p-0 overflow-hidden">
+        <div className="p-6">
+          <div className="w-11 h-11 rounded-full bg-[var(--ct-danger-soft)] border border-[var(--ct-danger)]/20 flex items-center justify-center mb-4 mx-auto">
+            <AlertTriangle className="w-5 h-5 text-[var(--ct-danger)]" strokeWidth={1.75} />
           </div>
 
           <DialogHeader className="text-center sm:text-center">
-            <DialogTitle className="text-xl font-bold text-foreground mb-2">
-              {step === 1 ? '캘린더 전체 초기화' : '최종 경고'}
+            <DialogTitle className="font-display text-lg font-bold text-[var(--ct-text-primary)] mb-1.5">
+              {step === 1 ? '캘린더 전체 초기화' : '최종 확인'}
             </DialogTitle>
-            <DialogDescription className="text-sm text-foreground leading-relaxed">
+            <DialogDescription className="text-[13px] text-[var(--ct-text-secondary)] leading-relaxed">
               {step === 1 ? (
                 <>
-                  등록된 <b>모든 Calentask 일정과 동기화 이력</b>이 영구 삭제됩니다.
+                  등록된 <strong className="font-semibold text-[var(--ct-text-primary)]">모든 Calentask 일정과 동기화 이력</strong>이 영구 삭제됩니다.
                   {hasActiveConnection && (
-                    <span className="block mt-1 text-xs text-muted-foreground">
+                    <span className="block mt-1.5 text-[12px] text-[var(--ct-text-muted)]">
                       외부 캘린더(Google/Naver)에 연동된 일정을 어떻게 처리할지 선택해 주세요.
                     </span>
                   )}
                 </>
               ) : needsConfirmInput ? (
-                <span className="text-red-600 font-semibold block">
+                <span className="text-[var(--ct-danger)] font-medium block">
                   Calentask 데이터뿐 아니라 연결된 Google/Naver 원격 캘린더의 일정도 함께 삭제됩니다. 계속하려면 아래에 &ldquo;모두 삭제&rdquo;를 입력하세요.
                 </span>
               ) : (
                 <>
-                  <span className="text-red-600 font-semibold">
+                  <span className="text-[var(--ct-danger)] font-semibold">
                     정말 모든 데이터를 삭제하시겠습니까?
                   </span>
                   <br />
@@ -137,32 +147,32 @@ export function ClearAllDataDialog() {
           </DialogHeader>
 
           {step === 1 && hasActiveConnection && (
-            <div className="mt-5 space-y-2.5 text-left">
+            <div className="mt-4 space-y-2 text-left">
               <button
                 type="button"
                 onClick={() => setResetMode('local_and_disconnect')}
-                className={`w-full p-3.5 rounded-xl border-2 transition-all text-left flex items-start gap-3 ${
+                className={`w-full p-3 rounded-[var(--ct-radius-card)] border transition-colors text-left flex items-start gap-2.5 ${
                   resetMode === 'local_and_disconnect'
-                    ? 'border-indigo-500 bg-indigo-50/60'
-                    : 'border-border hover:bg-muted/40'
+                    ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)]'
+                    : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] hover:bg-[var(--ct-bg-hover)]'
                 }`}
               >
                 <span
                   className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
                     resetMode === 'local_and_disconnect'
-                      ? 'border-indigo-600'
-                      : 'border-slate-300'
+                      ? 'border-[var(--ct-accent)]'
+                      : 'border-[var(--ct-border-strong)]'
                   }`}
                 >
                   {resetMode === 'local_and_disconnect' && (
-                    <span className="w-2 h-2 rounded-full bg-indigo-600" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--ct-accent)]" />
                   )}
                 </span>
-                <div>
-                  <div className="text-sm font-bold text-foreground">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
                     Calentask에서만 삭제 + 외부 연동 해제 (권장)
                   </div>
-                  <div className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                  <div className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-relaxed">
                     Calentask 일정과 연동 정보만 지웁니다. Google·Naver 캘린더의 일정은 그대로 보존됩니다.
                   </div>
                 </div>
@@ -171,26 +181,26 @@ export function ClearAllDataDialog() {
               <button
                 type="button"
                 onClick={() => setResetMode('remote_too')}
-                className={`w-full p-3.5 rounded-xl border-2 transition-all text-left flex items-start gap-3 ${
+                className={`w-full p-3 rounded-[var(--ct-radius-card)] border transition-colors text-left flex items-start gap-2.5 ${
                   resetMode === 'remote_too'
-                    ? 'border-red-500 bg-red-50/70'
-                    : 'border-border hover:bg-muted/40'
+                    ? 'border-[var(--ct-danger)] bg-[var(--ct-danger-soft)]'
+                    : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] hover:bg-[var(--ct-bg-hover)]'
                 }`}
               >
                 <span
                   className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                    resetMode === 'remote_too' ? 'border-red-600' : 'border-slate-300'
+                    resetMode === 'remote_too' ? 'border-[var(--ct-danger)]' : 'border-[var(--ct-border-strong)]'
                   }`}
                 >
                   {resetMode === 'remote_too' && (
-                    <span className="w-2 h-2 rounded-full bg-red-600" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--ct-danger)]" />
                   )}
                 </span>
-                <div>
-                  <div className="text-sm font-bold text-red-700">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-[var(--ct-danger)]">
                     연결된 외부 캘린더(Google/Naver) 일정도 함께 삭제
                   </div>
-                  <div className="text-xs text-red-600/90 mt-0.5 leading-relaxed">
+                  <div className="text-[12px] text-[var(--ct-danger)] mt-0.5 leading-relaxed opacity-90">
                     Calentask가 동기화한 Google·Naver 원격 일정 사본까지 함께 삭제합니다.
                   </div>
                 </div>
@@ -204,17 +214,17 @@ export function ClearAllDataDialog() {
                 value={remoteConfirmText}
                 onChange={(e) => setRemoteConfirmText(e.target.value)}
                 placeholder="모두 삭제"
-                className="text-center font-bold"
+                className="text-center font-semibold"
                 disabled={isDeleting}
               />
             </div>
           )}
 
-          <DialogFooter className="mt-6 flex flex-col-reverse sm:flex-row gap-3 sm:justify-center">
+          <DialogFooter className="mt-5 flex flex-col-reverse sm:flex-row gap-2 sm:justify-center">
             <Button
               variant="outline"
               onClick={() => handleOpenChange(false)}
-              className="w-full sm:w-auto h-11 rounded-xl border-border text-foreground font-medium hover:bg-muted"
+              className="w-full sm:w-auto"
               disabled={isDeleting}
             >
               취소
@@ -224,7 +234,7 @@ export function ClearAllDataDialog() {
               <Button
                 variant="destructive"
                 onClick={() => setStep(2)}
-                className="w-full sm:w-auto h-11 rounded-xl font-semibold text-white bg-red-600 hover:bg-red-700"
+                className="w-full sm:w-auto"
               >
                 네, 계속합니다
               </Button>
@@ -236,7 +246,7 @@ export function ClearAllDataDialog() {
                   isDeleting ||
                   (needsConfirmInput && remoteConfirmText.trim() !== '모두 삭제')
                 }
-                className="w-full sm:w-auto h-11 rounded-xl font-semibold text-white bg-red-600 hover:bg-red-700"
+                className="w-full sm:w-auto"
               >
                 {isDeleting ? '삭제 중...' : '영구 삭제 실행'}
               </Button>

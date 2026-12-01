@@ -1,21 +1,42 @@
 'use client'
 
-import React, { useMemo } from 'react'
-import { eachDayOfInterval, startOfWeek, endOfWeek } from 'date-fns'
-import { Activity } from '@/app/actions/calendar'
+import React, { useMemo, useState } from 'react'
+import { eachDayOfInterval, endOfWeek, format, startOfWeek } from 'date-fns'
+import { ko } from 'date-fns/locale'
+import type { Activity } from '@/app/actions/calendar'
 import { fastDateKey, indexEventsByDay } from '@/lib/calendarUtils'
-import { getEventBarGradient, getEventBgColor } from '@/lib/eventColor'
+import { getEventBarGradient, getEventPrimaryColor } from '@/lib/eventColor'
+import { getCategoryBadgeStyle, getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useSpecialDaysForYears } from '@/hooks/useSpecialDays'
 import { getCalendarFontClasses, getWeekdayHeaders } from '@/lib/calendarFontSize'
+import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import { SurfacePanel, UiIcon } from '@/components/system'
 
 const EMPTY_EVENTS: Activity[] = []
 
-function DayCell({ children, isCurrentMonth, onClick }: any) {
+interface DayCellProps {
+  isCurrentMonth: boolean
+  children: React.ReactNode
+}
+
+function DayCell({ isCurrentMonth, children }: DayCellProps) {
   return (
     <div
-      onClick={onClick}
-      className={`min-h-[72px] md:min-h-0 rounded-none md:rounded-2xl px-[1px] py-[2px] md:p-4 transition-all flex flex-col border-r border-b border-border md:border md:border-border shadow-none md:shadow-sm bg-card relative ${isCurrentMonth ? 'opacity-100' : 'opacity-40'}`}
+      className={cn(
+        'relative flex min-h-[82px] md:min-h-0 flex-col border-r border-b border-[var(--ct-border-hairline)] p-1 md:p-2 transition-colors duration-[120ms] [&:nth-child(7n)]:border-r-0',
+        isCurrentMonth
+          ? 'bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)]'
+          : 'bg-[var(--ct-bg-well)] opacity-55',
+      )}
     >
       {children}
     </div>
@@ -28,19 +49,25 @@ interface AcademicMonthlyViewProps {
   onEventClick: (event: Activity) => void
 }
 
-export const AcademicMonthlyView = React.memo(function AcademicMonthlyView({ currentDate, events, onEventClick }: AcademicMonthlyViewProps) {
-  const showHolidays = useCalendarStore(s => s.showHolidays)
-  const showHolidaysAsTags = useCalendarStore(s => s.showHolidaysAsTags)
-  const showNationalDays = useCalendarStore(s => s.showNationalDays)
-  const showAnniversaries = useCalendarStore(s => s.showAnniversaries)
-  const showTraditionalTerms = useCalendarStore(s => s.showTraditionalTerms)
-  const calendarFontSize = useCalendarStore(s => s.calendarFontSize)
-  const weekStartsOn = useCalendarStore(s => s.weekStartsOn)
-  const showSaturdayBlue = useCalendarStore(s => s.showSaturdayBlue)
-  
+export const AcademicMonthlyView = React.memo(function AcademicMonthlyView({
+  currentDate,
+  events,
+  onEventClick,
+}: AcademicMonthlyViewProps) {
+  const showHolidays = useCalendarStore((s) => s.showHolidays)
+  const showHolidaysAsTags = useCalendarStore((s) => s.showHolidaysAsTags)
+  const showNationalDays = useCalendarStore((s) => s.showNationalDays)
+  const showAnniversaries = useCalendarStore((s) => s.showAnniversaries)
+  const showTraditionalTerms = useCalendarStore((s) => s.showTraditionalTerms)
+  const calendarFontSize = useCalendarStore((s) => s.calendarFontSize)
+  const weekStartsOn = useCalendarStore((s) => s.weekStartsOn)
+  const showSaturdayBlue = useCalendarStore((s) => s.showSaturdayBlue)
+
+  const [overflowDay, setOverflowDay] = useState<{ date: Date; events: Activity[] } | null>(null)
+
   const fontClasses = getCalendarFontClasses(calendarFontSize)
   const weekdayHeaders = getWeekdayHeaders(weekStartsOn)
-  
+
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
 
@@ -66,108 +93,225 @@ export const AcademicMonthlyView = React.memo(function AcademicMonthlyView({ cur
   const todayKey = fastDateKey(new Date())
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full p-2 md:p-4">
-      {/* Day Headers */}
-      <div className="grid grid-cols-7 gap-[1px] md:gap-3 mb-1 md:mb-2 bg-muted md:bg-transparent border-t border-l border-border md:border-none">
-        {weekdayHeaders.map((day) => (
-          <div key={day} className={`text-center ${fontClasses.weekdayHeader} font-bold uppercase tracking-wider bg-background py-1 md:py-2 border-r border-b border-border md:border-none ${
-            day === '일' ? 'text-red-500' : (day === '토' && showSaturdayBlue) ? 'text-blue-500' : 'text-muted-foreground'
-          }`}>
-            {day}
-          </div>
-        ))}
-      </div>
-
-      {/* Calendar Grid */}
-      <div className="grid grid-cols-7 gap-[1px] md:gap-3 flex-1 auto-rows-fr pb-4 bg-muted md:bg-transparent border-l border-border md:border-none">
-        {days.map((day, idx) => {
-          const isCurrentMonth = day.getFullYear() === year && day.getMonth() === month
-          const dateStr = fastDateKey(day)
-          const isToday = dateStr === todayKey
-
-          const dayEvents = eventsByDay.get(dateStr) ?? EMPTY_EVENTS
-          const specialDays = specialDaysMap[dateStr] || []
-          
-          const holidays = specialDays.filter(d => d.type === 'holiday')
-          const nationalDays = specialDays.filter(d => d.type === 'national')
-          const anniversaries = specialDays.filter(d => d.type === 'anniversary')
-          const traditionalTerms = specialDays.filter(d => d.type === 'traditional')
-          
-          const isHolidayDay = showHolidays && holidays.some(d => d.isHoliday)
-          const holidayName = showHolidays && holidays.length > 0 ? holidays[0].name : null
-          
-          const otherTerms = [
-            showNationalDays ? nationalDays.map(d=>d.name) : [],
-            showAnniversaries ? anniversaries.map(d=>d.name) : [],
-            showTraditionalTerms ? traditionalTerms.map(d=>d.name) : []
-          ].flat().join(', ')
-
-          return (
-            <DayCell
-              key={idx}
-              day={day}
-              isCurrentMonth={isCurrentMonth}
+    <>
+      <SurfacePanel className="flex flex-1 flex-col min-h-0 overflow-hidden">
+        {/* 요일 헤더 */}
+        <div className="grid grid-cols-7 shrink-0 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)]">
+          {weekdayHeaders.map((day) => (
+            <div
+              key={day}
+              className={cn(
+                'py-1.5 text-center font-semibold tracking-wider border-r border-[var(--ct-border-hairline)] last:border-r-0',
+                fontClasses.weekdayHeader,
+                day === '일'
+                  ? 'text-[var(--ct-danger)]'
+                  : day === '토' && showSaturdayBlue
+                    ? 'text-[var(--ct-accent)]'
+                    : 'text-[var(--ct-text-muted)]',
+              )}
             >
-              <div className="flex justify-between items-start mb-0.5 md:mb-3">
-                <div className="flex flex-col gap-0 max-w-[70%]">
-                  <span className={`${fontClasses.holidayName} font-semibold text-red-400 truncate leading-[1.1] md:leading-normal mt-[1px] md:mt-0`}>
-                    {holidayName && !showHolidaysAsTags && holidayName}
-                  </span>
-                  {otherTerms && (
-                    <span className={`${fontClasses.otherTerms} font-medium text-muted-foreground truncate leading-[1.1] md:leading-tight`}>
-                      {otherTerms}
-                    </span>
-                  )}
-                </div>
-                <span className={`${fontClasses.dateNumber} font-bold w-3.5 h-3.5 md:w-8 md:h-8 flex items-center justify-center rounded-full shrink-0 ${isToday ? 'bg-sky-600 text-white shadow-sm md:shadow-lg shadow-sky-500/40' : isHolidayDay || day.getDay() === 0 ? 'text-red-500' : (showSaturdayBlue && day.getDay() === 6) ? 'text-blue-500' : 'text-foreground'
-                  }`}>
-                  {day.getDate()}
-                </span>
-              </div>
+              {day}
+            </div>
+          ))}
+        </div>
 
-              <div className="space-y-1.5 flex-1 overflow-hidden">
-                {holidayName && showHolidaysAsTags && (
-                  <div className={`group relative flex items-stretch rounded-sm md:rounded-r-lg ${fontClasses.holidayTag} transition-all overflow-hidden bg-red-50 text-red-600`}>
-                    <div className="hidden md:block w-[3px] shrink-0 rounded-l-lg bg-red-500" />
-                    <div className="flex-1 flex flex-col px-[2px] py-[1px] md:px-2.5 md:py-1.5 min-w-0">
-                      <span className="font-semibold truncate pr-0.5 tracking-tighter md:tracking-normal leading-tight md:leading-normal">{holidayName}</span>
-                    </div>
+        {/* 월간 격자 */}
+        <div className="grid flex-1 min-h-0 grid-cols-7 auto-rows-fr overflow-y-auto">
+          {days.map((day, idx) => {
+            const isCurrentMonth = day.getFullYear() === year && day.getMonth() === month
+            const dateStr = fastDateKey(day)
+            const isToday = dateStr === todayKey
+            const dayEvents = eventsByDay.get(dateStr) ?? EMPTY_EVENTS
+
+            const specialDays = specialDaysMap[dateStr] || []
+
+            const holidays = specialDays.filter((d) => d.type === 'holiday')
+            const nationalDays = specialDays.filter((d) => d.type === 'national')
+            const anniversaries = specialDays.filter((d) => d.type === 'anniversary')
+            const traditionalTerms = specialDays.filter((d) => d.type === 'traditional')
+
+            const isHolidayDay = showHolidays && holidays.some((d) => d.isHoliday)
+            const holidayName = showHolidays && holidays.length > 0 ? holidays[0].name : null
+
+            const otherTerms = [
+              showNationalDays ? nationalDays.map((d) => d.name) : [],
+              showAnniversaries ? anniversaries.map((d) => d.name) : [],
+              showTraditionalTerms ? traditionalTerms.map((d) => d.name) : [],
+            ]
+              .flat()
+              .join(', ')
+
+            const maxVisible = holidayName && showHolidaysAsTags ? 2 : 3
+            const visibleEvents = dayEvents.slice(0, maxVisible)
+            const overflowCount = dayEvents.length - maxVisible
+
+            return (
+              <DayCell key={idx} isCurrentMonth={isCurrentMonth}>
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    {holidayName && !showHolidaysAsTags && (
+                      <span
+                        className={cn(
+                          'truncate font-semibold leading-tight text-[var(--ct-danger)]',
+                          fontClasses.holidayName,
+                        )}
+                      >
+                        {holidayName}
+                      </span>
+                    )}
+                    {otherTerms && (
+                      <span
+                        className={cn(
+                          'truncate font-medium leading-tight text-[var(--ct-text-muted)]',
+                          fontClasses.otherTerms,
+                        )}
+                      >
+                        {otherTerms}
+                      </span>
+                    )}
                   </div>
-                )}
-                {dayEvents.slice(0, (holidayName && showHolidaysAsTags) ? 2 : 3).map(event => {
-                  return (
+                  <span
+                    className={cn(
+                      'inline-grid size-5 md:size-6 shrink-0 place-items-center rounded-full font-bold ct-tnum',
+                      fontClasses.dateNumber,
+                      isToday
+                        ? 'bg-[var(--ct-accent)] text-[var(--ct-accent-fg)]'
+                        : isHolidayDay || day.getDay() === 0
+                          ? 'text-[var(--ct-danger)]'
+                          : showSaturdayBlue && day.getDay() === 6
+                            ? 'text-[var(--ct-accent)]'
+                            : 'text-[var(--ct-text-primary)]',
+                    )}
+                  >
+                    {day.getDate()}
+                  </span>
+                </div>
+
+                <div className="flex-1 space-y-1 overflow-hidden">
+                  {holidayName && showHolidaysAsTags && (
                     <div
-                      key={event.id}
-                      onClick={(e) => { e.stopPropagation(); onEventClick(event); }}
-                      className={`group relative flex items-stretch rounded-sm md:rounded-r-lg ${fontClasses.eventTitle} transition-all md:hover:scale-[1.02] overflow-hidden cursor-pointer shadow-sm`}
-                      style={{ backgroundColor: getEventBgColor(event) }}
+                      className={cn(
+                        'flex items-center overflow-hidden rounded-[4px] border-l-[2.5px] border-l-[var(--ct-danger)] bg-[var(--ct-danger-soft)] px-1.5 py-0.5 text-[var(--ct-danger)]',
+                        fontClasses.holidayTag,
+                      )}
                     >
-                      {/* 좌측 accent bar */}
-                      <div
-                        className="hidden md:block w-[3px] shrink-0 rounded-l-lg"
-                        style={{ background: getEventBarGradient(event) }}
-                      />
-                      <div className="flex-1 flex flex-col px-[3px] py-[2px] md:px-2.5 md:py-1.5 min-w-0 min-h-[18px]">
-                        <span className="font-semibold text-foreground truncate pr-0.5 leading-[1.1] tracking-tighter md:tracking-normal md:leading-normal">
+                      <span className="min-w-0 flex-1 truncate font-semibold leading-tight">
+                        {holidayName}
+                      </span>
+                    </div>
+                  )}
+
+                  {visibleEvents.map((event) => {
+                    const primaryHex = normalizeCategoryColor(getEventPrimaryColor(event))
+                    const tintVars = getCategoryTintVars(primaryHex, 'var(--ct-bg-canvas)', 11)
+
+                    return (
+                      <button
+                        key={event.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onEventClick(event)
+                        }}
+                        style={{ ...tintVars, backgroundColor: 'var(--item-bg-soft)' }}
+                        className={cn(
+                          'flex w-full items-stretch overflow-hidden rounded-[4px] text-left transition-opacity hover:opacity-85 cursor-pointer',
+                          fontClasses.eventTitle,
+                        )}
+                      >
+                        <span
+                          className="w-[2.5px] shrink-0"
+                          style={{ background: getEventBarGradient(event) }}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 truncate px-1.5 py-[2px] font-medium text-[var(--ct-text-primary)] leading-tight">
                           {event.title}
                         </span>
-                      </div>
-                    </div>
-                  )
-                })}
+                      </button>
+                    )
+                  })}
 
-                {dayEvents.length > ((holidayName && showHolidaysAsTags) ? 2 : 3) && (
-                  <button
-                    className={`w-full mt-0 md:mt-1.5 text-center px-1 py-[2px] md:px-2 md:py-1 ${fontClasses.moreButton} font-bold text-muted-foreground bg-muted/80 rounded-sm md:rounded-md min-h-[18px] cursor-default`}
-                  >
-                    + {dayEvents.length - ((holidayName && showHolidaysAsTags) ? 2 : 3)}
-                  </button>
-                )}
-              </div>
-            </DayCell>
-          )
-        })}
-      </div>
-    </div>
+                  {overflowCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setOverflowDay({ date: day, events: dayEvents })
+                      }}
+                      className={cn(
+                        'inline-flex w-full items-center justify-center rounded-[4px] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-[2px] font-semibold text-[var(--ct-accent)] hover:bg-[var(--ct-accent-soft)] whitespace-nowrap ct-tnum transition-colors cursor-pointer',
+                        fontClasses.moreButton,
+                      )}
+                    >
+                      +{overflowCount} 더보기
+                    </button>
+                  )}
+                </div>
+              </DayCell>
+            )
+          })}
+        </div>
+      </SurfacePanel>
+
+      {/* DEF-05: +N 더보기 날짜 전체 학사일정 Sheet */}
+      <Sheet
+        open={Boolean(overflowDay)}
+        onOpenChange={(open) => {
+          if (!open) setOverflowDay(null)
+        }}
+      >
+        <SheetContent side="right" className="p-0 flex flex-col">
+          <SheetHeader>
+            <SheetTitle className="font-display ct-tnum">
+              {overflowDay
+                ? format(overflowDay.date, 'yyyy년 M월 d일 (EEEE)', { locale: ko })
+                : ''}
+            </SheetTitle>
+            <SheetDescription className="ct-tnum">
+              총 {overflowDay?.events.length ?? 0}건의 학사일정 · 항목을 눌러 상세 확인 및 내 캘린더에 추가하세요.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
+            {overflowDay?.events.map((ev) => {
+              const hex = normalizeCategoryColor(getEventPrimaryColor(ev))
+              const badgeStyle = getCategoryBadgeStyle(hex)
+              const categoryName = ev.categories?.[0]?.name
+
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => {
+                    setOverflowDay(null)
+                    onEventClick(ev)
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-3 py-2.5 text-left transition-colors hover:border-[var(--ct-border-strong)] hover:bg-[var(--ct-bg-hover)] cursor-pointer"
+                >
+                  <span
+                    className="h-5 w-[3px] shrink-0 rounded-full"
+                    style={{ background: getEventBarGradient(ev) }}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ct-text-primary)]">
+                    {ev.title}
+                  </span>
+                  {categoryName && (
+                    <Badge style={badgeStyle} className="whitespace-nowrap shrink-0">
+                      {categoryName}
+                    </Badge>
+                  )}
+                  <UiIcon
+                    name="chevronRight"
+                    size={14}
+                    className="shrink-0 text-[var(--ct-text-muted)]"
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   )
 })

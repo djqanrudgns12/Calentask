@@ -2,25 +2,25 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { UiIcon } from '@/components/system'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { setYear, setMonth, getYear, getMonth } from 'date-fns'
-import { ChevronDown } from 'lucide-react'
 
 interface DatePickerPopoverProps {
   children: React.ReactNode
 }
 
 export function DatePickerPopover({ children }: DatePickerPopoverProps) {
-  const currentDate = useCalendarStore(s => s.currentDate)
-  const viewMode = useCalendarStore(s => s.viewMode)
-  const setCurrentDate = useCalendarStore(s => s.setCurrentDate)
-  const semesterYear = useCalendarStore(s => s.semesterYear)
-  const semesterTerm = useCalendarStore(s => s.semesterTerm)
-  const setSemesterYear = useCalendarStore(s => s.setSemesterYear)
-  const setSemesterTerm = useCalendarStore(s => s.setSemesterTerm)
+  const currentDate = useCalendarStore((s) => s.currentDate)
+  const viewMode = useCalendarStore((s) => s.viewMode)
+  const setCurrentDate = useCalendarStore((s) => s.setCurrentDate)
+  const semesterYear = useCalendarStore((s) => s.semesterYear)
+  const semesterTerm = useCalendarStore((s) => s.semesterTerm)
+  const setSemesterYear = useCalendarStore((s) => s.setSemesterYear)
+  const setSemesterTerm = useCalendarStore((s) => s.setSemesterTerm)
 
   const [open, setOpen] = useState(false)
-  
+
   const currentY = viewMode === 'semester' ? semesterYear : getYear(currentDate)
   const currentM = viewMode === 'semester' ? null : getMonth(currentDate)
 
@@ -34,7 +34,7 @@ export function DatePickerPopover({ children }: DatePickerPopoverProps) {
       setSelectedYear(currentY)
       setTimeout(() => {
         if (yearScrollRef.current) {
-          const activeEl = yearScrollRef.current.querySelector('.active-year') as HTMLElement
+          const activeEl = yearScrollRef.current.querySelector('.active-year') as HTMLElement | null
           if (activeEl) {
             activeEl.scrollIntoView({ block: 'center', behavior: 'smooth' })
           }
@@ -59,78 +59,89 @@ export function DatePickerPopover({ children }: DatePickerPopoverProps) {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      {/* @base-ui/react의 PopoverTrigger는 asChild가 없으므로 render prop 없이 직접 내용을 넣음 */}
-      <PopoverTrigger
-        className="flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-xl hover:bg-card/50 transition-colors group outline-none cursor-pointer"
-      >
-        <h2 className="text-lg sm:text-xl md:text-2xl font-extrabold tracking-tight text-foreground">
+      <PopoverTrigger className="group inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] px-2 transition-colors hover:bg-[var(--ct-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] cursor-pointer whitespace-nowrap shrink-0">
+        <h2 className="font-display text-[15px] sm:text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
           {children}
         </h2>
-        <ChevronDown className="w-5 h-5 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
+        <UiIcon
+          name="chevronDown"
+          size={14}
+          className="text-[var(--ct-text-muted)] transition-colors group-hover:text-[var(--ct-text-primary)] shrink-0"
+        />
       </PopoverTrigger>
-      
-      <PopoverContent className="w-80 p-0 rounded-2xl shadow-xl border border-border overflow-hidden" align="center" sideOffset={8}>
-        <div className="flex h-[280px]">
-          {/* Left: Year Scroll */}
-          <div 
+
+      <PopoverContent className="w-[300px] p-0 overflow-hidden" align="center" sideOffset={6}>
+        <div className="flex h-[264px]">
+          {/* 좌측: 연도 스크롤 */}
+          <div
             ref={yearScrollRef}
-            className="w-1/3 border-r border-border overflow-y-auto hide-scrollbar bg-muted/50 py-2"
+            className="w-1/3 border-r border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] overflow-y-auto hide-scrollbar py-1.5"
           >
-            {years.map(y => (
-              <button
-                key={y}
-                onClick={() => setSelectedYear(y)}
-                className={`w-full py-2.5 text-center text-sm font-semibold transition-colors ${
-                  selectedYear === y 
-                    ? 'text-blue-600 bg-blue-50 active-year' 
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`}
-              >
-                {y}년
-              </button>
-            ))}
+            {years.map((y) => {
+              const isSelected = selectedYear === y
+              return (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => setSelectedYear(y)}
+                  className={`w-full py-2 text-center text-[12.5px] ct-tnum whitespace-nowrap transition-colors ${
+                    isSelected
+                      ? 'active-year bg-[var(--ct-accent-soft)] font-semibold text-[var(--ct-accent)]'
+                      : 'font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
+                  }`}
+                >
+                  {y}년
+                </button>
+              )
+            })}
           </div>
 
-          {/* Right: Months or Semester Grid */}
-          <div className="w-2/3 p-4 bg-card flex flex-col justify-center">
+          {/* 우측: 월 / 학기 그리드 */}
+          <div className="w-2/3 p-3 bg-[var(--ct-bg-canvas)] flex flex-col justify-center">
             {viewMode === 'semester' ? (
-              <div className="flex flex-col space-y-3">
-                <button 
+              <div className="flex flex-col gap-2.5">
+                <button
+                  type="button"
                   onClick={() => handleSemesterSelect(1)}
-                  className={`py-5 rounded-xl font-bold text-lg transition-all ${
+                  className={`py-4 px-3 rounded-[var(--ct-radius-card)] border text-[13.5px] font-semibold ct-tnum whitespace-nowrap transition-colors ${
                     selectedYear === semesterYear && semesterTerm === 1
-                      ? 'bg-blue-600 text-white shadow-md'
-                      : 'bg-muted text-foreground hover:bg-muted'
+                      ? 'border-[var(--ct-accent)] bg-[var(--ct-accent)] text-[var(--ct-accent-fg)] shadow-[var(--ct-shadow-xs)]'
+                      : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]'
                   }`}
                 >
                   1학기 (3월~8월)
                 </button>
-                <button 
+                <button
+                  type="button"
                   onClick={() => handleSemesterSelect(2)}
-                  className={`py-5 rounded-xl font-bold text-lg transition-all ${
+                  className={`py-4 px-3 rounded-[var(--ct-radius-card)] border text-[13.5px] font-semibold ct-tnum whitespace-nowrap transition-colors ${
                     selectedYear === semesterYear && semesterTerm === 2
-                      ? 'bg-blue-600 text-white shadow-md'
-                      : 'bg-muted text-foreground hover:bg-muted'
+                      ? 'border-[var(--ct-accent)] bg-[var(--ct-accent)] text-[var(--ct-accent-fg)] shadow-[var(--ct-shadow-xs)]'
+                      : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]'
                   }`}
                 >
                   2학기 (9월~2월)
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-2 h-full">
-                {Array.from({ length: 12 }, (_, i) => (
-                  <button
-                    key={i}
-                    onClick={() => handleMonthSelect(i)}
-                    className={`rounded-xl text-sm font-semibold transition-all ${
-                      selectedYear === currentY && currentM === i
-                        ? 'bg-blue-600 text-white shadow-md'
-                        : 'bg-muted text-foreground hover:bg-muted'
-                    }`}
-                  >
-                    {i + 1}월
-                  </button>
-                ))}
+              <div className="grid grid-cols-3 gap-1.5 h-full">
+                {Array.from({ length: 12 }, (_, i) => {
+                  const isActive = selectedYear === currentY && currentM === i
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => handleMonthSelect(i)}
+                      className={`rounded-[var(--ct-radius-control)] border text-[12.5px] font-semibold ct-tnum whitespace-nowrap transition-colors ${
+                        isActive
+                          ? 'border-[var(--ct-accent)] bg-[var(--ct-accent)] text-[var(--ct-accent-fg)] shadow-[var(--ct-shadow-xs)]'
+                          : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]'
+                      }`}
+                    >
+                      {i + 1}월
+                    </button>
+                  )
+                })}
               </div>
             )}
           </div>

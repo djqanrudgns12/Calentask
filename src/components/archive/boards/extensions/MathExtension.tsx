@@ -1,12 +1,14 @@
 import { Node, mergeAttributes } from '@tiptap/core';
-import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react';
+import { ReactNodeViewRenderer, NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { Sigma } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
-const MathComponent = (props: any) => {
-  const equation = props.node.attrs.equation || '';
+const MathComponent = (props: ReactNodeViewProps) => {
+  const equation = String(props.node.attrs.equation || '');
   const [inputEq, setInputEq] = useState(equation);
   const [isEditing, setIsEditing] = useState(!equation);
   const katexRef = useRef<HTMLDivElement>(null);
@@ -25,8 +27,8 @@ const MathComponent = (props: any) => {
   }, [equation, isEditing]);
 
   const handleSave = () => {
-    if (inputEq) {
-      props.updateAttributes({ equation: inputEq });
+    if (inputEq.trim()) {
+      props.updateAttributes({ equation: inputEq.trim() });
       setIsEditing(false);
     }
   };
@@ -34,44 +36,67 @@ const MathComponent = (props: any) => {
   return (
     <NodeViewWrapper className="my-4" data-type="custom-math">
       {isEditing ? (
-        <div className="flex flex-col gap-2 p-4 bg-muted border border-border rounded-lg shadow-sm">
+        <div className="flex flex-col gap-2.5 p-3.5 bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-card)]">
           <div className="flex gap-2 items-center">
-            <Sigma className="w-5 h-5 text-muted-foreground" />
-            <input 
+            <Sigma className="w-4 h-4 text-[var(--ct-text-muted)] shrink-0" />
+            <Input
               autoFocus
               type="text"
               value={inputEq}
               onChange={(e) => setInputEq(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleSave() }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSave();
+              }}
               placeholder="KaTeX 수식을 입력하고 Enter를 누르세요 (예: E = mc^2)"
-              className="flex-1 bg-card border border-border rounded px-3 py-1.5 outline-none text-sm text-foreground"
+              className="flex-1 font-mono text-[13px]"
             />
-            <button onClick={handleSave} className="text-xs font-bold text-indigo-600 px-3 py-1.5 bg-indigo-50 rounded hover:bg-indigo-100">저장</button>
+            <Button
+              type="button"
+              size="sm"
+              variant="accent"
+              onClick={handleSave}
+              className="whitespace-nowrap shrink-0"
+            >
+              저장
+            </Button>
           </div>
           {inputEq && (
-            <div className="p-3 bg-card border border-border rounded text-center mt-2 overflow-x-auto min-h-[40px]" 
-                 ref={(el) => {
-                   if (el) {
-                     try {
-                       katex.render(inputEq, el, { throwOnError: false, displayMode: true });
-                     } catch(e) {}
-                   }
-                 }} 
+            <div
+              className="p-3 bg-[var(--ct-bg-canvas)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] text-center overflow-x-auto min-h-[40px]"
+              ref={(el) => {
+                if (el) {
+                  try {
+                    katex.render(inputEq, el, { throwOnError: false, displayMode: true });
+                  } catch {
+                    // 미리보기 중 잘못된 수식 구문은 무시
+                  }
+                }
+              }}
             />
           )}
         </div>
       ) : (
-        <div 
-          className="relative group overflow-x-auto rounded-xl border border-transparent hover:border-border hover:bg-muted p-4 min-h-[60px] flex items-center justify-center cursor-pointer transition-colors" 
-          onClick={() => setIsEditing(true)}
+        <div
+          className="relative group overflow-x-auto rounded-[var(--ct-radius-card)] border border-transparent hover:border-[var(--ct-border-hairline)] hover:bg-[var(--ct-bg-well)] p-4 min-h-[60px] flex items-center justify-center cursor-pointer transition-colors"
+          onClick={() => {
+            setInputEq(equation);
+            setIsEditing(true);
+          }}
         >
-          <div ref={katexRef} className="w-full text-center" />
-          <button 
-            onClick={(e) => { e.stopPropagation(); setIsEditing(true); }} 
-            className="absolute top-2 right-2 p-1.5 bg-card shadow-sm border border-border rounded-md opacity-0 group-hover:opacity-100 transition-opacity text-xs font-semibold text-foreground hover:bg-muted z-10"
+          <div ref={katexRef} className="w-full text-center text-[var(--ct-text-primary)]" />
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              setInputEq(equation);
+              setIsEditing(true);
+            }}
+            className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-[var(--ct-shadow-xs)] z-10 whitespace-nowrap shrink-0"
           >
             수정
-          </button>
+          </Button>
         </div>
       )}
     </NodeViewWrapper>
@@ -85,18 +110,12 @@ export const CustomMath = Node.create({
 
   addAttributes() {
     return {
-      equation: {
-        default: '',
-      },
+      equation: { default: '' },
     };
   },
 
   parseHTML() {
-    return [
-      {
-        tag: 'div[data-type="custom-math"]',
-      },
-    ];
+    return [{ tag: 'div[data-type="custom-math"]' }];
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -106,16 +125,18 @@ export const CustomMath = Node.create({
   addNodeView() {
     return ReactNodeViewRenderer(MathComponent);
   },
-  
+
   addCommands() {
     return {
-      setCustomMath: () => ({ commands }: any) => {
-        return commands.insertContent({
-          type: this.name,
-          attrs: { equation: '' },
-        });
-      },
-    } as any;
+      setCustomMath:
+        () =>
+        ({ commands }) => {
+          return commands.insertContent({
+            type: this.name,
+            attrs: { equation: '' },
+          });
+        },
+    };
   },
 });
 

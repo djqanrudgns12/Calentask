@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
 import { QueryProvider } from "@/providers/QueryProvider";
 import { Toaster } from "sonner";
@@ -7,24 +6,22 @@ import { GlobalShortcutsProvider } from "@/providers/GlobalShortcutsProvider";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
 import { APP_VERSION } from "@/lib/appVersion";
-
-const customFont = localFont({
-  src: "./fonts/RIDIBatang.otf",
-  variable: "--font-sans",
-  display: "swap",
-});
+import { ctFontVariables } from "@/lib/fonts";
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#ffffff",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#141517" },
+  ],
 };
 
 export const metadata: Metadata = {
   title: "Calentask",
-  description: "통합 캘린더 애플리케이션",
+  description: "올인원 일정 및 지식 워크스페이스",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -42,8 +39,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className={customFont.variable} suppressHydrationWarning>
-      <body className={`antialiased font-sans`}>
+    <html lang="ko" className={ctFontVariables} suppressHydrationWarning>
+      <body className="antialiased font-sans bg-[var(--ct-bg-canvas)] text-[var(--ct-text-primary)]">
         <script dangerouslySetInnerHTML={{
           __html: `
             window.deferredPWAEvent = null;
@@ -66,7 +63,7 @@ export default function RootLayout({
             {children}
           </QueryProvider>
           <GlobalShortcutsProvider />
-          <Toaster position="bottom-center" richColors />
+          <Toaster position="bottom-center" />
         </ThemeProvider>
       </body>
     </html>

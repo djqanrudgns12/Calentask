@@ -1613,7 +1613,7 @@ export async function getSyncedActivitiesTreeAction() {
       const calName = calId === defaultCalId ? defaultCalName : (calId.split('@')[0] || calId)
       tree[calId] = {
         calendarName: calName,
-        calendarColor: 'bg-emerald-500', // Default color, can be mapped if stored
+        calendarColor: '#2e8b6e', // Default color, can be mapped if stored
         categories: {}
       }
     }
@@ -1655,13 +1655,13 @@ export async function getCleanedSyncTimelineAction() {
   // 정제 로직
   return (data || []).map(log => {
     let title = log.activity_title || '동기화 이벤트'
-    let icon = '🔄'
+    let icon = 'refresh'
     let type = 'UPDATE'
     let isError = log.action === 'ERROR' || log.action === 'FAILED'
     let message = log.error_message || ''
 
     if (log.action === 'BATCH_SYNC') {
-      icon = '✨'
+      icon = 'sparkles'
       type = 'BATCH'
       title = '일괄 동기화 완료'
       const match = (log.activity_title || '').match(/(\d+)건 생성, (\d+)건 업데이트, (\d+)건 실패/)
@@ -1676,15 +1676,15 @@ export async function getCleanedSyncTimelineAction() {
         message = log.activity_title
       }
     } else if (log.action === 'CREATED') {
-      icon = '➕'
+      icon = 'plus'
       type = 'CREATE'
       title = `새로운 연동: ${log.activity_title}`
     } else if (log.action === 'DELETED') {
-      icon = '🗑️'
+      icon = 'trash'
       type = 'DELETE'
       title = `연동 해제: ${log.activity_title}`
     } else if (isError) {
-      icon = '❌'
+      icon = 'alert'
       title = `연동 실패: ${log.activity_title || '알 수 없는 오류'}`
     }
 
