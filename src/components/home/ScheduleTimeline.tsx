@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react'
 import { format, parseISO, isValid, isSameDay } from 'date-fns'
 import { ko } from 'date-fns/locale'
+import { fastDateKey } from '@/lib/calendarUtils'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import type { Activity } from '@/app/actions/calendar'
 import {
@@ -100,7 +101,7 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
     events.forEach((e) => {
       const d = parseISO(e.start_time)
       if (!isValid(d)) return
-      const dateKey = format(d, 'yyyy-MM-dd')
+      const dateKey = fastDateKey(d)
       if (!groups[dateKey]) groups[dateKey] = []
       groups[dateKey].push(e)
     })

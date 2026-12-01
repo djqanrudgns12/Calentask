@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { formatDistanceToNow } from 'date-fns'
 import { ko } from 'date-fns/locale'
 import { Loader2 } from 'lucide-react'
@@ -57,6 +58,7 @@ export function TrashView() {
   const [confirmDeleteItem, setConfirmDeleteItem] = useState<TrashItem | null>(null)
   const [confirmEmptyOpen, setConfirmEmptyOpen] = useState(false)
   const [renderNowMs] = useState(() => Date.now())
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   // 앱 진입 시 30일 초과 항목 자동 정리
   useEffect(() => {
@@ -64,18 +66,35 @@ export function TrashView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const filteredItems =
-    activeFilter === 'all'
-      ? trashItems
-      : trashItems.filter((item) => item.type === activeFilter)
-
-  const typeCounts = trashItems.reduce(
-    (acc, item) => {
-      acc[item.type] = (acc[item.type] || 0) + 1
-      return acc
-    },
-    {} as Record<string, number>,
+  const filteredItems = useMemo(
+    () =>
+      activeFilter === 'all'
+        ? trashItems
+        : trashItems.filter((item) => item.type === activeFilter),
+    [activeFilter, trashItems],
   )
+
+  const typeCounts = useMemo(
+    () =>
+      trashItems.reduce(
+        (acc, item) => {
+          acc[item.type] = (acc[item.type] || 0) + 1
+          return acc
+        },
+        {} as Record<string, number>,
+      ),
+    [trashItems],
+  )
+
+  const shouldVirtualize = !isLoading && filteredItems.length > 40
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: shouldVirtualize ? filteredItems.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 92,
+    overscan: 6,
+  })
 
   const getDaysRemaining = (deletedAt: string) => {
     const deletedDate = new Date(deletedAt)
@@ -92,6 +111,84 @@ export function TrashView() {
       }
     }
     return item.subtitle
+  }
+
+  const renderTrashRow = (item: TrashItem, withBottomBorder = false) => {
+    const config = TYPE_CONFIG[item.type]
+    const daysRemaining = getDaysRemaining(item.deletedAt)
+    const subtitle = getSubtitleText(item)
+
+    return (
+      <HairlineRow
+        key={`${item.type}-${item.id}`}
+        className={`flex-col sm:flex-row sm:items-center gap-3 py-3 ${
+          withBottomBorder ? 'border-b border-[var(--ct-border-hairline)]' : 'border-b-0'
+        }`}
+      >
+        <div className="flex items-start gap-3 min-w-0 flex-1 w-full">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)]">
+            <UiIcon name={config.icon} size={16} />
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant={config.badgeVariant}>{config.label}</Badge>
+              {Boolean(item.meta?.hasRecurrence) && (
+                <Badge variant="accent">
+                  <UiIcon name="refresh" size={11} />
+                  반복 마스터
+                </Badge>
+              )}
+              <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                {daysRemaining}일 후 영구 삭제
+              </span>
+            </div>
+
+            <p className="min-w-0 truncate text-[14px] font-semibold text-[var(--ct-text-primary)]">
+              {item.title}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+              {subtitle && <span className="min-w-0 truncate">{subtitle}</span>}
+              {subtitle && <span aria-hidden="true">·</span>}
+              <span className="whitespace-nowrap shrink-0">
+                {formatDistanceToNow(new Date(item.deletedAt), {
+                  addSuffix: true,
+                  locale: ko,
+                })}{' '}
+                삭제됨
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* DEF-14: 복구·영구 삭제 버튼 상시 노출 (hover 전용 숨김 제거) */}
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => handleRestore(item)}
+            disabled={isRestoring}
+            className="flex-1 sm:flex-none whitespace-nowrap shrink-0"
+          >
+            <UiIcon name="restore" size={13} />
+            복구
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={() => setConfirmDeleteItem(item)}
+            disabled={isHardDeleting}
+            className="flex-1 sm:flex-none whitespace-nowrap shrink-0"
+          >
+            <UiIcon name="trash" size={13} />
+            영구 삭제
+          </Button>
+        </div>
+      </HairlineRow>
+    )
   }
 
   return (
@@ -177,7 +274,10 @@ export function TrashView() {
         </div>
 
         {/* 목록 */}
-        <div className="px-4 py-1">
+        <div
+          ref={scrollRef}
+          className={shouldVirtualize ? 'max-h-[68vh] overflow-y-auto px-4 py-1' : 'px-4 py-1'}
+        >
           {isLoading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-[var(--ct-text-muted)]">
               <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
@@ -193,83 +293,32 @@ export function TrashView() {
               }
               description="삭제된 항목이 이곳에 안전하게 보관됩니다."
             />
-          ) : (
-            <div className="divide-y divide-[var(--ct-border-hairline)]">
-              {filteredItems.map((item) => {
-                const config = TYPE_CONFIG[item.type]
-                const daysRemaining = getDaysRemaining(item.deletedAt)
-                const subtitle = getSubtitleText(item)
-
+          ) : shouldVirtualize ? (
+            <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                const item = filteredItems[virtualRow.index]
+                if (!item) return null
                 return (
-                  <HairlineRow
+                  <div
                     key={`${item.type}-${item.id}`}
-                    className="flex-col sm:flex-row sm:items-center gap-3 py-3 border-b-0"
+                    data-index={virtualRow.index}
+                    ref={rowVirtualizer.measureElement}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
                   >
-                    <div className="flex items-start gap-3 min-w-0 flex-1 w-full">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)]">
-                        <UiIcon name={config.icon} size={16} />
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant={config.badgeVariant}>{config.label}</Badge>
-                          {Boolean(item.meta?.hasRecurrence) && (
-                            <Badge variant="accent">
-                              <UiIcon name="refresh" size={11} />
-                              반복 마스터
-                            </Badge>
-                          )}
-                          <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
-                            {daysRemaining}일 후 영구 삭제
-                          </span>
-                        </div>
-
-                        <p className="min-w-0 truncate text-[14px] font-semibold text-[var(--ct-text-primary)]">
-                          {item.title}
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--ct-text-muted)] ct-tnum">
-                          {subtitle && <span className="min-w-0 truncate">{subtitle}</span>}
-                          {subtitle && <span aria-hidden="true">·</span>}
-                          <span className="whitespace-nowrap shrink-0">
-                            {formatDistanceToNow(new Date(item.deletedAt), {
-                              addSuffix: true,
-                              locale: ko,
-                            })}{' '}
-                            삭제됨
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* DEF-14: 복구·영구 삭제 버튼 상시 노출 (hover 전용 숨김 제거) */}
-                    <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleRestore(item)}
-                        disabled={isRestoring}
-                        className="flex-1 sm:flex-none whitespace-nowrap shrink-0"
-                      >
-                        <UiIcon name="restore" size={13} />
-                        복구
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => setConfirmDeleteItem(item)}
-                        disabled={isHardDeleting}
-                        className="flex-1 sm:flex-none whitespace-nowrap shrink-0"
-                      >
-                        <UiIcon name="trash" size={13} />
-                        영구 삭제
-                      </Button>
-                    </div>
-                  </HairlineRow>
+                    {renderTrashRow(item, virtualRow.index < filteredItems.length - 1)}
+                  </div>
                 )
               })}
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--ct-border-hairline)]">
+              {filteredItems.map((item) => renderTrashRow(item))}
             </div>
           )}
         </div>

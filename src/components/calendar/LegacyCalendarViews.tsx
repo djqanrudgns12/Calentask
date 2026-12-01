@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { endOfWeek, startOfWeek } from 'date-fns'
+import { useShallow } from 'zustand/react/shallow'
 import type { Activity } from '@/app/actions/calendar'
 import { DEFAULT_CATEGORY_HEX } from '@/config/palette'
 import { useActivities } from '@/hooks/useCalendarQueries'
@@ -18,29 +19,45 @@ interface LegacyCalendarViewsProps {
   currentDate: Date
 }
 
-export function LegacyCalendarViews({ viewMode, currentDate }: LegacyCalendarViewsProps) {
+export const LegacyCalendarViews = React.memo(function LegacyCalendarViews({
+  viewMode,
+  currentDate,
+}: LegacyCalendarViewsProps) {
   const semesterYear = useCalendarStore(state => state.semesterYear)
   const semesterTerm = useCalendarStore(state => state.semesterTerm)
   const weekStartsOn = useCalendarStore(state => state.weekStartsOn)
   const activeCategories = useCalendarStore(state => state.activeCategories)
   const selectedDaySummary = useCalendarStore(state => state.selectedDaySummary)
-  const { tasks, fetchTasks, isInitialized } = useAgendaStore()
+  const { tasks, fetchTasks, isInitialized } = useAgendaStore(
+    useShallow(state => ({
+      tasks: state.tasks,
+      fetchTasks: state.fetchTasks,
+      isInitialized: state.isInitialized,
+    }))
+  )
 
-  const monthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
-  const monthEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0)
-  const semesterStart = new Date(semesterYear, semesterTerm === 1 ? 2 : 8, 1)
-  // 2학기는 다음 해 2월 말일까지(윤년 2월 29일 포함). 일자 0은 앞 달의 말일이다.
-  const semesterEnd = semesterTerm === 1
-    ? new Date(semesterYear, 7, 31)
-    : new Date(semesterYear + 1, 2, 0)
-  const queryStart = viewMode === 'semester'
-    ? startOfWeek(semesterStart, { weekStartsOn })
-    : startOfWeek(monthStart, { weekStartsOn })
-  const queryEnd = viewMode === 'semester'
-    ? endOfWeek(semesterEnd, { weekStartsOn })
-    : endOfWeek(monthEnd, { weekStartsOn })
-  const startDateStr = queryStart.toISOString()
-  const endDateStr = queryEnd.toISOString()
+  const currentYear = currentDate.getFullYear()
+  const currentMonth = currentDate.getMonth()
+  const { startDateStr, endDateStr } = useMemo(() => {
+    const monthStart = new Date(currentYear, currentMonth, 1)
+    const monthEnd = new Date(currentYear, currentMonth + 1, 0)
+    const semesterStart = new Date(semesterYear, semesterTerm === 1 ? 2 : 8, 1)
+    // 2학기는 다음 해 2월 말일까지(윤년 2월 29일 포함). 일자 0은 앞 달의 말일이다.
+    const semesterEnd = semesterTerm === 1
+      ? new Date(semesterYear, 7, 31)
+      : new Date(semesterYear + 1, 2, 0)
+    const queryStart = viewMode === 'semester'
+      ? startOfWeek(semesterStart, { weekStartsOn })
+      : startOfWeek(monthStart, { weekStartsOn })
+    const queryEnd = viewMode === 'semester'
+      ? endOfWeek(semesterEnd, { weekStartsOn })
+      : endOfWeek(monthEnd, { weekStartsOn })
+    return {
+      startDateStr: queryStart.toISOString(),
+      endDateStr: queryEnd.toISOString(),
+    }
+  }, [currentMonth, currentYear, semesterTerm, semesterYear, viewMode, weekStartsOn])
+
   const { data: activities } = useActivities(startDateStr, endDateStr)
   const { data: anniversaries } = useAnniversaryOverlay(startDateStr, endDateStr)
 
@@ -65,17 +82,19 @@ export function LegacyCalendarViews({ viewMode, currentDate }: LegacyCalendarVie
       }
     }) as unknown as Activity[], [tasks])
 
+  const activeCategorySet = useMemo(() => new Set(activeCategories), [activeCategories])
+
   const events = useMemo(() => {
     const merged = [
       ...(activities ?? []),
       ...((anniversaries ?? []) as unknown as Activity[]),
       ...agendaEvents,
     ]
-    if (activeCategories.length === 0) return merged
+    if (activeCategorySet.size === 0) return merged
     return merged.filter(event => event.categories?.some(category => (
-      activeCategories.includes(category.id) || category.id === 'agenda-category'
+      activeCategorySet.has(category.id) || category.id === 'agenda-category'
     )))
-  }, [activities, activeCategories, agendaEvents, anniversaries])
+  }, [activities, activeCategorySet, agendaEvents, anniversaries])
 
   return (
     <>
@@ -92,4 +111,4 @@ export function LegacyCalendarViews({ viewMode, currentDate }: LegacyCalendarVie
       {selectedDaySummary && <DaySummarySheet events={events} />}
     </>
   )
-}
+})

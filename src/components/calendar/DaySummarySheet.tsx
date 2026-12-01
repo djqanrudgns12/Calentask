@@ -1,5 +1,6 @@
 'use client'
 
+import React, { useMemo } from 'react'
 import { format } from 'date-fns'
 import { ko } from 'date-fns/locale'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -22,15 +23,24 @@ interface DaySummarySheetProps {
   onEventOpen?: (event: Activity) => void
 }
 
-export function DaySummarySheet({ events, onEventOpen }: DaySummarySheetProps) {
+const EMPTY_DAY_EVENTS: Activity[] = []
+
+export const DaySummarySheet = React.memo(function DaySummarySheet({
+  events,
+  onEventOpen,
+}: DaySummarySheetProps) {
   const selectedDaySummary = useCalendarStore((s) => s.selectedDaySummary)
   const closeDaySummary = useCalendarStore((s) => s.closeDaySummary)
   const openEventDetail = useCalendarStore((s) => s.openEventDetail)
   const openAddEvent = useCalendarStore((s) => s.openAddEvent)
 
-  const dayEvents = selectedDaySummary
-    ? events.filter((e) => isEventOnDay(e, selectedDaySummary))
-    : []
+  const dayEvents = useMemo(
+    () =>
+      selectedDaySummary
+        ? events.filter((e) => isEventOnDay(e, selectedDaySummary))
+        : EMPTY_DAY_EVENTS,
+    [events, selectedDaySummary],
+  )
 
   const handleAddEvent = () => {
     if (!selectedDaySummary) return
@@ -192,4 +202,4 @@ export function DaySummarySheet({ events, onEventOpen }: DaySummarySheetProps) {
       )}
     </AnimatePresence>
   )
-}
+})

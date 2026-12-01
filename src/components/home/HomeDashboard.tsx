@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   format,
   startOfYesterday,
@@ -17,6 +17,8 @@ import {
   addMonths,
 } from 'date-fns'
 import { ko } from 'date-fns/locale'
+import { fastDateKey } from '@/lib/calendarUtils'
+import { filterAndSortHomeEvents } from '@/lib/homeEvents'
 import {
   useUserProfile,
   useActivities,
@@ -105,16 +107,16 @@ export function HomeDashboard() {
     if (!isInitialized) void fetchTasks()
   }, [fetchTasks, isInitialized])
 
-  const handleRangeChange = (range: TimelineRange) => {
+  const handleRangeChange = useCallback((range: TimelineRange) => {
     setSelectedRange(range)
     try {
       localStorage.setItem(RANGE_STORAGE_KEY, range)
     } catch {
       // 저장하지 못해도 이번 화면에는 반영된다.
     }
-  }
+  }, [])
 
-  const todayKey = format(new Date(), 'yyyy-MM-dd')
+  const todayKey = fastDateKey(new Date())
 
   const { todayStart, todayEnd } = useMemo(() => {
     const start = startOfToday()
@@ -224,48 +226,27 @@ export function HomeDashboard() {
       })
   }, [tasks, categoryById])
 
-  const filterAndSortEvents = (
-    activities: Activity[] | undefined,
-    anniversaries: unknown[] | undefined,
-    rangeStartIso: string,
-    rangeEndIso: string,
-  ) => {
-    const rangeStart = new Date(rangeStartIso)
-    const rangeEnd = new Date(rangeEndIso)
-
-    return [
-      ...(activities || []),
-      ...((anniversaries || []) as Activity[]),
-      ...agendaEvents,
-    ]
-      .filter((event) => {
-        const eventStart = new Date(event.start_time)
-        const eventEnd = event.end_time ? new Date(event.end_time) : eventStart
-
-        // 종료는 배타적이다(종일 일정은 다음 날 0시에 끝남). 어제 종일 일정이 오늘로 넘어오지 않게 '>'로 비교하고,
-        // 시작과 끝이 같은 0분 일정(마감 등)만 시작 시각으로 판단한다.
-        if (eventStart > rangeEnd) return false
-        if (eventEnd.getTime() === eventStart.getTime()) return eventStart >= rangeStart
-        return eventEnd > rangeStart
-      })
-      .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
-  }
-
   const timelineEvents = useMemo(
-    () => filterAndSortEvents(activitiesData, anniversaryEvents, dateStart, dateEnd),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () =>
+      filterAndSortHomeEvents(
+        activitiesData,
+        anniversaryEvents,
+        agendaEvents,
+        dateStart,
+        dateEnd,
+      ),
     [activitiesData, anniversaryEvents, agendaEvents, dateStart, dateEnd],
   )
 
   const todayEvents = useMemo(() => {
     if (selectedRange === 'today') return timelineEvents
-    return filterAndSortEvents(
+    return filterAndSortHomeEvents(
       todayActivitiesSeparate,
       todayAnniversariesSeparate,
+      agendaEvents,
       todayStart,
       todayEnd,
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     selectedRange,
     timelineEvents,
@@ -345,7 +326,10 @@ export function HomeDashboard() {
 
   const greeting = getGreeting()
   const userName = profile?.full_name || ''
-  const dateString = format(new Date(), 'yyyy년 M월 d일 EEEE', { locale: ko })
+  const dateString = useMemo(
+    () => format(new Date(`${todayKey}T00:00:00`), 'yyyy년 M월 d일 EEEE', { locale: ko }),
+    [todayKey],
+  )
 
   const summaryText = useMemo(() => {
     const parts: string[] = []
