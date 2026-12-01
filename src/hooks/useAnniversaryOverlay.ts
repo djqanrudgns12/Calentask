@@ -18,7 +18,8 @@ export function useAnniversaryOverlay(rangeStart: string, rangeEnd: string, enab
       const { data: anniversaries, error } = await supabase
         .from('anniversaries')
         .select('*')
-        .eq('user_id', userData.user.id);
+        .eq('user_id', userData.user.id)
+        .is('deleted_at', null);
 
       if (error) {
         console.error('Failed to fetch anniversaries:', error);
@@ -30,11 +31,13 @@ export function useAnniversaryOverlay(rangeStart: string, rangeEnd: string, enab
 
       const start = new Date(rangeStart);
       const end = new Date(rangeEnd);
-      let allOverlays: OverlayEvent[] = [];
+      const allOverlays: OverlayEvent[] = [];
 
       (anniversaries as Anniversary[]).forEach(ann => {
         const overlays = calculateOverlays(ann, start, end);
-        allOverlays = [...allOverlays, ...overlays];
+        if (overlays.length > 0) {
+          allOverlays.push(...overlays);
+        }
       });
 
       return allOverlays;

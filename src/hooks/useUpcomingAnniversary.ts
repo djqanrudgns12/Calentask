@@ -15,7 +15,8 @@ export function useUpcomingAnniversary() {
       const { data: anniversaries, error } = await supabase
         .from('anniversaries')
         .select('*')
-        .eq('user_id', userData.user.id);
+        .eq('user_id', userData.user.id)
+        .is('deleted_at', null);
 
       if (error || !anniversaries || anniversaries.length === 0) {
         return null;
@@ -28,14 +29,16 @@ export function useUpcomingAnniversary() {
       // 앞으로 1년치 검색
       const oneYearLater = addDays(today, 365);
       
-      let allOverlays: OverlayEvent[] = [];
+      const allOverlays: OverlayEvent[] = [];
       (anniversaries as Anniversary[]).forEach(ann => {
         // 사이드바 표시 여부 체크 (undefined면 true로 간주)
         if (ann.calculation_rule?.options?.show_in_sidebar === false) {
           return;
         }
         const overlays = calculateOverlays(ann, today, oneYearLater);
-        allOverlays = [...allOverlays, ...overlays];
+        if (overlays.length > 0) {
+          allOverlays.push(...overlays);
+        }
       });
 
       // 오늘 이후의 이벤트 중 가장 가까운 이벤트 찾기
