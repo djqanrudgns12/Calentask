@@ -109,7 +109,7 @@ export function buildShookshokQueries(
     multiIf(
       event = 'capture_completed', concat(coalesce(nullIf(toString(properties.kind), ''), 'region'), ':', coalesce(nullIf(toString(properties.output), ''), 'unknown'), ':', coalesce(nullIf(toString(properties.format), ''), 'png')),
       event = 'capture_quick_completed', concat('quick:', coalesce(nullIf(toString(properties.mode), ''), 'smart'), if(properties.fallback = true, ':fallback', '')),
-      event = 'capture_annot_used', concat('annot:', coalesce(nullIf(arrayStringConcat(properties.tools, ','), ''), 'none')),
+      event = 'capture_annot_used', concat('annot:', coalesce(nullIf(arrayStringConcat(JSONExtract(coalesce(nullIf(toString(properties.tools), ''), '[]'), 'Array(String)'), ','), ''), 'none')),
       event = 'draw_session_finished', concat(coalesce(nullIf(toString(properties.source), ''), 'draw'), ':strokes=', coalesce(nullIf(toString(properties.strokes_bucket), ''), '0'), if(properties.shape_corrected_auto = true, ':auto_shape', ''), if(properties.shape_suggest_accepted = true, ':suggest_ok', '')),
       event = 'board_session_finished', concat('tpl:', coalesce(nullIf(toString(properties.template), ''), 'white')),
       event = 'live_zoom_finished', concat('scale:', coalesce(nullIf(toString(properties.max_scale_bucket), ''), '1x'), if(properties.zoom_draw_used = true, ':to_draw', '')),

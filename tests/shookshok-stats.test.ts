@@ -92,6 +92,7 @@ test('buildShookshokQueries는 4개 bounded HogQL 쿼리와 필터 경계를 생
   assert.match(queries.breakdown, new RegExp(`LIMIT ${BREAKDOWN_LIMIT}$`));
   assert.match(queries.toolDetails, new RegExp(`LIMIT ${DETAIL_LIMIT}$`));
   assert.match(queries.toolDetails, /capture_completed/);
+  assert.match(queries.toolDetails, /JSONExtract\(coalesce\(nullIf\(toString\(properties\.tools\), ''\), '\[\]'\), 'Array\(String\)'\)/);
   assert.match(queries.toolDetails, /draw_session_finished/);
   assert.match(queries.toolDetails, /update_action/);
 });
