@@ -21,7 +21,7 @@
 | R3 | **PIN 확인이 실패하면 숫자판이 영구히 잠긴다**(`try/finally` 없음) ✓ | `src/components/archive/PinPadOverlay.tsx:97-119` | 아카이브·설정 | P0 |
 | R4 | **PIN 오버레이 이중 마운트.** `/archive/notes`는 레이아웃과 `ArchiveNotesView` 양쪽에서 `PinPadOverlay`를 연다 → 키 입력 1회에 확인 요청 2회 ✓ | `src/app/archive/layout.tsx:8`, `ArchiveNotesView.tsx:284` | 아카이브 | P0 |
 | R5 | **잠금 중에도 노트 본문을 불러와 그리고**, 상태 조회가 실패하면 **잠금 없이 열린다**(fail-open). 초기값도 `isPinLocked: false` ✓ | `PinPadOverlay.tsx:60-79,263-273`, `useArchiveStore.ts:132` | 아카이브 보안·성능 | P0 |
-| R6 | **아카이브 전체 노트를 `select('*')`로 최대 5,000행**(본문 JSONB 포함). `notes`·`archive_tabs`에 PK 외 인덱스 0개(✓ S0 실측). 운영 `notes`는 52행(평균 557B, 최대 1,730B)으로 현재 장애는 대용량 본문보다 R1·R3·R4·R7 복합 원인이 핵심이다 ✓ | `src/lib/archive-queries.ts:51-62`, `migrations/20260531000000_add_archive_notes_agenda.sql`, S0 실측(11.4절) | 아카이브 | P0 |
+| R6 | **아카이브 전체 노트를 `select('*')`로 최대 5,000행**(본문 JSONB 포함). `notes`·`archive_tabs`에 PK 외 인덱스 0개(✓ S0 실측). 운영 `notes`는 52행(평균 557B, 최대 1,730B)으로 현재 장애는 대용량 본문보다 R1·R3·R4·R7 복합 원인이 핵심이다 ✓ **(구현 중 정정: `prefetchArchive`→`fetchAllNotesDirect` 일괄 조회는 호출처 0건인 죽은 코드였다. 실제 경로는 탭별 `select('*')`이며 죽은 코드는 13절에서 제거했다.)** | `src/lib/archive-queries.ts:51-62`, `migrations/20260531000000_add_archive_notes_agenda.sql`, S0 실측(11.4절) | 아카이브 | P0 |
 | R7 | **저장 1회가 요청 4~5건으로 증폭.** 자기 저장이 Realtime으로 돌아와 탭 전체를 재조회. 실측 결과 **8개 테이블이 `REPLICA IDENTITY FULL`**, `pg_stat_statements` 누적 1위가 Realtime WAL 폴링(953,275회 / 누적 4,823,312ms ≈ 1.34시간)이다 ✓ | `CalendarClient.tsx` `db_realtime` `table: 'notes'`, `useArchiveStore.ts:430-453`, `migrations/20260626020000_enable_realtime.sql:50-51`, S0 실측 | 아카이브 · DB | P0 |
 | R8 | **활성 탭 본문 조회가 실패하면 탭 바 전체가 스켈레톤에 갇힌다**(`isPrefetched`가 `false`로 남음, 최대 15초+15초) ✓/△ | `useArchiveStore.ts` `fetchTabs`(`if (… !await get().fetchItems(…)) throw`), `ArchiveNotesView.tsx:295` | 아카이브 | P0 |
 | R9 | **스프레드시트가 DB에 저장되지 않는다**(localStorage만). 스토어가 바뀔 때마다 전체 동기 직렬화, 용량 초과 시 저장소 통째 삭제 ✓ | `useArchiveStore.ts:313-315,563-569,584-598` | 데이터 유실 | P0 |
@@ -222,7 +222,7 @@
   2. 4.4·3.3절 인덱스.
   3. 탭 목록 성공 즉시 `isPrefetched = true`로 탭 바를 연다. 본문 실패는 **그 탭만** 오류·재시도 표시.
   4. 탭·활성 탭 노트를 병렬 조회. 서버 액션 대체 경로를 없애고 같은 직접 조회를 1회 재시도(`AbortSignal`로 실제 취소)한 뒤 오류 표시.
-  5. 비교는 `id + updated_at` 목록으로.
+  5. ~~비교는 `id + updated_at` 목록으로.~~ **(13절 정정: `notes`에는 `updated_at` 갱신 트리거가 없어 내용을 고쳐도 값이 그대로다. 트리거 마이그레이션 전까지는 현행 내용 비교를 유지한다. 3.4-2의 "`updated_at`으로 자기 반향 판정"도 같은 전제가 필요하다.)**
   6. 홈의 아카이브 사전 로딩 제거(PIN 뒤로 이동).
 
 ### 4.6 저장 1회가 부르는 요청 증폭 (R7) — P0 ✓
@@ -245,7 +245,7 @@
 - `updateSpreadsheetData`는 스토어만 바꾸고 DB에 쓰지 않는다. persist `partialize`가 localStorage에만 남긴다. **다른 기기에서는 보이지 않고, 브라우저 데이터를 지우면 사라진다.**
 - localStorage 한도(약 5MB)를 넘으면 대체 경로가 `archive-store` 전체를 지운 뒤 다시 쓴다. 다시 실패하면 탭 설정·보기 설정·스프레드시트가 모두 사라진다. `.xlsx` 가져오기 한 번으로도 넘을 수 있다.
 - 스토어의 어떤 `set()`이든 persist가 전체를 동기 `JSON.stringify` → 노트 타이핑마다 큰 시트를 다시 직렬화해 메인 스레드를 막는다.
-- `SpreadsheetBoard.tsx:342` `key={workbook-${zoom}}`는 확대 단계마다 FortuneSheet 전체를 다시 마운트한다. `sheetData`가 저장값에 의존해(`:192`) 디바운스 저장 뒤 `data`가 다시 주입된다(재초기화 반복 가능성 `[미확인, 실측 필요]`).
+- `SpreadsheetBoard.tsx:342` `key={workbook-${zoom}}`는 확대 단계마다 FortuneSheet 전체를 다시 마운트한다. `sheetData`가 저장값에 의존해(`:192`) 디바운스 저장 뒤 `data`가 다시 주입된다. **(13절 확인: FortuneSheet `Workbook`은 내부 시트가 비었을 때만 `data`를 읽으므로 재초기화 반복은 없다 — `@fortune-sheet/react` `index.esm.js` `if (_.isEmpty(draftCtx.luckysheetfile))`. 대신 마운트 때 `onChange`가 한 번 불려 편집 없이도 저장이 예약된다.)**
 - **개선:**
   1. 시트를 전용 표 `archive_sheets(tab_id PK, user_id, data jsonb, updated_at)`에 저장(행이 크므로 `notes`와 분리). 디바운스 1.5초 유지.
   2. **무손실 이전:** 첫 로드 때 localStorage에 시트가 있고 서버에 없으면 업로드 → 서버 `updated_at` 확인 뒤에만 그 탭 로컬 데이터를 지운다. 양쪽 다 있으면 서버본 유지 + 로컬본을 "복원 사본" 탭으로 남긴다. 실패하면 로컬본을 절대 지우지 않는다.
@@ -591,3 +591,44 @@ where relname in ('activities','activity_category_map','agenda_subtasks','agenda
 - Realtime Broadcast from Database 전면 전환(하이브리드 PRD 7.6과 통합 설계).
 - 아카이브 L2(세션 단위 서버 강제 잠금).
 - 학기 보기 서버 전개 일원화 또는 Web Worker.
+
+---
+
+## 13. 구현 기록 (2026-12-02)
+
+> **기준선:** Wave 1B·1A는 다른 세션이 먼저 구현해 `origin/main`에 올렸다(3cbea2b~bd260e0: W1-SEC 마이그레이션, AN1·AN2, PIN fail-closed `lockPhase`/`archiveLockState.ts`·이중 마운트·잠금 중 미렌더·`Cmd+K` 단일화, KASI 캐시·`/api/holidays`, `useSpecialDaysForYears`·날짜 색인, `AcademicMonthlyView`). 이 절은 그 위에 Claude Opus 5.5가 얹은 추가 수정이다(별도 worktree에서 작업 후 `origin/main` 기준으로 병합, 겹친 24개 파일은 원격 설계를 바탕으로 수동 병합).
+> **검증:** `npx tsc --noEmit` 통과 · 전체 단위 시험 128건 통과(동기화·원격 Wave 1 시험 포함, 신규 3파일·변경 3파일) · 원격 `main` 기준 바뀐 파일 56개 린트 신규 문제 0건(180 → 177) · `npm run build` 통과 · 교차 검수 1회(높음 3·중간 3건 모두 반영, 각 건 회귀 시험 추가). 브라우저 실측·e2e(운영 DB에 계정을 만드는 방식)는 **미실행**.
+
+### 13.1 Claude가 추가한 항목
+| 구분 | 항목 | 파일 |
+|---|---|---|
+| R1·4.1 | PIN 확인을 서버 액션(대기열) 대신 `POST /api/archive/unlock`(같은 출처 검사·형식 검증·상수 시간 비교·PIN 켜짐 확인)으로. 호출부는 8초 뒤 요청을 실제로 끊고, 세션 만료(리다이렉트)를 구분 | `api/archive/unlock/route.ts`, `lib/archiveUnlock.ts`, `lib/http/sameOrigin.ts`, `PinPadOverlay.tsx`(원격판 위 확인 호출만 교체) |
+| 4.4·R7 | 스토어 단 잠금 게이트(`lockPhase !== 'unlocked'`면 `fetchTabs`/`fetchItems` 생략) — 잠금 중·아카이브를 열지 않은 화면에서 Realtime·새로고침이 부르는 재조회 차단 | `useArchiveStore.ts` |
+| 4.5·R8 | 탭 바는 본문 결과와 무관하게 먼저 열고 본문 실패는 그 탭만 오류, 기억한 활성 탭 본문을 탭 목록과 병렬 요청, 죽은 일괄 조회 제거 | `useArchiveStore.ts`, `archive-queries.ts` |
+| 4.6 일부 | 노트·탭 수정 저장을 브라우저 직접 갱신(RLS, `id`만 반환)으로 — 대기열·배포 불일치 회피. 생성 중 노트는 생성 완료 뒤 저장(회귀 시험 포함), 잠금 직전 저장(flush)은 생성 대기 뒤의 최신 내용을 보냄, 저장 중 걸린 다음 타이머를 지우지 않음, 저장 실패 알림, 새 노트 생성 실패 시 입력 유지 | `useArchiveStore.ts`, `archive-queries.ts`, `AddNoteDialog.tsx` |
+| 4.7 일부·B-036·B-057·B-077 | 스프레드시트 저장 예약 인스턴스별·이탈/확대 전 즉시 저장·가져오기 시 예약 취소와 재마운트, 파일명 로컬 날짜, 빈 리스너 제거. 영속 저장은 바뀐 필드 없으면 생략·400ms 묶음·이탈 시 즉시, 용량 초과 시 기존 저장본 보존 | `SpreadsheetBoard.tsx`, `useArchiveStore.ts` |
+| 7.2 AN9·AN11·B-062 | 기념일 공용 조회(로컬 세션·필요 열만·삭제 제외), 설정 저장 뒤 월 보기 무효화, 삭제 오류 표시, 중복 제출 방지, 기준일 시간대 독립 해석 | `anniversaryQueries.ts`, `anniversaryDate.ts`, 기념일 훅 2개, `AnniversarySettingsView.tsx` |
+| 3.2 일부·B-008·B-009 | 프록시 `getUser()` → `getClaims()`(대칭 키면 동작 동일), `/recovery` 비로그인 접근, 로그인 상태 `/auth/callback` 튕김 제거, matcher에서 `/api/webhooks`·`/api/cron`도 제외 | `middleware.ts`, `proxy.ts` |
+| R1 일부·B-041 | 아젠다 조회 브라우저 직접 조회, 요청 합치기·최신 요청만 반영 | `useAgendaStore.ts`, `lib/agendaQueries.ts` |
+| 8.1 ⑦ 보강 | 아카이브 팔레트 빠른 액션 2개 연결(원격은 `Cmd+K`를 전역 팔레트로 단일화), 아카이브 화면 얕은 셀렉터 구독 | `archive/CommandPalette.tsx`, `ArchiveNotesView.tsx` |
+| B-052·#3 | SPA 아카이브 잠금 중 전역 단축키 차단, 아카이브 보기 `Cmd+N` 이중 열림 제거, 셀렉터 구독, 자동 잠금 1초 throttle·잠그기 전 저장 | `useGlobalShortcuts.ts`, `useAutoLock.ts` |
+| B-046 | 배포 불일치 감지(`unstable_isUnrecognizedActionError`) → "새 버전" 안내 | `lib/deploymentSkew.ts`, `QueryProvider.tsx` |
+| 3.8 보정 | 운영 실측: `/api/holidays`가 늘 503·`no-store`(공유 캐시 0%)였다. **원인은 키가 아니라 코드**였다 — 572e037부터 KASI에 없는 오퍼레이션 `getNationalDayInfo`를 불러 게이트웨이가 늘 `NO_OPENAPI_SERVICE_ERROR`("해당 오픈API 서비스가 없습니다")를 돌려줬다(같은 키로 `getHoliDeInfo`·`getRestDeInfo`·`getAnniversaryInfo`·`get24DivisionsInfo` 정상, 키 교체 불필요). 호출을 지웠다(국경일 중 공휴일은 `getHoliDeInfo`에 들어 있다). 또 공휴일(`getHoliDeInfo`) 실패일 때만 503, 장식용 조회만 실패하면 200 + 1시간 캐시. 참고: 설정의 "국경일 표시"는 처음부터 받아 온 자료가 없어 효과가 없었다(별도 판단) | `api/holidays/route.ts`, `lib/specialDays.server.ts` |
+| 보안 B-001·B-014 | 이메일 소유 확인 없는 비밀번호 재설정(계정 탈취 가능) 서버에서 중단, 복구 화면 제출 처리 보강 | `actions/recovery.ts`, `recovery/page.tsx` |
+| 보안 B-003 | 문서 내보내기 인증·같은 출처·4MB 상한, `<img>`는 따옴표를 인식해 속성을 나눈 뒤 data URI·프로젝트 Storage 공개 객체 src 하나일 때만 허용 속성(src·alt·크기·안전한 style)으로 다시 만듦(값 안의 `src=`·중복 src·문자 참조·안 닫힌 태그 우회 차단), SVG `image`·`picture`·`script`·`style` 등 외부 자원 태그 제거 | `api/export-docx/route.ts`, `lib/docxHtmlSanitizer.ts` |
+| 보안 B-010 | 링크 미리보기 DNS 실제 주소 검사(CGNAT·문서용 대역, IPv6는 여덟 워드로 펼쳐 `::ffff:a9fe:a9fe`·`0:0:0:0:0:0:0:1` 같은 다른 표기, NAT64·6to4 안의 IPv4, Teredo까지 판단), 리다이렉트 단계별 재검사, 512KB 상한, 이미지 http(s)만. 기존 `192.0.0.0/16` 차단이 공개 대역(예: 192.0.78.x)까지 막던 과잉 차단은 `/24` 두 개로 바로잡음 | `api/metadata/route.ts`, `lib/ssrfGuard.ts` |
+| 보안 B-007·B-012·B-064 | 가입 아이디 중복 확인·로그인 아이디 다듬기(공백 저장 아이디 호환)·계정 연결 중복 검사 보강, 켜진 PIN 덮어쓰기 차단·상수 시간 비교·0행 성공 보고 제거, PIN 변경 시 서버가 현재 PIN을 다시 확인(확인한 PIN을 조건으로 건 갱신, 화면 수정 없이 훅이 확인한 해시를 메모리로만 전달), 아젠다 하위 할 일 인증·식별 열 보호 | `actions/auth.ts`, `signup/page.tsx`, `actions/security.ts`, `hooks/useSecurityQueries.ts`, `actions/agenda.ts` |
+| 데이터 B-027 | 삭제 탭 노트의 최근 노트·휴지통 중복 노출, 탭 복구가 따로 지운 노트까지 되살리던 결함 | `archive-queries.ts`, `actions/archive.ts` |
+| 4.4-L1-1 | 홈 최근 노트: PIN 사용자는 해제 전 조회·표시 안 함 | `RecentNotes.tsx` |
+| 기타 | B-015·B-016·B-040(업로드 고착·리스너 누수), B-030(어제 종일 일정 이월), B-035·B-039(문서 보드 타이머·쪽수), B-037(아젠다 폼), B-038(TimeSelect), B-042(학사일정 경합), B-056(학기 2월 말일), B-066 일부(NEIS 제한 시간·인자 검증), B-069(IP 경로 주입), B-071(SW 캐시 상한), B-072(급식 설정 되돌리기), 서비스 워커 시험의 캐시 이름 보정(원격 `v0.6.0` 변경 반영) | 각 파일 |
+
+### 13.2 확인 결과 · 사람 작업
+1. **W1-SEC 운영 반영 확인:** 운영 DB에서 `get_activity_insights`·`delete_old_trash_agenda_tasks` 잔존 0건(2026-12-02 읽기 전용 조회).
+2. **NEIS 하드코딩 대체 키(B-066) — 노출된 키로 본다:** 저장소가 공개(PUBLIC)이고 대체 키가 eca95bc(2026-07-06)부터 공개 이력에 남아 있다. 운영에 `NEIS_API_KEY`가 없으면 지금은 이 대체 키로 동작한다. 순서: ① NEIS 오픈API에서 새 키 발급 → ② Bitwarden(운영 값)에 저장 → ③ Vercel `NEIS_API_KEY` 등록·재배포(사람) → ④ 코드의 대체 키 제거(에이전트) → ⑤ 옛 키 폐기. ③ 전에 ④를 하면 급식·학사일정이 멈춘다. 이력에 남은 값은 지워지지 않으므로 ⑤가 실제 조치다.
+3. **JWT 비대칭 서명 키 전환(3.2-1):** 전환 뒤 `getClaims()`가 인증 서버 왕복 없이 동작한다. "다른 기기 로그아웃"은 접근 토큰 만료(기본 1시간)까지 늦게 반영된다(민감 액션은 `getUser()` 유지).
+4. **비밀번호 재설정 재개(B-001):** 이메일 일회용 코드·링크 흐름(발송 수단 결정 필요)을 마련한 뒤 다시 연다.
+
+### 13.3 남은 일 (Wave 2)
+- 링크 미리보기 DNS 재바인딩: 주소 검사 뒤 `fetch`가 이름을 다시 풀 때 다른 주소가 나올 수 있다(검사·연결 사이 경합). 연결 단계에서 검사한 주소로 고정하는 방식은 Wave 2.
+- 3.1 나머지 읽기 서버 액션 제거(`useCalendarQueries`·`useDataHub` 등), 3.4 Realtime 재설계(`CalendarClient`), 3.5 SSR 프리페치(첫 화면은 홈 — 쿼리 키를 KST 기준으로 서버·브라우저 일치), 3.9 `revalidatePath('/')` 제거, 6.2 캘린더 렌더·범위 조회, RLS `(select auth.uid())` 재작성·인덱스(마이그레이션), 4.7 시트 DB 이전 후 B-004(로그아웃 시 이전 사용자 데이터 정리), 4.4-L1-2~4 PIN 서버 해시·시도 제한, `notes.updated_at` 트리거, AN3·AN4(2월 29일 정책)·AN5·AN7·AN8·AN10, 감사 원장의 나머지 항목(B-005·B-006·B-013·B-020~B-026·B-029·B-031·B-043~B-045·B-047~B-050·B-053~B-055·B-058~B-061·B-063·B-065·B-067·B-068·B-070·B-073~B-076·B-078~B-080), "환경설정" 빠른 액션(`CalendarClient` 지역 상태).
+- UI/UX 세션 몫: 블러·색·아이콘 등 시각 요소, 대화상자 접근성(B-053·B-080), 명령 팔레트 4종 통합(`design.md` 7-2).
