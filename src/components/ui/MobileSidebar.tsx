@@ -16,6 +16,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { useInstallAction } from '@/components/pwa/useInstallAction'
 import { tidyStatsWarmup } from '@/components/tidy-stats/useTidyStats'
+import { shookshokStatsWarmup } from '@/components/shookshok-stats/useShookshokStats'
 
 interface MobileSidebarProps {
   canViewTidyStats?: boolean
@@ -166,19 +167,20 @@ export function MobileSidebar({ open, onOpenChange, onOpenSettings, canViewTidyS
   const queryClient = useQueryClient()
   // 통계 메뉴를 누르면 화면 코드와 집계를 동시에 받기 시작한다.
   const tidyStatsWarm = useMemo(() => tidyStatsWarmup(queryClient, () => import('@/components/tidy-stats/TidyStatsDashboard')), [queryClient])
+  const shookshokStatsWarm = useMemo(() => shookshokStatsWarmup(queryClient, () => import('@/components/shookshok-stats/ShookshokStatsDashboard')), [queryClient])
   const { onInstallClick, GuideModals, isStandalone } = useInstallAction()
 
   // 아코디언 상태
   const isCalendarMenuOpen = ['monthly', 'weekly', 'list', 'semester', 'archive_agenda', 'anniversary', 'school_schedule', 'academic_data', 'google_sync'].includes(viewMode)
   const isArchiveMenuOpen = viewMode === 'archive_notes'
-  const isDataCenterMenuOpen = ['insights', 'nice_import', 'tags', 'trash', 'template_center', ...(canViewTidyStats ? ['tidy_stats'] : [])].includes(viewMode)
+  const isDataCenterMenuOpen = ['insights', 'nice_import', 'tags', 'trash', 'template_center', ...(canViewTidyStats ? ['tidy_stats', 'shookshok_stats'] : [])].includes(viewMode)
 
   const [calendarOpen, setCalendarOpen] = useState(isCalendarMenuOpen)
   const [archiveOpen, setArchiveOpen] = useState(isArchiveMenuOpen)
   const [dataCenterOpen, setDataCenterOpen] = useState(isDataCenterMenuOpen)
 
   const navigate = (mode: ViewMode) => {
-    if (mode === 'tidy_stats' && !canViewTidyStats) return
+    if ((mode === 'tidy_stats' || mode === 'shookshok_stats') && !canViewTidyStats) return
     setViewMode(mode)
     onOpenChange(false)
   }
@@ -374,6 +376,7 @@ export function MobileSidebar({ open, onOpenChange, onOpenSettings, canViewTidyS
                   onClick={() => navigate('template_center')}
                 />
                 {canViewTidyStats && <SubMenuItem icon={Database} label="Tidy task 통계" isActive={viewMode === 'tidy_stats'} iconColor="text-teal-600" activeBg="bg-teal-50/70 text-teal-800" onClick={() => { tidyStatsWarm.warm(); navigate('tidy_stats') }} />}
+                {canViewTidyStats && <SubMenuItem icon={Database} label="슉쇽 통계" isActive={viewMode === 'shookshok_stats'} iconColor="text-teal-600" activeBg="bg-teal-50/70 text-teal-800" onClick={() => { shookshokStatsWarm.warm(); navigate('shookshok_stats') }} />}
                 <SubMenuItem
                   icon={DownloadCloud}
                   label="나이스 복무 불러오기"

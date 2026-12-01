@@ -25,6 +25,7 @@ import { isJobInFlight, useSyncJobStore } from '@/store/useSyncJobStore'
 import { scheduleIdleTask } from '@/lib/scheduleIdleTask'
 import { CommandPaletteProvider } from '@/providers/CommandPaletteProvider'
 import { tidyStatsWarmup } from '@/components/tidy-stats/useTidyStats'
+import { shookshokStatsWarmup } from '@/components/shookshok-stats/useShookshokStats'
 import { useViewWarmup } from '@/hooks/useViewWarmup'
 import { invalidateQueryRoots } from '@/lib/queryDependencies'
 import type { SpecialDaysMap } from '@/types/calendarMonth'
@@ -39,6 +40,7 @@ const TrashView = dynamic(() => import('@/components/data-center/TrashView').the
 const AnniversarySettingsView = dynamic(() => import('@/components/anniversary/AnniversarySettingsView').then(module => module.AnniversarySettingsView), { ssr: false, loading: viewLoading })
 const GoogleSyncTab = dynamic(() => import('@/components/calendar/GoogleSyncTab').then(module => module.GoogleSyncTab), { ssr: false, loading: viewLoading })
 const TidyStatsDashboard = dynamic(() => import('@/components/tidy-stats/TidyStatsDashboard'), { ssr: false, loading: viewLoading })
+const ShookshokStatsDashboard = dynamic(() => import('@/components/shookshok-stats/ShookshokStatsDashboard'), { ssr: false, loading: viewLoading })
 const InsightsClient = dynamic(() => import('@/app/insights/InsightsClient'), { ssr: false, loading: viewLoading })
 const ArchiveNotesView = dynamic(() => import('@/components/archive/ArchiveNotesView').then(module => module.ArchiveNotesView), { ssr: false, loading: viewLoading })
 const ArchiveAgendaView = dynamic(() => import('@/components/archive/ArchiveAgendaView').then(module => module.ArchiveAgendaView), { ssr: false, loading: viewLoading })
@@ -69,7 +71,7 @@ type MajorView = ViewMode | 'CALENDAR_GROUP'
 const MAJOR_VIEWS: readonly MajorView[] = [
   'home', 'school_meals', 'CALENDAR_GROUP', 'school_schedule', 'academic_data',
   'archive_agenda', 'anniversary', 'google_sync', 'archive_notes',
-  'insights', 'template_center', 'tidy_stats', 'nice_import', 'tags', 'trash',
+  'insights', 'template_center', 'tidy_stats', 'shookshok_stats', 'nice_import', 'tags', 'trash',
 ]
 
 function isCalendarViewMode(mode: ViewMode): mode is CalendarViewMode {
@@ -77,7 +79,7 @@ function isCalendarViewMode(mode: ViewMode): mode is CalendarViewMode {
 }
 
 export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?: boolean }) {
-  const majorViews = MAJOR_VIEWS.filter(v => v !== 'tidy_stats' || canViewTidyStats)
+  const majorViews = MAJOR_VIEWS.filter(v => (v !== 'tidy_stats' && v !== 'shookshok_stats') || canViewTidyStats)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<'profile' | 'calendar' | 'display'>('profile')
@@ -86,6 +88,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
   const prefersReducedMotion = useReducedMotion()
   // 통계 메뉴에 머무르면 화면 코드와 집계를 미리 받아 열자마자 보이게 한다.
   const tidyStatsWarm = useMemo(() => tidyStatsWarmup(queryClient, () => import('@/components/tidy-stats/TidyStatsDashboard')), [queryClient])
+  const shookshokStatsWarm = useMemo(() => shookshokStatsWarmup(queryClient, () => import('@/components/shookshok-stats/ShookshokStatsDashboard')), [queryClient])
 
   // 구글 내보내기 작업 구독. 앱 셸에서 한 번만 호출해 중복 구독을 피한다.
   // 멈춘(PAUSED/heartbeat 끊김) 작업을 자동으로 이어받는 것도 여기서 처리한다.
@@ -113,7 +116,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
   useEffect(() => {
     if (isCalendarViewMode(viewMode)) {
       lastCalendarViewRef.current = viewMode;
-    } else if (!canViewTidyStats && viewMode === 'tidy_stats') {
+    } else if (!canViewTidyStats && (viewMode === 'tidy_stats' || viewMode === 'shookshok_stats')) {
       setViewMode('home');
     }
   }, [canViewTidyStats, setViewMode, viewMode]);
@@ -155,7 +158,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
   const isCalendarMenuOpen = ['monthly', 'weekly', 'list', 'semester', 'archive_agenda', 'anniversary', 'google_sync', 'school_schedule', 'academic_data'].includes(viewMode)
   const isMyCalendarActive = ['monthly', 'weekly', 'list', 'semester'].includes(viewMode)
   const isArchiveMenuOpen = viewMode === 'archive_notes'
-  const isDataCenterMenuOpen = ['insights', 'nice_import', 'tags', 'trash', 'template_center', ...(canViewTidyStats ? ['tidy_stats'] : [])].includes(viewMode)
+  const isDataCenterMenuOpen = ['insights', 'nice_import', 'tags', 'trash', 'template_center', ...(canViewTidyStats ? ['tidy_stats', 'shookshok_stats'] : [])].includes(viewMode)
 
   const handleLogout = async () => {
     resetStore()
@@ -614,6 +617,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                       </button>
 
                       {canViewTidyStats && <button {...tidyStatsWarm.handlers} onClick={() => { tidyStatsWarm.warm(); setViewMode('tidy_stats') }}className={`w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2.5 ${viewMode === 'tidy_stats' ? 'bg-teal-50/70 text-teal-800 shadow-sm' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}><Database className="w-3.5 h-3.5" />Tidy task 통계</button>}
+                      {canViewTidyStats && <button {...shookshokStatsWarm.handlers} onClick={() => { shookshokStatsWarm.warm(); setViewMode('shookshok_stats') }} className={`w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2.5 ${viewMode === 'shookshok_stats' ? 'bg-teal-50/70 text-teal-800 shadow-sm' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}><Database className="w-3.5 h-3.5" />슉쇽 통계</button>}
                       <button 
                         onClick={() => setViewMode('nice_import')}
                         className={`w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-300 flex items-center gap-2.5 group ${
@@ -725,6 +729,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                   <LegacyCalendarViews viewMode={viewMode} currentDate={currentDate} />
                 )}
                 {viewMode === 'tidy_stats' && (canViewTidyStats ? <TidyStatsDashboard /> : <p className="p-6 text-muted-foreground">이 계정에는 통계 열람 권한이 없습니다.</p>)}
+                {viewMode === 'shookshok_stats' && (canViewTidyStats ? <ShookshokStatsDashboard /> : <p className="p-6 text-muted-foreground">이 계정에는 통계 열람 권한이 없습니다.</p>)}
                 {viewMode === 'nice_import' && <NiceImportView />}
                 {viewMode === 'anniversary' && <AnniversarySettingsView />}
                 {viewMode === 'google_sync' && <GoogleSyncTab />}
