@@ -1,0 +1,145 @@
+'use client'
+
+import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { UiIcon } from '@/components/system'
+import { cn } from '@/lib/utils'
+
+interface TimeSelectProps {
+  value: string
+  onChange: (time: string) => void
+  disabled?: boolean
+  className?: string
+  required?: boolean
+}
+
+export function TimeSelect({
+  value,
+  onChange,
+  disabled,
+  className = '',
+  required,
+}: TimeSelectProps) {
+  const [open, setOpen] = useState(false)
+  const [inputValue, setInputValue] = useState(value)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setInputValue(value)
+  }, [value])
+
+  const timeOptions = useMemo(() => {
+    const options: string[] = []
+    for (let h = 0; h < 24; h++) {
+      const hourStr = h.toString().padStart(2, '0')
+      options.push(`${hourStr}:00`)
+      options.push(`${hourStr}:30`)
+    }
+    return options
+  }, [])
+
+  useEffect(() => {
+    if (open && scrollRef.current) {
+      setTimeout(() => {
+        if (!scrollRef.current) return
+        let closestEl: HTMLElement | null = null
+        let minDiff = Infinity
+        const [vH, vM] = (value || '00:00').split(':').map(Number)
+        const vTotal = (isNaN(vH) ? 0 : vH) * 60 + (isNaN(vM) ? 0 : vM)
+
+        scrollRef.current.querySelectorAll<HTMLElement>('[data-time]').forEach((item) => {
+          const t = item.dataset.time
+          if (t) {
+            const [h, m] = t.split(':').map(Number)
+            const diff = Math.abs(h * 60 + m - vTotal)
+            if (diff < minDiff) {
+              minDiff = diff
+              closestEl = item
+            }
+          }
+        })
+
+        if (closestEl) {
+          ;(closestEl as HTMLElement).scrollIntoView({ block: 'center' })
+        }
+      }, 10)
+    }
+  }, [open, value])
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <div
+            className={cn(
+              'relative w-full flex items-center bg-[var(--ct-bg-canvas)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] transition-colors focus-within:border-[var(--ct-accent)] focus-within:ring-2 focus-within:ring-[var(--ct-accent-soft)] overflow-hidden h-9',
+              disabled && 'opacity-50 cursor-not-allowed',
+              className,
+            )}
+            onClick={() => {
+              if (!disabled) inputRef.current?.focus()
+            }}
+          >
+            <UiIcon
+              name="clock"
+              size={14}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ct-text-muted)] pointer-events-none"
+            />
+            <input
+              ref={inputRef}
+              type="time"
+              value={inputValue}
+              onChange={(e) => {
+                setInputValue(e.target.value)
+                if (e.target.value) onChange(e.target.value)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  setOpen(false)
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  setOpen(true)
+                }
+              }}
+              disabled={disabled}
+              required={required}
+              className="w-full h-full pl-8 pr-2 bg-transparent font-mono text-[12.5px] font-medium text-[var(--ct-text-primary)] ct-tnum focus:outline-none [&::-webkit-calendar-picker-indicator]:hidden"
+            />
+          </div>
+        }
+      />
+      <PopoverContent align="start" className="w-[152px] p-1 z-[200]">
+        <div ref={scrollRef} className="max-h-[220px] overflow-y-auto overscroll-contain">
+          <div className="flex flex-col gap-0.5">
+            {timeOptions.map((time) => {
+              const isSelected = value === time
+              return (
+                <button
+                  key={time}
+                  type="button"
+                  data-time={time}
+                  data-active={isSelected}
+                  onClick={() => {
+                    onChange(time)
+                    setInputValue(time)
+                    setOpen(false)
+                  }}
+                  className={cn(
+                    'px-2.5 py-1.5 font-mono text-[12.5px] ct-tnum rounded-[var(--ct-radius-control)] text-left transition-colors whitespace-nowrap',
+                    isSelected
+                      ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
+                      : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',
+                  )}
+                >
+                  {time}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}

@@ -1,5 +1,8 @@
+'use client'
+
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { cn } from '@/lib/utils'
 
 interface Props {
   id: string
@@ -13,18 +16,25 @@ export function SortableItem({ id, children }: Props) {
     setNodeRef,
     transform,
     transition,
-    isDragging
+    isDragging,
   } = useSortable({ id })
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    zIndex: isDragging ? 10 : 1,
-    opacity: isDragging ? 0.8 : 1,
   }
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="h-full">
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      className={cn(
+        'h-full rounded-[var(--ct-radius-panel)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]',
+        isDragging ? 'relative z-10 opacity-80 shadow-[var(--ct-shadow-popover)]' : 'relative z-0',
+      )}
+    >
       {children}
     </div>
   )

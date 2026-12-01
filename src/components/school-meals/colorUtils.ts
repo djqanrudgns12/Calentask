@@ -1,37 +1,51 @@
-export const CARD_COLORS = [
-  'theme-blue',
-  'theme-pink',
-  'theme-mint',
-  'theme-yellow',
-  'theme-purple',
-  'theme-orange'
-]
+import type { CSSProperties } from 'react'
+import { SCHOOL_PALETTE_SWATCHES } from '@/config/palette'
+import {
+  getCategoryBadgeStyle,
+  getCategoryLeftStripStyle,
+  getCategoryTintVars,
+  normalizeCategoryColor,
+} from '@/lib/colorTokens'
 
-export function getAvailableColor(existingColors: string[]): string {
-  const available = CARD_COLORS.filter(c => !existingColors.includes(c))
-  if (available.length > 0) {
-    // Return a random available color
-    return available[Math.floor(Math.random() * available.length)]
-  }
-  // Fallback if all used
-  return CARD_COLORS[Math.floor(Math.random() * CARD_COLORS.length)]
+export const CARD_COLORS: readonly string[] = [...SCHOOL_PALETTE_SWATCHES]
+
+const LEGACY_THEME_TO_HEX: Record<string, string> = {
+  'theme-orange': SCHOOL_PALETTE_SWATCHES[0],
+  'theme-blue': SCHOOL_PALETTE_SWATCHES[1],
+  'theme-mint': SCHOOL_PALETTE_SWATCHES[2],
+  'theme-purple': SCHOOL_PALETTE_SWATCHES[3],
+  'theme-pink': SCHOOL_PALETTE_SWATCHES[4],
+  'theme-yellow': SCHOOL_PALETTE_SWATCHES[5],
 }
 
-export function getColorClasses(theme: string) {
-  switch (theme) {
-    case 'theme-blue':
-      return 'bg-blue-50/80 border-blue-200 text-blue-900 dark:bg-blue-950/40 dark:border-blue-900 dark:text-blue-100'
-    case 'theme-pink':
-      return 'bg-pink-50/80 border-pink-200 text-pink-900 dark:bg-pink-950/40 dark:border-pink-900 dark:text-pink-100'
-    case 'theme-mint':
-      return 'bg-teal-50/80 border-teal-200 text-teal-900 dark:bg-teal-950/40 dark:border-teal-900 dark:text-teal-100'
-    case 'theme-yellow':
-      return 'bg-yellow-50/80 border-yellow-200 text-yellow-900 dark:bg-yellow-950/40 dark:border-yellow-900 dark:text-yellow-100'
-    case 'theme-purple':
-      return 'bg-purple-50/80 border-purple-200 text-purple-900 dark:bg-purple-950/40 dark:border-purple-900 dark:text-purple-100'
-    case 'theme-orange':
-      return 'bg-orange-50/80 border-orange-200 text-orange-900 dark:bg-orange-950/40 dark:border-orange-900 dark:text-orange-100'
-    default:
-      return 'bg-slate-50/80 border-slate-200 text-slate-900 dark:bg-slate-900/40 dark:border-slate-800 dark:text-slate-100'
+export function resolveSchoolColorHex(themeOrHex?: string | null): string {
+  if (!themeOrHex) return SCHOOL_PALETTE_SWATCHES[0]
+  if (themeOrHex in LEGACY_THEME_TO_HEX) {
+    return LEGACY_THEME_TO_HEX[themeOrHex]
   }
+  return normalizeCategoryColor(themeOrHex)
+}
+
+export function getAvailableColor(existingColors: string[]): string {
+  const used = new Set(existingColors.map((c) => resolveSchoolColorHex(c).toLowerCase()))
+  const available = CARD_COLORS.filter((c) => !used.has(c.toLowerCase()))
+  if (available.length > 0) {
+    return available[0]
+  }
+  return CARD_COLORS[existingColors.length % CARD_COLORS.length]
+}
+
+export function getSchoolTintVars(themeOrHex?: string | null): CSSProperties {
+  const hex = resolveSchoolColorHex(themeOrHex)
+  return getCategoryTintVars(hex, 'var(--ct-bg-canvas)', 10)
+}
+
+export function getSchoolBadgeStyle(themeOrHex?: string | null): CSSProperties {
+  const hex = resolveSchoolColorHex(themeOrHex)
+  return getCategoryBadgeStyle(hex)
+}
+
+export function getSchoolLeftStripStyle(themeOrHex?: string | null): CSSProperties {
+  const hex = resolveSchoolColorHex(themeOrHex)
+  return getCategoryLeftStripStyle(hex)
 }

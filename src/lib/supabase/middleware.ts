@@ -46,6 +46,7 @@ export async function updateSession(request: NextRequest) {
   const isAuthPage = 
     request.nextUrl.pathname.startsWith('/login') || 
     request.nextUrl.pathname.startsWith('/signup') ||
+    request.nextUrl.pathname.startsWith('/recovery') ||
     request.nextUrl.pathname.startsWith('/auth')
     
   const isPublicApi =

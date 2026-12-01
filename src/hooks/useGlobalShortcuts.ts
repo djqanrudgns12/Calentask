@@ -8,28 +8,33 @@ import { useCalendarStore } from '@/store/useCalendarStore'
 
 export function useGlobalShortcuts() {
   const router = useRouter()
-  const { toggleShortcutsModal, closeShortcutsModal } = useGlobalUIStore()
+  const { toggleShortcutsModal, closeShortcutsModal, toggleSidebar, closeCommandPalette } =
+    useGlobalUIStore()
   const { isPinLocked } = useArchiveStore()
-  const openAddEvent = useCalendarStore(s => s.openAddEvent)
+  const openAddEvent = useCalendarStore((s) => s.openAddEvent)
+  const setViewMode = useCalendarStore((s) => s.setViewMode)
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 1. Block shortcuts if security PIN is locked AND we are on a protected route
-      const isProtectedRoute = window.location.pathname.startsWith('/archive') || window.location.pathname.startsWith('/profile')
-      
+      const isProtectedRoute =
+        window.location.pathname.startsWith('/archive') ||
+        window.location.pathname.startsWith('/profile')
+
       if (isPinLocked && isProtectedRoute) {
-        // Except Escape to close any modals if somehow open
         if (e.key === 'Escape') {
           closeShortcutsModal()
+          closeCommandPalette()
         }
         return
       }
 
-      // 2. Prevent interference with input fields
       const target = e.target as HTMLElement
-      const isInputFocused = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable
+      const isInputFocused =
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
 
-      // Only Esc should work when input is focused (to clear focus)
       if (isInputFocused) {
         if (e.key === 'Escape') {
           target.blur()
@@ -37,44 +42,53 @@ export function useGlobalShortcuts() {
         return
       }
 
-      // 3. Process Shortcuts
-      const isMod = e.metaKey || e.ctrlKey // Cmd on Mac, Ctrl on Windows
-
       if (e.key === 'Escape') {
         closeShortcutsModal()
+        closeCommandPalette()
         return
       }
 
-      if (isMod) {
-        switch (e.key.toLowerCase()) {
-          case '/':
-            e.preventDefault()
-            toggleShortcutsModal()
-            break
-          
-          case 'n':
-            e.preventDefault()
-            // Depending on current route, we might do different things.
-            // For now, if we are in calendar, open Add Event.
-            if (window.location.pathname === '/calendar' || window.location.pathname === '/') {
-              openAddEvent()
-            }
-            break
-            
-          case '1':
-            e.preventDefault()
-            router.push('/')
-            break
-            
-          case '2':
-            e.preventDefault()
-            router.push('/archive')
-            break
-        }
+      const isMod = e.metaKey || e.ctrlKey
+      if (!isMod) return
+
+      switch (e.key.toLowerCase()) {
+        case '\\':
+          e.preventDefault()
+          toggleSidebar()
+          break
+        case '/':
+          e.preventDefault()
+          toggleShortcutsModal()
+          break
+        case 'n':
+          e.preventDefault()
+          if (window.location.pathname === '/calendar' || window.location.pathname === '/') {
+            openAddEvent()
+          }
+          break
+        case '1':
+          e.preventDefault()
+          setViewMode('monthly')
+          if (window.location.pathname !== '/') router.push('/')
+          break
+        case '2':
+          e.preventDefault()
+          setViewMode('archive_notes')
+          if (window.location.pathname !== '/') router.push('/')
+          break
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isPinLocked, toggleShortcutsModal, closeShortcutsModal, router, openAddEvent])
+  }, [
+    isPinLocked,
+    toggleShortcutsModal,
+    closeShortcutsModal,
+    closeCommandPalette,
+    toggleSidebar,
+    router,
+    openAddEvent,
+    setViewMode,
+  ])
 }

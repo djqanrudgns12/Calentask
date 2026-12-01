@@ -1,0 +1,47 @@
+'use client'
+
+import Image from 'next/image'
+import { cn } from '@/lib/utils'
+
+export type SpotName = 'empty-calendar' | 'import-tray'
+
+const SPOT_SRC: Record<SpotName, string> = {
+  'empty-calendar': '/assets/spots/spot-empty-calendar.webp',
+  'import-tray': '/assets/spots/spot-import-tray.webp',
+}
+
+interface SpotIllustrationProps {
+  name: SpotName
+  size?: number
+  alt?: string
+  className?: string
+}
+
+/**
+ * Tier 2 빈 상태·드롭존 전용 3D 스팟 일러스트 컴포넌트
+ */
+export function SpotIllustration({
+  name,
+  size = 64,
+  alt = '',
+  className,
+}: SpotIllustrationProps) {
+  return (
+    <div
+      style={{ width: size, height: size }}
+      className={cn(
+        'shrink-0 overflow-hidden rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] shadow-[var(--ct-shadow-xs)]',
+        className,
+      )}
+    >
+      <Image
+        src={SPOT_SRC[name]}
+        alt={alt}
+        width={size}
+        height={size}
+        unoptimized
+        className="size-full object-cover"
+      />
+    </div>
+  )
+}

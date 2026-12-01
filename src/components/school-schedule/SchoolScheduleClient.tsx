@@ -1,56 +1,50 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
-import { GraduationCap, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Database, Loader2, Inbox } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { addMonths, addWeeks, endOfWeek, format, startOfWeek, subMonths, subWeeks } from 'date-fns'
+import { Loader2 } from 'lucide-react'
+import type { Activity } from '@/app/actions/calendar'
+import { useAcademicEvents } from '@/hooks/useCalendarQueries'
 import { useCalendarStore } from '@/store/useCalendarStore'
-import { getAcademicEvents } from '@/app/actions/academicData'
-import { Activity } from '@/app/actions/calendar'
-import { format, addMonths, subMonths, startOfWeek, endOfWeek, addWeeks, subWeeks } from 'date-fns'
-
-import { AcademicMonthlyView } from './AcademicMonthlyView'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  EmptyState,
+  PageShell,
+  PanelHeader,
+  SurfacePanel,
+  SurfaceWell,
+  UiIcon,
+} from '@/components/system'
 import { AcademicEventDetailPopover } from './AcademicEventDetailPopover'
+import { AcademicMonthlyView } from './AcademicMonthlyView'
+
+type ScheduleSubView = 'monthly' | 'weekly' | 'semester'
 
 export function SchoolScheduleClient() {
-  const calendarFontSize = useCalendarStore(s => s.calendarFontSize)
-  const weekStartsOn = useCalendarStore(s => s.weekStartsOn)
-  const setViewMode = useCalendarStore(s => s.setViewMode)
+  const weekStartsOn = useCalendarStore((s) => s.weekStartsOn)
+  const setViewMode = useCalendarStore((s) => s.setViewMode)
 
-  const [currentDate, setCurrentDate] = useState(new Date())
-  const [subView, setSubView] = useState<'monthly' | 'weekly' | 'semester'>('monthly')
-  const [events, setEvents] = useState<Activity[]>([])
-  const [loading, setLoading] = useState(false)
+  const [currentDate, setCurrentDate] = useState(() => new Date())
+  const [subView, setSubView] = useState<ScheduleSubView>('monthly')
   const [selectedEvent, setSelectedEvent] = useState<Activity | null>(null)
 
-  useEffect(() => {
-    fetchEvents(currentDate)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentDate.getMonth(), currentDate.getFullYear()])
+  const from = useMemo(() => format(subMonths(currentDate, 1), 'yyyy-MM-dd'), [currentDate])
+  const to = useMemo(() => format(addMonths(currentDate, 2), 'yyyy-MM-dd'), [currentDate])
 
-  const fetchEvents = async (date: Date) => {
-    setLoading(true)
-    try {
-      // 보이는 달의 앞뒤로 넉넉히 가져옴 (날짜 문자열 YYYY-MM-DD)
-      const from = format(subMonths(date, 1), 'yyyy-MM-dd')
-      const to = format(addMonths(date, 2), 'yyyy-MM-dd')
-      const res = await getAcademicEvents(from, to)
-      setEvents(res)
-    } catch (error) {
-      console.error(error)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const { data: events = [], isFetching } = useAcademicEvents(from, to)
 
   const handlePrev = () => {
-    if (subView === 'monthly') setCurrentDate(subMonths(currentDate, 1))
-    if (subView === 'weekly') setCurrentDate(subWeeks(currentDate, 1))
-    if (subView === 'semester') setCurrentDate(subMonths(currentDate, 6))
+    if (subView === 'monthly') setCurrentDate((prev) => subMonths(prev, 1))
+    else if (subView === 'weekly') setCurrentDate((prev) => subWeeks(prev, 1))
+    else setCurrentDate((prev) => subMonths(prev, 6))
   }
 
   const handleNext = () => {
-    if (subView === 'monthly') setCurrentDate(addMonths(currentDate, 1))
-    if (subView === 'weekly') setCurrentDate(addWeeks(currentDate, 1))
-    if (subView === 'semester') setCurrentDate(addMonths(currentDate, 6))
+    if (subView === 'monthly') setCurrentDate((prev) => addMonths(prev, 1))
+    else if (subView === 'weekly') setCurrentDate((prev) => addWeeks(prev, 1))
+    else setCurrentDate((prev) => addMonths(prev, 6))
   }
 
   const handleToday = () => setCurrentDate(new Date())
@@ -65,110 +59,151 @@ export function SchoolScheduleClient() {
       }
       return `${format(currentDate, 'yyyy년 M월')} ${Math.ceil(currentDate.getDate() / 7)}주차`
     }
-    if (subView === 'semester') {
-      const m = currentDate.getMonth() + 1
-      const isFirstSemester = m >= 3 && m <= 8
-      return `${currentDate.getFullYear()}학년도 ${isFirstSemester ? '1학기' : '2학기'}`
-    }
-    return ''
+    const m = currentDate.getMonth() + 1
+    const isFirstSemester = m >= 3 && m <= 8
+    return `${currentDate.getFullYear()}학년도 ${isFirstSemester ? '1학기' : '2학기'}`
   }, [currentDate, subView, weekStartsOn])
 
-  const isEmpty = !loading && events.length === 0
+  const isEmpty = !isFetching && events.length === 0
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-background relative overflow-hidden">
-      {/* Header Area */}
-      <div className="px-4 py-3 md:px-6 md:py-4 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
-            <GraduationCap className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg md:text-xl font-bold">학사일정</h1>
-            <p className="text-xs md:text-sm text-muted-foreground mt-0.5">등록한 구글 시트 학사일정을 달력으로 봅니다.</p>
-          </div>
-        </div>
+    <PageShell archetype="full" innerClassName="gap-2.5">
+      {/* 상단 제어 바 */}
+      <SurfacePanel className="shrink-0 overflow-hidden">
+        <PanelHeader
+          icon="school"
+          title="학사일정"
+          meta={
+            <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
+              {events.length}건
+            </Badge>
+          }
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => setViewMode('academic_data')}
+              className="whitespace-nowrap shrink-0"
+            >
+              <UiIcon name="sheet" size={12.5} />
+              데이터 관리
+            </Button>
+          }
+        />
 
-        <div className="flex flex-col md:flex-row items-center gap-3">
-          <button
-            onClick={() => setViewMode('academic_data')}
-            className="px-3 py-1.5 text-xs md:text-sm font-medium bg-teal-50 hover:bg-teal-100 text-teal-700 rounded-lg border border-teal-200 transition-colors flex items-center gap-1.5"
-          >
-            <Database className="w-3.5 h-3.5" />
-            데이터 관리
-          </button>
-          {/* SubView Selector */}
-          <div className="flex p-1 bg-muted/50 rounded-lg shrink-0 border border-border/50">
-            {(['monthly', 'weekly', 'semester'] as const).map(view => (
-              <button
-                key={view}
-                onClick={() => setSubView(view)}
-                className={`px-3 py-1.5 text-xs md:text-sm font-medium rounded-md transition-all ${
-                  subView === view ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-black/5'
-                }`}
-              >
-                {view === 'monthly' ? '월' : view === 'weekly' ? '주' : '학기'}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Toolbar */}
-      <div className="px-4 py-2 border-b border-border flex items-center justify-between gap-2 shrink-0 bg-muted/20">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center bg-background rounded-lg border shadow-sm p-0.5">
-            <button onClick={handlePrev} className="p-1.5 hover:bg-muted rounded-md text-muted-foreground transition-colors">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button onClick={handleToday} className="px-3 py-1 text-sm font-medium hover:bg-muted rounded-md transition-colors">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              onClick={handlePrev}
+              aria-label="이전 기간"
+            >
+              <UiIcon name="chevronLeft" size={13} />
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              onClick={handleToday}
+              className="whitespace-nowrap shrink-0"
+            >
               오늘
-            </button>
-            <button onClick={handleNext} className="p-1.5 hover:bg-muted rounded-md text-muted-foreground transition-colors">
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              onClick={handleNext}
+              aria-label="다음 기간"
+            >
+              <UiIcon name="chevronRight" size={13} />
+            </Button>
+            <span className="font-display ml-1.5 text-[15px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+              {headerText}
+            </span>
+            {isFetching && (
+              <Loader2 className="ml-1 size-3.5 animate-spin text-[var(--ct-accent)] shrink-0" />
+            )}
           </div>
-          <span className="text-lg font-bold ml-2 tabular-nums tracking-tight">{headerText}</span>
-          {loading && <Loader2 className="w-4 h-4 animate-spin text-sky-500 ml-2" />}
-        </div>
-      </div>
 
-      {/* Main View Area */}
-      <div className="flex-1 min-h-0 relative overflow-hidden bg-dot-pattern">
+          <Tabs
+            value={subView}
+            onValueChange={(value) => {
+              if (typeof value === 'string') setSubView(value as ScheduleSubView)
+            }}
+            className="shrink-0"
+          >
+            <TabsList variant="segmented">
+              <TabsTrigger value="monthly">월</TabsTrigger>
+              <TabsTrigger value="weekly">주</TabsTrigger>
+              <TabsTrigger value="semester">학기</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+      </SurfacePanel>
+
+      {/* 메인 캘린더 영역 */}
+      <div className="relative flex flex-1 flex-col min-h-0">
         {subView === 'monthly' && (
           <>
-            <AcademicMonthlyView currentDate={currentDate} events={events} onEventClick={setSelectedEvent} />
+            <AcademicMonthlyView
+              currentDate={currentDate}
+              events={events}
+              onEventClick={setSelectedEvent}
+            />
             {isEmpty && (
-              <div className="absolute inset-x-0 top-2 flex justify-center pointer-events-none">
-                <button
-                  onClick={() => setViewMode('academic_data')}
-                  className="pointer-events-auto inline-flex items-center gap-2 px-4 py-2 rounded-full bg-teal-600 text-white text-sm font-medium shadow-lg hover:bg-teal-700 transition-colors"
-                >
-                  <Inbox className="w-4 h-4" />
-                  등록된 학사일정이 없습니다 — 데이터 관리에서 시트를 등록하세요
-                </button>
+              <div className="pointer-events-none absolute inset-x-0 top-10 flex justify-center px-4">
+                <SurfaceWell className="pointer-events-auto flex items-center gap-3 px-3.5 py-2 shadow-[var(--ct-shadow-popover)]">
+                  <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+                    등록된 학사일정이 없습니다
+                  </span>
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="xs"
+                    onClick={() => setViewMode('academic_data')}
+                    className="whitespace-nowrap shrink-0"
+                  >
+                    <UiIcon name="sheet" size={12} />
+                    시트 등록하기
+                  </Button>
+                </SurfaceWell>
               </div>
             )}
           </>
         )}
+
         {subView === 'weekly' && (
-          <div className="flex items-center justify-center h-full text-muted-foreground flex-col gap-2">
-            <CalendarIcon className="w-8 h-8 opacity-20" />
-            <p>주간 뷰 (구현 중)</p>
-          </div>
+          <SurfacePanel className="flex flex-1 items-center justify-center">
+            <EmptyState
+              icon="calendar"
+              title="주간 학사일정 뷰 준비 중"
+              description="현재 월간 뷰에서 전체 학사일정을 확인하고 내 캘린더에 추가할 수 있습니다."
+            />
+          </SurfacePanel>
         )}
+
         {subView === 'semester' && (
-          <div className="flex items-center justify-center h-full text-muted-foreground flex-col gap-2">
-            <GraduationCap className="w-8 h-8 opacity-20" />
-            <p>학기 뷰 (구현 중)</p>
-          </div>
+          <SurfacePanel className="flex flex-1 items-center justify-center">
+            <EmptyState
+              icon="school"
+              title="학기 학사일정 뷰 준비 중"
+              description="현재 월간 뷰에서 전체 학사일정을 확인하고 내 캘린더에 추가할 수 있습니다."
+            />
+          </SurfacePanel>
         )}
       </div>
 
-      {/* Detail Popover */}
+      {/* 상세 팝오버 */}
       {selectedEvent && (
-        <AcademicEventDetailPopover event={selectedEvent} onClose={() => setSelectedEvent(null)} />
+        <AcademicEventDetailPopover
+          event={selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+        />
       )}
-    </div>
+    </PageShell>
   )
 }

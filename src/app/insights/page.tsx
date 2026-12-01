@@ -1,32 +1,28 @@
-import { Bell, ArrowLeft } from 'lucide-react';
-import Link from 'next/link';
-import InsightsClient from './InsightsClient';
+import Link from 'next/link'
+import InsightsClient from './InsightsClient'
+import { UiIcon } from '@/components/system'
 
 export default async function InsightsPage() {
   return (
-    <div className="min-h-screen bg-background text-foreground pb-24">
-      {/* Header */}
-      <header className="px-6 pt-16 pb-6 flex justify-between items-center sticky top-0 bg-background/90 backdrop-blur-md z-10">
-        <div className="flex items-center gap-4">
-          <Link href="/">
-            <button className="w-10 h-10 rounded-full bg-card border border-border shadow-sm flex items-center justify-center text-muted-foreground hover:text-foreground active:scale-95 transition-all">
-              <ArrowLeft size={20} />
-            </button>
+    <div className="min-h-screen bg-[var(--ct-bg-canvas)] text-[var(--ct-text-primary)]">
+      <header className="sticky top-0 z-10 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)]">
+        <div className="mx-auto flex h-12 max-w-[1360px] items-center justify-between gap-3 px-4 md:px-6">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] px-2 py-1 text-[13px] font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap shrink-0"
+          >
+            <UiIcon name="chevronLeft" size={14} />
+            <span>캘린더로 돌아가기</span>
           </Link>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Good morning</h1>
-            <p className="text-muted-foreground text-sm mt-1.5 font-medium">Your activity breakdown.</p>
-          </div>
+          <span className="text-[12px] font-semibold text-[var(--ct-text-muted)] whitespace-nowrap shrink-0">
+            인사이트
+          </span>
         </div>
-        <button className="w-11 h-11 rounded-full bg-card border border-border shadow-sm flex items-center justify-center text-foreground active:scale-95 transition-transform">
-          <Bell size={20} />
-        </button>
       </header>
 
-      {/* Main Content */}
-      <main className="px-6 max-w-md mx-auto">
+      <main>
         <InsightsClient />
       </main>
     </div>
-  );
+  )
 }

@@ -1,348 +1,471 @@
 'use client'
 
 import { useMemo } from 'react'
-import { motion } from 'framer-motion'
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts'
+import { format } from 'date-fns'
+import { ko } from 'date-fns/locale'
+import { Loader2 } from 'lucide-react'
+import {
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts'
 import { useExecutionAnalytics } from '@/hooks/useInsightsQueries'
 import { useSharedPeriodStore, getDatesForPreset } from '@/store/useSharedPeriodStore'
+import {
+  EmptyState,
+  HairlineRow,
+  MetricCard,
+  PanelHeader,
+  SurfacePanel,
+  UiIcon,
+} from '@/components/system'
+import { Badge } from '@/components/ui/badge'
 import SharedPeriodDropdown from './SharedPeriodDropdown'
-import { CheckSquare, Clock, AlertTriangle, TrendingUp, Target, Zap, Loader2, ListChecks, Timer, AlertCircle } from 'lucide-react'
-import { format, formatDistanceToNow } from 'date-fns'
-import { ko } from 'date-fns/locale'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+interface TooltipEntry {
+  name?: string
+  value?: number | string
+  color?: string
+  fill?: string
+}
 
-const ChartTooltip = ({ active, payload, label }: any) => {
+interface ChartTooltipProps {
+  active?: boolean
+  payload?: TooltipEntry[]
+  label?: string
+}
+
+const ChartTooltip = ({ active, payload, label }: ChartTooltipProps) => {
   if (!active || !payload?.length) return null
   return (
-    <div className="bg-card/95 backdrop-blur-md px-3 py-2 rounded-xl border border-border shadow-lg text-[12px] font-bold">
-      <p className="text-muted-foreground mb-1">{label}</p>
-      {payload.map((p: any, i: number) => (
-        <div key={i} className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color || p.fill }} />
-          <span style={{ color: p.color || p.fill }}>{p.name}: {p.value}</span>
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px]">
+      <p className="font-semibold text-[var(--ct-text-muted)] mb-1">{label}</p>
+      {payload.map((p, i) => (
+        <div key={i} className="flex items-center gap-1.5 ct-tnum">
+          <span
+            className="size-2 rounded-full shrink-0"
+            style={{ backgroundColor: p.color || p.fill }}
+          />
+          <span className="font-semibold text-[var(--ct-text-primary)]">
+            {p.name}: {p.value}
+          </span>
         </div>
       ))}
     </div>
   )
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  inbox: '#60A5FA',
-  done: '#34D399',
-  archive: '#A78BFA',
+interface StatusTooltipProps {
+  active?: boolean
+  payload?: Array<{ payload: { label: string; count: number } }>
 }
+
+const StatusTooltip = ({ active, payload }: StatusTooltipProps) => {
+  if (!active || !payload?.length) return null
+  const d = payload[0].payload
+  return (
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+      {d.label}: {d.count}건
+    </div>
+  )
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  inbox: 'var(--ct-cat-cobalt)',
+  done: 'var(--ct-success)',
+  archive: 'var(--ct-cat-violet)',
+}
+
+const LIFESPAN_COLORS = [
+  'var(--ct-success)',
+  'var(--ct-cat-cobalt)',
+  'var(--ct-warning)',
+  'var(--ct-cat-ochre)',
+  'var(--ct-danger)',
+] as const
 
 export default function ExecutionTab() {
   const { preset, customRange } = useSharedPeriodStore()
   const { startDate, endDate } = getDatesForPreset(preset, customRange)
   const { data: analytics, isLoading } = useExecutionAnalytics(startDate, endDate)
 
-  // 미루기 지수 색상 & 레이블
   const procrastination = useMemo(() => {
-    if (!analytics) return { color: '#9CA3AF', label: '-', emoji: '🔄' }
+    if (!analytics) {
+      return {
+        color: 'var(--ct-text-muted)',
+        label: '-',
+        variant: 'neutral' as const,
+        tone: 'neutral' as const,
+      }
+    }
     const idx = analytics.procrastinationIndex
-    if (idx <= 20) return { color: '#34D399', label: '우수', emoji: '🔥' }
-    if (idx <= 40) return { color: '#60A5FA', label: '양호', emoji: '👍' }
-    if (idx <= 60) return { color: '#FBBF24', label: '보통', emoji: '⏳' }
-    if (idx <= 80) return { color: '#F97316', label: '주의', emoji: '⚠️' }
-    return { color: '#EF4444', label: '위험', emoji: '🚨' }
+    if (idx <= 20) {
+      return {
+        color: 'var(--ct-success)',
+        label: '우수',
+        variant: 'success' as const,
+        tone: 'success' as const,
+      }
+    }
+    if (idx <= 40) {
+      return {
+        color: 'var(--ct-accent)',
+        label: '양호',
+        variant: 'accent' as const,
+        tone: 'accent' as const,
+      }
+    }
+    if (idx <= 60) {
+      return {
+        color: 'var(--ct-warning)',
+        label: '보통',
+        variant: 'warning' as const,
+        tone: 'warning' as const,
+      }
+    }
+    if (idx <= 80) {
+      return {
+        color: 'var(--ct-cat-ochre)',
+        label: '주의',
+        variant: 'warning' as const,
+        tone: 'warning' as const,
+      }
+    }
+    return {
+      color: 'var(--ct-danger)',
+      label: '위험',
+      variant: 'danger' as const,
+      tone: 'danger' as const,
+    }
   }, [analytics])
-
-  // 완료율 게이지 각도
-  const completionAngle = analytics ? (analytics.completionRate / 100) * 360 : 0
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-        <Loader2 className="w-8 h-8 animate-spin mb-3 text-indigo-400" />
-        <p className="font-medium text-sm">실행력 데이터를 분석하는 중...</p>
-      </div>
+      <SurfacePanel className="flex min-h-[280px] flex-col items-center justify-center gap-2.5 text-[var(--ct-text-muted)]">
+        <Loader2 className="size-5 animate-spin text-[var(--ct-accent)]" />
+        <p className="text-[13px] font-medium">실행력 데이터를 분석하는 중…</p>
+      </SurfacePanel>
     )
   }
 
   if (!analytics) {
     return (
-      <div className="text-center py-20 text-muted-foreground">
-        <CheckSquare size={48} className="mx-auto mb-4 opacity-30" />
-        <p className="text-sm font-medium">데이터를 불러올 수 없습니다.</p>
-      </div>
+      <SurfacePanel>
+        <EmptyState
+          spot="empty-calendar"
+          compact
+          title="실행력 데이터를 불러올 수 없습니다"
+          description="잠시 후 다시 시도해 주세요."
+        />
+      </SurfacePanel>
     )
   }
 
   return (
-    <div className="space-y-6">
-      <SharedPeriodDropdown className="mb-2" />
-      {/* ── Hero KPI 4종 ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+    <div className="space-y-4">
+      <SurfacePanel className="p-3 flex items-center justify-between gap-2.5">
+        <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+          할 일 생성 · 완료 · 기한 준수 분석
+        </span>
+        <SharedPeriodDropdown />
+      </SurfacePanel>
+
+      {/* Hero KPI 4종 */}
+      <section
         className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+        aria-label="실행력 주요 지표"
       >
-        {/* 완료율 */}
-        <div className="bg-card rounded-[20px] p-5 shadow-sm border border-border relative overflow-hidden">
-          <div className="flex items-center gap-1.5 text-muted-foreground font-bold text-[11px] mb-2">
-            <Target size={13} className="text-emerald-400" /> 완료율
-          </div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-[32px] font-black text-foreground tracking-tighter">{analytics.completionRate}</span>
-            <span className="text-[16px] font-bold text-muted-foreground">%</span>
-          </div>
-          <div className="text-[11px] font-bold text-muted-foreground mt-1">
-            {analytics.doneTasks}/{analytics.totalTasks}건
-          </div>
-          {/* 배경 원형 프로그레스 */}
-          <div className="absolute -right-3 -bottom-3 w-20 h-20 opacity-10">
-            <svg viewBox="0 0 36 36" className="w-full h-full">
-              <path
-                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                fill="none" stroke="#34D399" strokeWidth="3"
-                strokeDasharray={`${analytics.completionRate}, 100`}
-              />
-            </svg>
-          </div>
-        </div>
-
-        {/* 미루기 지수 */}
-        <div className="bg-card rounded-[20px] p-5 shadow-sm border border-border">
-          <div className="flex items-center gap-1.5 text-muted-foreground font-bold text-[11px] mb-2">
-            <AlertTriangle size={13} style={{ color: procrastination.color }} /> 미루기 지수
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-[32px] font-black tracking-tighter" style={{ color: procrastination.color }}>
-              {analytics.procrastinationIndex}
+        <MetricCard
+          label="완료율"
+          value={
+            <span>
+              {analytics.completionRate}
+              <span className="ml-0.5 text-[14px] font-semibold text-[var(--ct-text-muted)]">
+                %
+              </span>
             </span>
-            <span className="text-[14px] font-bold" style={{ color: procrastination.color }}>
-              {procrastination.emoji} {procrastination.label}
+          }
+          sub={`${analytics.doneTasks}/${analytics.totalTasks}건 완료`}
+          subTone={analytics.completionRate >= 70 ? 'success' : 'neutral'}
+          rightSlot={
+            <UiIcon name="checkCircle" size={14} className="text-[var(--ct-text-muted)]" />
+          }
+        />
+
+        <MetricCard
+          label="미루기 지수"
+          value={
+            <span style={{ color: procrastination.color }}>{analytics.procrastinationIndex}</span>
+          }
+          sub={`평균 ${analytics.avgDaysToComplete}일 소요`}
+          subTone={procrastination.tone}
+          rightSlot={
+            <Badge variant={procrastination.variant} className="whitespace-nowrap shrink-0">
+              {procrastination.label}
+            </Badge>
+          }
+        />
+
+        <MetricCard
+          label="서브태스크"
+          value={
+            <span>
+              {analytics.subtaskCompletionRate}
+              <span className="ml-0.5 text-[14px] font-semibold text-[var(--ct-text-muted)]">
+                %
+              </span>
             </span>
-          </div>
-          <div className="text-[11px] font-bold text-muted-foreground mt-1">
-            평균 {analytics.avgDaysToComplete}일 소요
-          </div>
-        </div>
+          }
+          sub={`${analytics.completedSubtasks}/${analytics.totalSubtasks}건 완료`}
+          rightSlot={<UiIcon name="list" size={14} className="text-[var(--ct-text-muted)]" />}
+        />
 
-        {/* 서브태스크 */}
-        <div className="bg-card rounded-[20px] p-5 shadow-sm border border-border">
-          <div className="flex items-center gap-1.5 text-muted-foreground font-bold text-[11px] mb-2">
-            <ListChecks size={13} className="text-blue-400" /> 서브태스크
-          </div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-[32px] font-black text-foreground tracking-tighter">{analytics.subtaskCompletionRate}</span>
-            <span className="text-[16px] font-bold text-muted-foreground">%</span>
-          </div>
-          <div className="text-[11px] font-bold text-muted-foreground mt-1">
-            {analytics.completedSubtasks}/{analytics.totalSubtasks}건 완료
-          </div>
-        </div>
+        <MetricCard
+          label="기한 준수"
+          value={
+            <span>
+              {analytics.onTimeTasks}
+              <span className="ml-0.5 text-[14px] font-semibold text-[var(--ct-text-muted)]">
+                건
+              </span>
+            </span>
+          }
+          sub={`지연 ${analytics.lateTasks}건 · 미설정 ${analytics.noDeadlineTasks}건`}
+          subTone={analytics.lateTasks > 0 ? 'warning' : 'success'}
+          rightSlot={<UiIcon name="clock" size={14} className="text-[var(--ct-text-muted)]" />}
+        />
+      </section>
 
-        {/* 기한 준수 */}
-        <div className="bg-card rounded-[20px] p-5 shadow-sm border border-border">
-          <div className="flex items-center gap-1.5 text-muted-foreground font-bold text-[11px] mb-2">
-            <Timer size={13} className="text-purple-400" /> 기한 준수
+      {/* 주별 생성 vs 완료 */}
+      <SurfacePanel className="overflow-hidden">
+        <PanelHeader icon="insights" title="주별 생성 vs 완료" meta="최근 8주간 할 일 흐름" />
+        <div className="p-4">
+          <div className="h-[220px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={analytics.weeklyCompletion}
+                margin={{ top: 6, right: 6, left: -20, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--ct-border-hairline)" />
+                <XAxis
+                  dataKey="week"
+                  tick={{ fontSize: 11, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                  axisLine={false}
+                  tickLine={false}
+                  allowDecimals={false}
+                />
+                <Tooltip content={<ChartTooltip />} />
+                <Bar
+                  dataKey="created"
+                  name="생성"
+                  fill="var(--ct-cat-cobalt)"
+                  radius={[4, 4, 0, 0]}
+                />
+                <Bar dataKey="done" name="완료" fill="var(--ct-success)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-[32px] font-black text-emerald-500 tracking-tighter">{analytics.onTimeTasks}</span>
-            <span className="text-[16px] font-bold text-muted-foreground">건</span>
-          </div>
-          <div className="text-[11px] font-bold text-muted-foreground mt-1">
-            지연 {analytics.lateTasks}건 · 미설정 {analytics.noDeadlineTasks}건
-          </div>
-        </div>
-      </motion.div>
 
-      {/* ── 주별 완료 추이 ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.05 }}
-        className="bg-card rounded-[24px] p-6 shadow-sm border border-border"
-      >
-        <h3 className="text-[17px] font-extrabold text-foreground tracking-tight mb-1">주별 생성 vs 완료</h3>
-        <p className="text-[12px] font-bold text-muted-foreground mb-5">최근 8주간 할 일 흐름</p>
-        <div className="h-[220px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={analytics.weeklyCompletion} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
-              <XAxis dataKey="week" tick={{ fontSize: 11, fill: '#9CA3AF', fontWeight: 600 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: '#9CA3AF' }} axisLine={false} tickLine={false} allowDecimals={false} />
-              <Tooltip content={<ChartTooltip />} />
-              <Bar dataKey="created" name="생성" fill="#93C5FD" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="done" name="완료" fill="#34D399" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="flex items-center justify-center gap-6 mt-3">
-          <div className="flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground">
-            <div className="w-3 h-3 rounded bg-[#93C5FD]" /> 생성
-          </div>
-          <div className="flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground">
-            <div className="w-3 h-3 rounded bg-[#34D399]" /> 완료
+          <div className="flex items-center justify-center gap-5 mt-3">
+            <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ct-text-secondary)]">
+              <span className="size-2.5 rounded-[3px] bg-[var(--ct-cat-cobalt)]" />
+              <span>생성</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ct-text-secondary)]">
+              <span className="size-2.5 rounded-[3px] bg-[var(--ct-success)]" />
+              <span>완료</span>
+            </div>
           </div>
         </div>
-      </motion.div>
+      </SurfacePanel>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* ── 할 일 수명 분포 ── */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="bg-card rounded-[24px] p-6 shadow-sm border border-border"
-        >
-          <h3 className="text-[15px] font-extrabold text-foreground tracking-tight mb-1">할 일 수명 분포</h3>
-          <p className="text-[11px] font-bold text-muted-foreground mb-4">생성에서 완료까지 걸리는 일수</p>
-          <div className="h-[180px]">
+        <SurfacePanel className="overflow-hidden">
+          <PanelHeader
+            icon="clock"
+            title="할 일 수명 분포"
+            meta="생성에서 완료까지 걸리는 일수"
+          />
+          <div className="p-4 h-[200px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.lifespanDistribution} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: '#9CA3AF', fontWeight: 600 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#9CA3AF' }} axisLine={false} tickLine={false} allowDecimals={false} />
+              <BarChart
+                data={analytics.lifespanDistribution}
+                margin={{ top: 6, right: 6, left: -20, bottom: 0 }}
+              >
+                <XAxis
+                  dataKey="bucket"
+                  tick={{ fontSize: 11, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                  axisLine={false}
+                  tickLine={false}
+                  allowDecimals={false}
+                />
                 <Tooltip content={<ChartTooltip />} />
-                <Bar dataKey="count" name="건수" radius={[6, 6, 0, 0]}>
-                  {analytics.lifespanDistribution.map((entry, idx) => {
-                    const colors = ['#34D399', '#60A5FA', '#FBBF24', '#F97316', '#EF4444']
-                    return <Cell key={idx} fill={colors[idx] || '#9CA3AF'} />
-                  })}
+                <Bar dataKey="count" name="건수" radius={[5, 5, 0, 0]}>
+                  {analytics.lifespanDistribution.map((entry, idx) => (
+                    <Cell
+                      key={entry.bucket}
+                      fill={LIFESPAN_COLORS[idx] || 'var(--ct-text-muted)'}
+                    />
+                  ))}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </motion.div>
+        </SurfacePanel>
 
-        {/* ── 상태별 분포 도넛 ── */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="bg-card rounded-[24px] p-6 shadow-sm border border-border"
-        >
-          <h3 className="text-[15px] font-extrabold text-foreground tracking-tight mb-4">상태별 분포</h3>
-          <div className="flex items-center gap-6">
-            <div className="w-[140px] h-[140px] relative shrink-0">
+        <SurfacePanel className="overflow-hidden">
+          <PanelHeader icon="agenda" title="상태별 분포" meta={`총 ${analytics.totalTasks}건`} />
+          <div className="p-4 flex items-center gap-6">
+            <div className="relative size-[140px] shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={analytics.statusDistribution}
-                    cx="50%" cy="50%"
-                    innerRadius={42} outerRadius={65}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={42}
+                    outerRadius={64}
                     paddingAngle={3}
                     dataKey="count"
                     stroke="none"
                   >
-                    {analytics.statusDistribution.map((entry, idx) => (
-                      <Cell key={idx} fill={STATUS_COLORS[entry.status] || '#9CA3AF'} />
+                    {analytics.statusDistribution.map((entry) => (
+                      <Cell
+                        key={entry.status}
+                        fill={STATUS_COLORS[entry.status] || 'var(--ct-text-muted)'}
+                      />
                     ))}
                   </Pie>
-                  <Tooltip
-                    content={({ active, payload }: any) => {
-                      if (!active || !payload?.length) return null
-                      const d = payload[0].payload
-                      return (
-                        <div className="bg-card/95 backdrop-blur-md px-3 py-2 rounded-xl border border-border shadow-lg text-[12px] font-bold">
-                          {d.label}: {d.count}건
-                        </div>
-                      )
-                    }}
-                  />
+                  <Tooltip content={<StatusTooltip />} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-[10px] font-bold text-muted-foreground">Total</span>
-                <span className="text-[16px] font-black text-foreground">{analytics.totalTasks}</span>
+                <span className="text-[10.5px] font-medium text-[var(--ct-text-muted)]">합계</span>
+                <span className="font-display text-[16px] font-bold text-[var(--ct-text-primary)] ct-tnum">
+                  {analytics.totalTasks}
+                </span>
               </div>
             </div>
-            <div className="flex-1 space-y-3">
-              {analytics.statusDistribution.map((s, idx) => (
-                <div key={idx} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: STATUS_COLORS[s.status] || '#9CA3AF' }} />
-                    <span className="text-[13px] font-bold text-foreground">{s.label}</span>
+
+            <div className="flex-1 min-w-0">
+              {analytics.statusDistribution.map((s) => (
+                <HairlineRow key={s.status}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="size-2.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: STATUS_COLORS[s.status] || 'var(--ct-text-muted)',
+                      }}
+                    />
+                    <span className="text-[13px] font-medium text-[var(--ct-text-primary)] truncate">
+                      {s.label}
+                    </span>
                   </div>
-                  <span className="text-[15px] font-black text-foreground">{s.count}</span>
-                </div>
+                  <span className="text-[14px] font-bold text-[var(--ct-text-primary)] ct-tnum shrink-0">
+                    {s.count}건
+                  </span>
+                </HairlineRow>
               ))}
             </div>
           </div>
-        </motion.div>
+        </SurfacePanel>
       </div>
 
-      {/* ── 서브태스크 워터폴 (진행률 바) ── */}
       {analytics.totalSubtasks > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="bg-card rounded-[24px] p-6 shadow-sm border border-border"
-        >
-          <h3 className="text-[15px] font-extrabold text-foreground tracking-tight mb-1">서브태스크 완료 진행</h3>
-          <p className="text-[11px] font-bold text-muted-foreground mb-4">전체 서브태스크 완료 현황</p>
+        <SurfacePanel className="overflow-hidden">
+          <PanelHeader
+            icon="checkCircle"
+            title="서브태스크 완료 진행"
+            meta={
+              <Badge variant="accent" className="ct-tnum whitespace-nowrap shrink-0">
+                {analytics.subtaskCompletionRate}%
+              </Badge>
+            }
+          />
+          <div className="p-4 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="flex-1 h-2.5 bg-[var(--ct-bg-subtle)] rounded-[var(--ct-radius-pill)] overflow-hidden">
+                <div
+                  className="h-full bg-[var(--ct-accent)] rounded-[var(--ct-radius-pill)] transition-[width] duration-700 ease-[var(--ct-ease)]"
+                  style={{ width: `${analytics.subtaskCompletionRate}%` }}
+                />
+              </div>
+              <span className="text-[13.5px] font-bold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap shrink-0">
+                {analytics.subtaskCompletionRate}%
+              </span>
+            </div>
 
-          <div className="flex items-center gap-4 mb-4">
-            <div className="flex-1 h-4 bg-muted rounded-full overflow-hidden">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${analytics.subtaskCompletionRate}%` }}
-                transition={{ duration: 1, ease: 'easeOut' }}
-                className="h-full bg-gradient-to-r from-blue-400 to-emerald-400 rounded-full"
-              />
-            </div>
-            <span className="text-[15px] font-black text-foreground tabular-nums min-w-[50px] text-right">
-              {analytics.subtaskCompletionRate}%
-            </span>
-          </div>
-
-          <div className="flex items-center gap-6 text-[12px] font-bold text-muted-foreground">
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-emerald-400" />
-              완료 {analytics.completedSubtasks}건
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-gray-200" />
-              미완료 {analytics.totalSubtasks - analytics.completedSubtasks}건
+            <div className="flex items-center gap-5 text-[12px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
+              <div className="flex items-center gap-1.5">
+                <span className="size-2 rounded-full bg-[var(--ct-accent)]" />
+                <span>완료 {analytics.completedSubtasks}건</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="size-2 rounded-full bg-[var(--ct-border-strong)]" />
+                <span>미완료 {analytics.totalSubtasks - analytics.completedSubtasks}건</span>
+              </div>
             </div>
           </div>
-        </motion.div>
+        </SurfacePanel>
       )}
 
-      {/* ── 기한 초과 경고 ── */}
       {analytics.overdueTasks.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="bg-gradient-to-br from-red-50 to-orange-50 rounded-[24px] p-6 shadow-sm border border-red-100"
-        >
-          <div className="flex items-center gap-2 mb-4">
-            <AlertCircle size={18} className="text-red-500" />
-            <h3 className="text-[15px] font-extrabold text-red-700 tracking-tight">기한 초과 할 일</h3>
-            <span className="ml-auto text-[12px] font-bold text-red-400 bg-red-100 px-2 py-0.5 rounded-full">
-              {analytics.overdueTasks.length}건
-            </span>
-          </div>
-          <div className="space-y-2.5">
-            {analytics.overdueTasks.map((task, idx) => (
-              <div key={task.id} className="flex items-center justify-between bg-card/80 rounded-xl px-4 py-3 border border-red-100/50">
-                <div>
-                  <div className="text-[13px] font-bold text-foreground">{task.title}</div>
-                  <div className="text-[11px] font-medium text-muted-foreground">
+        <SurfacePanel className="overflow-hidden border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)]">
+          <PanelHeader
+            icon="alert"
+            title="기한 초과 할 일"
+            meta={
+              <Badge variant="danger" className="ct-tnum whitespace-nowrap shrink-0">
+                {analytics.overdueTasks.length}건
+              </Badge>
+            }
+          />
+          <div className="px-4 py-1.5">
+            {analytics.overdueTasks.map((task) => (
+              <HairlineRow key={task.id}>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                    {task.title}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--ct-text-muted)] ct-tnum">
                     기한: {format(new Date(task.deadline), 'M월 d일', { locale: ko })}
                   </div>
                 </div>
-                <span className="text-[12px] font-black text-red-500 bg-red-50 px-2.5 py-1 rounded-full">
+                <Badge variant="danger" className="ct-tnum whitespace-nowrap shrink-0">
                   +{task.daysOverdue}일
-                </span>
-              </div>
+                </Badge>
+              </HairlineRow>
             ))}
           </div>
-        </motion.div>
+        </SurfacePanel>
       )}
 
-      {/* 빈 상태 */}
       {analytics.totalTasks === 0 && (
-        <div className="text-center py-16 text-muted-foreground">
-          <CheckSquare size={48} className="mx-auto mb-4 opacity-30" />
-          <h3 className="text-base font-bold text-muted-foreground mb-1">할 일 데이터가 없습니다</h3>
-          <p className="text-sm">할 일을 생성하면 실행력 분석이 시작됩니다.</p>
-        </div>
+        <SurfacePanel>
+          <EmptyState
+            spot="empty-calendar"
+            compact
+            title="할 일 데이터가 없습니다"
+            description="할 일을 생성하면 실행력 분석이 시작됩니다."
+          />
+        </SurfacePanel>
       )}
     </div>
   )

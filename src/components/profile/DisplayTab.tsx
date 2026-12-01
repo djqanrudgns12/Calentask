@@ -1,64 +1,211 @@
 'use client'
 
-import { Check, Sun, Moon } from 'lucide-react'
+import { useSyncExternalStore } from 'react'
 import { useTheme } from 'next-themes'
-import { useEffect, useState } from 'react'
+import { useCalendarStore } from '@/store/useCalendarStore'
+import type { CalendarFontSize } from '@/lib/calendarFontSize'
+import { SurfacePanel, PanelHeader, HairlineRow, UiIcon } from '@/components/system'
+import type { UiGlyphKey } from '@/components/system'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+
+type ThemeChoice = 'system' | 'light' | 'dark'
+
+const THEME_OPTIONS: readonly {
+  id: ThemeChoice
+  label: string
+  hint: string
+  icon: UiGlyphKey
+}[] = [
+  { id: 'system', label: '시스템 설정', hint: 'macOS · OS 자동 전환', icon: 'monitor' },
+  { id: 'light', label: '라이트', hint: '밝은 스튜디오 캔버스', icon: 'sun' },
+  { id: 'dark', label: '다크', hint: 'Sequoia 차콜 서피스', icon: 'moon' },
+]
+
+const FONT_SIZE_OPTIONS: readonly { value: CalendarFontSize; label: string }[] = [
+  { value: 'x-small', label: '매우 작게' },
+  { value: 'small', label: '작게' },
+  { value: 'normal', label: '보통' },
+  { value: 'large', label: '크게' },
+  { value: 'x-large', label: '매우 크게' },
+]
+
+function ThemeWireframe({ mode }: { mode: ThemeChoice }) {
+  if (mode === 'system') {
+    return (
+      <div className="relative h-20 w-full overflow-hidden rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] flex">
+        <div
+          className="w-1/2 h-full p-2 flex flex-col gap-1.5"
+          style={{ backgroundColor: '#f4f5f7', borderRight: '1px solid rgba(15,23,42,0.08)' }}
+        >
+          <span className="h-2 w-8 rounded-full" style={{ backgroundColor: '#0071e3' }} />
+          <span className="flex-1 rounded-[4px]" style={{ backgroundColor: '#ffffff', border: '1px solid rgba(15,23,42,0.08)' }} />
+        </div>
+        <div className="w-1/2 h-full p-2 flex flex-col gap-1.5" style={{ backgroundColor: '#1b1c20' }}>
+          <span className="h-2 w-8 rounded-full" style={{ backgroundColor: '#409cff' }} />
+          <span className="flex-1 rounded-[4px]" style={{ backgroundColor: '#25272d', border: '1px solid rgba(255,255,255,0.1)' }} />
+        </div>
+      </div>
+    )
+  }
+
+  const isDark = mode === 'dark'
+  const bgShell = isDark ? '#1b1c20' : '#f4f5f7'
+  const bgCard = isDark ? '#25272d' : '#ffffff'
+  const accent = isDark ? '#409cff' : '#0071e3'
+  const border = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)'
+  const mutedBar = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.12)'
+
+  return (
+    <div
+      className="h-20 w-full overflow-hidden rounded-[var(--ct-radius-control)] p-2 flex gap-1.5"
+      style={{ backgroundColor: bgShell, border: `1px solid ${border}` }}
+    >
+      <div className="w-7 h-full flex flex-col gap-1 pt-0.5">
+        <span className="h-1.5 w-full rounded-full" style={{ backgroundColor: accent }} />
+        <span className="h-1.5 w-5 rounded-full" style={{ backgroundColor: mutedBar }} />
+        <span className="h-1.5 w-6 rounded-full" style={{ backgroundColor: mutedBar }} />
+      </div>
+      <div
+        className="flex-1 h-full rounded-[4px] p-1.5 flex flex-col gap-1"
+        style={{ backgroundColor: bgCard, border: `1px solid ${border}` }}
+      >
+        <div className="flex items-center justify-between">
+          <span className="h-1.5 w-10 rounded-full" style={{ backgroundColor: mutedBar }} />
+          <span className="h-1.5 w-4 rounded-full" style={{ backgroundColor: accent }} />
+        </div>
+        <div className="flex-1 grid grid-cols-3 gap-1 pt-1">
+          <span className="rounded-[3px]" style={{ backgroundColor: bgShell }} />
+          <span className="rounded-[3px]" style={{ backgroundColor: bgShell }} />
+          <span className="rounded-[3px]" style={{ backgroundColor: bgShell }} />
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export function DisplayTab() {
   const { theme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
+  const calendarFontSize = useCalendarStore((s) => s.calendarFontSize)
+  const setCalendarFontSize = useCalendarStore((s) => s.setCalendarFontSize)
 
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  const activeTheme: ThemeChoice =
+    mounted && (theme === 'light' || theme === 'dark' || theme === 'system') ? theme : 'system'
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-full max-w-2xl mx-auto py-2 md:py-4">
-      {/* 테마 섹션 */}
-      <section className="space-y-3 md:space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between">
-          <h3 className="text-base md:text-lg font-bold text-foreground">앱 테마</h3>
-          <span className="text-[11px] md:text-sm text-muted-foreground font-medium mt-0.5 md:mt-0">눈이 편안한 테마를 선택하세요</span>
+    <div className="flex flex-col gap-4 w-full">
+      {/* 테마 선택 (시스템 / 라이트 / 다크 3-카드) */}
+      <SurfacePanel>
+        <PanelHeader
+          icon="sun"
+          title="화면 테마"
+          meta="시스템 · 라이트 · 다크"
+        />
+        <div className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {THEME_OPTIONS.map((option) => {
+            const selected = mounted && activeTheme === option.id
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setTheme(option.id)}
+                className={`flex flex-col gap-2.5 rounded-[var(--ct-radius-card)] border p-2.5 text-left transition-all cursor-pointer ${
+                  selected
+                    ? 'border-[var(--ct-accent)] bg-[var(--ct-accent-soft)]'
+                    : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)]'
+                }`}
+              >
+                <ThemeWireframe mode={option.id} />
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <UiIcon
+                        name={option.icon}
+                        size={13}
+                        className={selected ? 'text-[var(--ct-accent)]' : 'text-[var(--ct-text-secondary)]'}
+                      />
+                      <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+                        {option.label}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--ct-text-muted)] truncate mt-0.5">
+                      {option.hint}
+                    </p>
+                  </div>
+                  {selected && (
+                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--ct-accent)] text-[var(--ct-accent-fg)]">
+                      <UiIcon name="check" size={11} strokeWidth={2.3} />
+                    </span>
+                  )}
+                </div>
+              </button>
+            )
+          })}
         </div>
+      </SurfacePanel>
 
-        <div className="grid grid-cols-2 gap-4">
-          <button 
-            onClick={() => setTheme('light')}
-            className={`relative flex flex-col items-center gap-3 p-4 bg-card border-2 rounded-2xl transition-all text-left ${
-              mounted && theme !== 'dark' ? 'border-primary shadow-sm' : 'border-border hover:border-primary/50'
-            }`}
-          >
-            <div className="w-full aspect-video rounded-xl bg-background border border-border flex items-center justify-center relative overflow-hidden">
-              <Sun className="w-8 h-8 text-amber-500" />
-              <div className="absolute top-2 right-2 w-16 h-2 bg-indigo-200 rounded-full" />
-              <div className="absolute top-6 right-2 w-10 h-2 bg-slate-200 rounded-full" />
-              <div className="absolute bottom-2 left-2 right-2 h-10 bg-card rounded-t-lg border-t border-border" />
+      {/* 4-Zone 타이포그래피 & 캘린더 글자 크기 */}
+      <SurfacePanel>
+        <PanelHeader icon="fileText" title="타이포그래피 · 가독성" />
+        <div className="px-4 divide-y divide-[var(--ct-border-hairline)]">
+          <HairlineRow className="py-3">
+            <div className="min-w-0 pr-3">
+              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                캘린더 글자 크기
+              </p>
+              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5">
+                월간·주간 격자와 일정 칩의 기본 글자 크기를 조정합니다.
+              </p>
             </div>
-            <div className="w-full flex items-center justify-between">
-              <span className={`font-semibold ${mounted && theme !== 'dark' ? 'text-foreground' : 'text-muted-foreground'}`}>라이트 모드</span>
-              {mounted && theme !== 'dark' && <Check className="w-5 h-5 text-primary" />}
-            </div>
-          </button>
+            <Select
+              value={calendarFontSize}
+              onValueChange={(value) => {
+                if (value) setCalendarFontSize(value as CalendarFontSize)
+              }}
+            >
+              <SelectTrigger size="sm" className="w-[120px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {FONT_SIZE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </HairlineRow>
 
-          <button 
-            onClick={() => setTheme('dark')}
-            className={`relative flex flex-col items-center gap-3 p-4 bg-card border-2 rounded-2xl transition-all text-left ${
-              mounted && theme === 'dark' ? 'border-primary shadow-sm' : 'border-border hover:border-primary/50'
-            }`}
-          >
-            <div className="w-full aspect-video rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center relative overflow-hidden">
-              <Moon className="w-8 h-8 text-indigo-300" />
-              <div className="absolute top-2 right-2 w-16 h-2 bg-indigo-900 rounded-full" />
-              <div className="absolute top-6 right-2 w-10 h-2 bg-slate-700 rounded-full" />
-              <div className="absolute bottom-2 left-2 right-2 h-10 bg-slate-800 rounded-t-lg border-t border-slate-700" />
+          <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-3">
+              <span className="text-[11px] font-medium text-[var(--ct-text-muted)]">
+                Display · Paperlogy
+              </span>
+              <p className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] mt-1 truncate">
+                오늘의 일정 브리핑
+              </p>
             </div>
-            <div className="w-full flex items-center justify-between">
-              <span className={`font-semibold ${mounted && theme === 'dark' ? 'text-foreground' : 'text-muted-foreground'}`}>다크 모드</span>
-              {mounted && theme === 'dark' && <Check className="w-5 h-5 text-primary" />}
+            <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-3">
+              <span className="text-[11px] font-medium text-[var(--ct-text-muted)]">
+                Editorial · Eulyoo1945
+              </span>
+              <p className="font-editorial text-[16px] font-semibold text-[var(--ct-text-primary)] mt-1 truncate">
+                깊이 있는 노트 기록의 여백
+              </p>
             </div>
-          </button>
+          </div>
         </div>
-      </section>
+      </SurfacePanel>
     </div>
   )
 }

@@ -3,14 +3,14 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Settings, LogOut, ChevronDown } from 'lucide-react'
+import { UiIcon } from '@/components/system'
 import { useUserProfile } from '@/hooks/useCalendarQueries'
 import { logout } from '@/app/actions/auth'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useQueryClient } from '@tanstack/react-query'
 import { useGlobalUIStore } from '@/store/useGlobalUIStore'
-import { Keyboard, Download } from 'lucide-react'
 import { useInstallAction } from '@/components/pwa/useInstallAction'
+import { APP_VERSION_LABEL } from '@/lib/appVersion'
 
 export function ProfileDropdown({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [isOpen, setIsOpen] = useState(false)
@@ -22,112 +22,119 @@ export function ProfileDropdown({ onOpenSettings }: { onOpenSettings: () => void
   const { onInstallClick, GuideModals, isStandalone } = useInstallAction()
 
   const handleLogout = async () => {
-    // 1. 상태 초기화
     resetStore()
-    // 2. React Query 캐시 초기화
     queryClient.clear()
-    // 3. 로그아웃 요청 (리다이렉트 발생)
     await logout()
   }
 
-  // 기본 아바타 알파벳 (프로필 없거나 로딩 중일 때)
   const fallbackInitial = profile?.full_name?.charAt(0) || 'U'
   const avatarUrl = profile?.avatar_url
 
   return (
     <>
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger className="flex items-center gap-2 px-1.5 py-1.5 rounded-full hover:bg-muted transition-colors focus:outline-none">
-        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 shadow-md flex items-center justify-center text-sm font-bold text-white overflow-hidden ring-2 ring-transparent hover:ring-indigo-200 hover:scale-105 transition-all">
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <PopoverTrigger
+          className="inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-transparent px-1.5 hover:bg-[var(--ct-bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] shrink-0"
+          aria-label="사용자 메뉴"
+        >
+          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-border-hairline)] bg-[var(--ct-cta-bg)] text-[11px] font-bold text-[var(--ct-cta-fg)] overflow-hidden">
             {isLoading ? (
-              <div className="w-full h-full animate-pulse bg-indigo-400/50" />
+              <span className="h-full w-full animate-pulse bg-[var(--ct-bg-subtle)]" />
             ) : avatarUrl && failedAvatarUrl !== avatarUrl ? (
               <Image
                 src={`/avatars/${avatarUrl}`}
                 alt="프로필 이미지"
-                width={40}
-                height={40}
-                sizes="40px"
+                width={24}
+                height={24}
+                sizes="24px"
                 className="h-full w-full object-cover"
                 onError={() => setFailedAvatarUrl(avatarUrl)}
               />
             ) : (
               fallbackInitial
             )}
-        </div>
-        <ChevronDown className="w-4 h-4 text-muted-foreground mr-1" />
-      </PopoverTrigger>
-      
-      <PopoverContent 
-        align="end" 
-        sideOffset={8}
-        className="w-64 p-2 rounded-xl bg-card/90 backdrop-blur-xl border border-border shadow-[0_8px_30px_rgb(0,0,0,0.08)]"
-      >
-        <div className="px-3 py-3 mb-2 border-b border-border">
-          {isLoading ? (
-            <div className="space-y-2 animate-pulse">
-              <div className="h-4 bg-slate-200 rounded w-2/3" />
-              <div className="h-3 bg-muted rounded w-1/2" />
-            </div>
-          ) : (
-            <div className="flex flex-col">
-              <span className="text-sm font-bold text-foreground tracking-tight">
-                {profile?.full_name || 'User'}
-              </span>
-              <span className="text-xs text-muted-foreground font-medium mt-0.5">
-                @{profile?.username || 'user'}
-              </span>
-            </div>
-          )}
-        </div>
-        
-        <div className="flex flex-col gap-1">
-          <button
-            onClick={() => {
-              setIsOpen(false)
-              openShortcutsModal()
-            }}
-            className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors text-left"
-          >
-            <Keyboard className="w-4 h-4 text-emerald-500" />
-            단축키 안내
-          </button>
-          
-          {!isStandalone && (
+          </span>
+          <UiIcon name="chevronDown" size={12} className="text-[var(--ct-text-muted)]" />
+        </PopoverTrigger>
+
+        <PopoverContent align="end" sideOffset={6} className="w-60 p-1.5">
+          <div className="px-2.5 py-2 mb-1 border-b border-[var(--ct-border-hairline)]">
+            {isLoading ? (
+              <div className="space-y-1.5 animate-pulse">
+                <div className="h-3.5 rounded bg-[var(--ct-bg-subtle)] w-2/3" />
+                <div className="h-3 rounded bg-[var(--ct-bg-well)] w-1/2" />
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                    {profile?.full_name || '사용자'}
+                  </span>
+                  <span className="text-[11.5px] text-[var(--ct-text-muted)] truncate">
+                    @{profile?.username || 'user'}
+                  </span>
+                </div>
+                <span className="shrink-0 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+                  {APP_VERSION_LABEL}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-0.5">
             <button
+              type="button"
               onClick={() => {
                 setIsOpen(false)
-                onInstallClick()
+                openShortcutsModal()
               }}
-              className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors text-left"
+              className="flex w-full items-center gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors text-left whitespace-nowrap"
             >
-              <Download className="w-4 h-4 text-indigo-500" />
-              앱 설치
+              <UiIcon name="key" size={14} className="text-[var(--ct-text-secondary)]" />
+              <span className="flex-1">단축키 안내</span>
+              <kbd className="font-mono text-[10px] text-[var(--ct-text-muted)]">?</kbd>
             </button>
-          )}
 
-          <button
-            onClick={() => {
-              setIsOpen(false)
-              onOpenSettings()
-            }}
-            className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors text-left"
-          >
-            <Settings className="w-4 h-4 text-indigo-500" />
-            환경설정
-          </button>
-          
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors text-left mt-1"
-          >
-            <LogOut className="w-4 h-4 text-rose-500" />
-            로그아웃
-          </button>
-        </div>
-      </PopoverContent>
-    </Popover>
-    {GuideModals}
+            {!isStandalone && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false)
+                  onInstallClick()
+                }}
+                className="flex w-full items-center gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--ct-accent)] hover:bg-[var(--ct-accent-soft)] transition-colors text-left whitespace-nowrap"
+              >
+                <UiIcon name="download" size={14} />
+                <span>앱 설치</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false)
+                onOpenSettings()
+              }}
+              className="flex w-full items-center gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors text-left whitespace-nowrap"
+            >
+              <UiIcon name="settings" size={14} className="text-[var(--ct-text-secondary)]" />
+              <span>환경설정</span>
+            </button>
+
+            <div className="my-1 h-px bg-[var(--ct-border-hairline)]" />
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] transition-colors text-left whitespace-nowrap"
+            >
+              <UiIcon name="logout" size={14} />
+              <span>로그아웃</span>
+            </button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      {GuideModals}
     </>
   )
 }

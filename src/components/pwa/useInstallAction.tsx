@@ -29,7 +29,7 @@ export function useInstallAction() {
     const result = await installApp()
     switch (result.action) {
       case 'installed':
-        toast.success('앱이 설치되었습니다! 🎉')
+        toast.success('앱이 설치되었습니다.')
         break
       case 'dismissed':
         // 사용자가 네이티브 프롬프트를 닫음 — 별도 처리 없음

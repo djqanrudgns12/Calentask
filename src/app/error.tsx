@@ -19,13 +19,15 @@ export default function ErrorBoundary({
   }, [error])
 
   return (
-    <div className="flex h-screen w-full flex-col items-center justify-center bg-muted text-foreground font-sans p-4">
-      <div className="bg-card p-8 rounded-xl shadow-md max-w-md w-full text-center space-y-6">
-        <h2 className="text-2xl font-bold text-red-600">{chunkFailed ? '화면을 불러오지 못했습니다' : '오류가 발생했습니다'}</h2>
-        <p className="text-foreground text-sm">
+    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] font-sans p-4">
+      <div className="w-full max-w-md rounded-[var(--ct-radius-panel)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-7 shadow-[var(--ct-shadow-modal)] text-center space-y-5">
+        <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-[var(--ct-danger)]">
+          {chunkFailed ? '화면을 불러오지 못했습니다' : '오류가 발생했습니다'}
+        </h2>
+        <p className="text-[13.5px] leading-relaxed text-[var(--ct-text-secondary)]">
           {chunkFailed ? '연결을 확인한 뒤 최신 화면을 다시 불러와 주세요.' : error.message || '데이터를 불러오는 중 문제가 발생했습니다.'}
         </p>
-        <div className="flex justify-center space-x-4">
+        <div className="flex justify-center gap-2.5">
           <Button
             disabled={reloading}
             onClick={() => {
@@ -41,7 +43,7 @@ export default function ErrorBoundary({
           </Button>
           <Button
             variant="outline"
-            onClick={() => window.location.href = '/'}
+            onClick={() => (window.location.href = '/')}
           >
             홈으로 이동
           </Button>

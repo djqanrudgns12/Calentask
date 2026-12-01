@@ -1,25 +1,28 @@
 import { Node, mergeAttributes } from '@tiptap/core';
-import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent } from '@tiptap/react';
+import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent, type ReactNodeViewProps } from '@tiptap/react';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 
-const ToggleComponent = (props: any) => {
-  const isOpen = props.node.attrs.isOpen;
-  const title = props.node.attrs.title;
+const ToggleComponent = (props: ReactNodeViewProps) => {
+  const isOpen = Boolean(props.node.attrs.isOpen);
+  const title = String(props.node.attrs.title || '');
 
   return (
-    <NodeViewWrapper className="my-2 border border-border rounded-lg bg-card overflow-hidden" data-type="toggle">
-      <div 
-        className="flex items-center gap-2 px-3 py-2 bg-muted border-b border-border hover:bg-muted transition-colors"
-      >
-        <button 
+    <NodeViewWrapper
+      className="my-2.5 border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-card)] bg-[var(--ct-bg-canvas)] overflow-hidden"
+      data-type="toggle"
+    >
+      <div className="flex items-center gap-2 px-3 py-2 bg-[var(--ct-bg-well)] border-b border-[var(--ct-border-hairline)]">
+        <button
+          type="button"
           onClick={() => props.updateAttributes({ isOpen: !isOpen })}
-          className="p-0.5 rounded hover:bg-slate-200 transition-colors shrink-0 outline-none"
+          className="p-0.5 rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-secondary)] transition-colors shrink-0 outline-none"
           contentEditable={false}
+          aria-label={isOpen ? '토글 접기' : '토글 펼치기'}
         >
-          {isOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+          {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
         </button>
-        <div 
-          className="text-sm font-semibold text-foreground flex-1 outline-none min-w-0"
+        <div
+          className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex-1 outline-none min-w-0 truncate"
           contentEditable={true}
           suppressContentEditableWarning
           onBlur={(e) => {
@@ -38,7 +41,7 @@ const ToggleComponent = (props: any) => {
         </div>
       </div>
       {isOpen && (
-        <div className="p-3">
+        <div className="p-3 bg-[var(--ct-bg-canvas)]">
           <NodeViewContent className="min-h-[20px]" />
         </div>
       )}
@@ -54,21 +57,13 @@ export const Toggle = Node.create({
 
   addAttributes() {
     return {
-      isOpen: {
-        default: true,
-      },
-      title: {
-        default: '토글 영역 (클릭하여 열기/닫기)',
-      },
+      isOpen: { default: true },
+      title: { default: '토글 영역 (클릭하여 열기/닫기)' },
     };
   },
 
   parseHTML() {
-    return [
-      {
-        tag: 'div[data-type="toggle"]',
-      },
-    ];
+    return [{ tag: 'div[data-type="toggle"]' }];
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -78,13 +73,15 @@ export const Toggle = Node.create({
   addNodeView() {
     return ReactNodeViewRenderer(ToggleComponent);
   },
-  
+
   addCommands() {
     return {
-      setToggle: () => ({ commands }: any) => {
-        return commands.wrapIn(this.name);
-      },
-    } as any;
+      setToggle:
+        () =>
+        ({ commands }) => {
+          return commands.wrapIn(this.name);
+        },
+    };
   },
 });
 

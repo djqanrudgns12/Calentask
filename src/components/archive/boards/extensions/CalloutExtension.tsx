@@ -2,15 +2,15 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent } from '@tiptap/react';
 import { Lightbulb } from 'lucide-react';
 
-const CalloutComponent = (props: any) => {
+const CalloutComponent = () => {
   return (
-    <NodeViewWrapper className="flex gap-3 p-4 my-4 bg-muted border border-border rounded-xl">
-      <div className="flex-shrink-0 pt-0.5" contentEditable={false}>
-        <div className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-100">
-          <Lightbulb className="w-4 h-4 text-amber-600" />
+    <NodeViewWrapper className="flex gap-3 p-4 my-4 bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-card)]">
+      <div className="shrink-0 pt-0.5" contentEditable={false}>
+        <div className="flex items-center justify-center w-6 h-6 rounded-full bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]">
+          <Lightbulb className="w-3.5 h-3.5" />
         </div>
       </div>
-      <NodeViewContent className="flex-1 text-foreground" />
+      <NodeViewContent className="flex-1 min-w-0 text-[var(--ct-text-primary)]" />
     </NodeViewWrapper>
   );
 };
@@ -22,11 +22,7 @@ export const Callout = Node.create({
   defining: true,
 
   parseHTML() {
-    return [
-      {
-        tag: 'div[data-type="callout"]',
-      },
-    ];
+    return [{ tag: 'div[data-type="callout"]' }];
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -36,15 +32,28 @@ export const Callout = Node.create({
   addNodeView() {
     return ReactNodeViewRenderer(CalloutComponent);
   },
-  
+
   addCommands() {
     return {
-      setCallout: () => ({ commands }: any) => {
-        return commands.wrapIn(this.name);
-      },
-      toggleCallout: () => ({ commands }: any) => {
-        return commands.toggleNode(this.name, 'paragraph');
-      },
-    } as any;
+      setCallout:
+        () =>
+        ({ commands }) => {
+          return commands.wrapIn(this.name);
+        },
+      toggleCallout:
+        () =>
+        ({ commands }) => {
+          return commands.toggleNode(this.name, 'paragraph');
+        },
+    };
   },
 });
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    callout: {
+      setCallout: () => ReturnType;
+      toggleCallout: () => ReturnType;
+    };
+  }
+}

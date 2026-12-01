@@ -1,92 +1,112 @@
 'use client'
 
 import { useState, useMemo, useDeferredValue } from 'react'
-import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
+import dynamic from 'next/dynamic'
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { useInsightsData } from '@/hooks/useInsightsQueries'
 import { useCategories } from '@/hooks/useCalendarQueries'
 import { useInsightsFilterStore } from '@/store/useInsightsFilterStore'
+import { useSharedPeriodStore, getDatesForPreset } from '@/store/useSharedPeriodStore'
+import type { Activity } from '@/app/actions/calendar'
+import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
+import {
+  EmptyState,
+  HairlineRow,
+  PanelHeader,
+  SurfacePanel,
+  SurfaceWell,
+  UiIcon,
+} from '@/components/system'
+import { Badge } from '@/components/ui/badge'
+import {
+  Tooltip as UiTooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import DashboardFilterBar from './DashboardFilterBar'
 import SharedPeriodDropdown from './SharedPeriodDropdown'
-import { useSharedPeriodStore, getDatesForPreset } from '@/store/useSharedPeriodStore'
-import SubjectDetailSheet from './SubjectDetailSheet'
-import { Activity } from '@/app/actions/calendar'
-import { startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, startOfDay, endOfDay, subDays, format, eachDayOfInterval } from 'date-fns'
-import { ko } from 'date-fns/locale'
-import { motion } from 'framer-motion'
-import { LayoutGrid, TrendingUp, TrendingDown } from 'lucide-react'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+const SubjectDetailSheet = dynamic(() => import('./SubjectDetailSheet'), { ssr: false })
 
+interface DonutItem {
+  id: string
+  name: string
+  value: number
+  hours: number
+  color: string
+  percentage: number
+}
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+interface PieTooltipProps {
+  active?: boolean
+  payload?: Array<{ payload: DonutItem }>
+}
+
+const PieTooltip = ({ active, payload }: PieTooltipProps) => {
   if (!active || !payload?.length) return null
+  const d = payload[0].payload
   return (
-    <div className="bg-card/95 backdrop-blur-md px-3 py-2 rounded-xl border border-border shadow-lg text-[12px] font-bold z-50">
-      <p className="text-muted-foreground mb-1">{label}</p>
-      {payload.map((p: any, i: number) => (
-        <div key={i} className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color || p.fill }} />
-          <span style={{ color: p.color || p.fill }}>{p.name}: {typeof p.value === 'number' ? p.value.toFixed(1) : p.value}h</span>
-        </div>
-      ))}
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px]">
+      <div className="flex items-center gap-2">
+        <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
+        <span className="font-semibold text-[var(--ct-text-primary)]">{d.name}</span>
+        <span className="font-medium text-[var(--ct-text-muted)] ct-tnum">
+          {d.hours.toFixed(1)}h ({d.percentage}%)
+        </span>
+      </div>
     </div>
   )
 }
 
-const PieTooltip = ({ active, payload }: any) => {
-  if (active && payload?.length) {
-    const d = payload[0].payload
-    return (
-      <div className="bg-card/95 backdrop-blur-md px-3 py-2 rounded-xl border border-border shadow-lg text-[12px] font-bold">
-        <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: d.color }} />
-          <span className="text-foreground">{d.name}</span>
-          <span className="text-muted-foreground ml-1">{d.hours.toFixed(1)}h ({d.percentage}%)</span>
-        </div>
-      </div>
-    )
-  }
-  return null
-}
-
 export default function TimeAnalysisTab() {
-  const activityType = useInsightsFilterStore(state => state.activityType)
-  const selectedCategoryIds = useInsightsFilterStore(state => state.selectedCategoryIds)
-  
+  const activityType = useInsightsFilterStore((state) => state.activityType)
+  const selectedCategoryIds = useInsightsFilterStore((state) => state.selectedCategoryIds)
+
   const { preset, customRange } = useSharedPeriodStore()
-  const { startDate: startDateIso, endDate: endDateIso } = getDatesForPreset(preset, customRange)
+  const { startDate: startDateIso, endDate: endDateIso } = getDatesForPreset(
+    preset,
+    customRange,
+  )
 
   const { data: categoriesData = [] } = useCategories()
-  const categories = categoriesData
-
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null)
 
   const { data: insightsData, isLoading, error } = useInsightsData(startDateIso, endDateIso)
 
-  // 최적화: 필터 및 데이터 변경으로 인한 화면 멈춤 방지 (Concurrent Mode)
   const deferredInsightsData = useDeferredValue(insightsData)
   const deferredActivityType = useDeferredValue(activityType)
   const deferredSelectedCategoryIds = useDeferredValue(selectedCategoryIds)
 
-  // 최적화: 참조 안정성 확보
-  const rawActivities = useMemo(() => (deferredInsightsData?.rawData || []) as Activity[], [deferredInsightsData?.rawData])
+  const rawActivities = useMemo(
+    () => (deferredInsightsData?.rawData || []) as Activity[],
+    [deferredInsightsData?.rawData],
+  )
 
-
-
-  // ── 카테고리별 집계 ──
   const categoryBreakdown = useMemo(() => {
     if (!deferredInsightsData) return { items: [], totalMinutes: 0 }
-    const map: Record<string, { name: string; color: string; minutes: number; count: number }> = {}
+    const map: Record<
+      string,
+      { name: string; color: string; minutes: number; count: number }
+    > = {}
 
-    rawActivities.forEach(act => {
+    rawActivities.forEach((act) => {
       if (deferredActivityType !== 'ALL' && act.type !== deferredActivityType) return
       if (deferredSelectedCategoryIds.length > 0) {
-        if (!act.categories?.some(c => deferredSelectedCategoryIds.includes(c.id))) return
+        if (!act.categories?.some((c) => deferredSelectedCategoryIds.includes(c.id))) return
       }
-      const mins = (new Date(act.end_time).getTime() - new Date(act.start_time).getTime()) / 60000
+      const mins =
+        (new Date(act.end_time).getTime() - new Date(act.start_time).getTime()) / 60000
       const cat = act.categories?.[0]
       const key = cat?.id || 'unclassified'
-      if (!map[key]) map[key] = { name: cat?.name || '미분류', color: cat?.hex_color || '#9CA3AF', minutes: 0, count: 0 }
+      if (!map[key]) {
+        map[key] = {
+          name: cat?.name || '미분류',
+          color: normalizeCategoryColor(cat?.hex_color || '#7e8594'),
+          minutes: 0,
+          count: 0,
+        }
+      }
       map[key].minutes += mins
       map[key].count++
     })
@@ -96,180 +116,240 @@ export default function TimeAnalysisTab() {
       .sort((a, b) => b.minutes - a.minutes)
     const totalMinutes = items.reduce((s, i) => s + i.minutes, 0)
     return { items, totalMinutes }
-  }, [deferredInsightsData, rawActivities, deferredActivityType, deferredSelectedCategoryIds])
+  }, [
+    deferredInsightsData,
+    rawActivities,
+    deferredActivityType,
+    deferredSelectedCategoryIds,
+  ])
 
-
-
-  // 도넛 데이터
-  const donutData = useMemo(() => {
-    return categoryBreakdown.items.map(item => ({
+  const donutData: DonutItem[] = useMemo(() => {
+    return categoryBreakdown.items.map((item) => ({
+      id: item.id,
       name: item.name,
       value: item.minutes,
       hours: Number((item.minutes / 60).toFixed(1)),
       color: item.color,
-      percentage: categoryBreakdown.totalMinutes > 0
-        ? Math.round((item.minutes / categoryBreakdown.totalMinutes) * 100)
-        : 0
+      percentage:
+        categoryBreakdown.totalMinutes > 0
+          ? Math.round((item.minutes / categoryBreakdown.totalMinutes) * 100)
+          : 0,
     }))
   }, [categoryBreakdown])
 
-
-
-  if (error && !insightsData) return <p role="alert" className="p-4 text-sm text-destructive">시간 분석 데이터를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.</p>
+  if (error && !insightsData) {
+    return (
+      <SurfaceWell
+        role="alert"
+        className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] p-4 text-[13px] font-medium text-[var(--ct-danger)]"
+      >
+        시간 분석 데이터를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
+      </SurfaceWell>
+    )
+  }
 
   if (isLoading) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-12 bg-muted rounded-2xl" />
-        <div className="h-[300px] bg-muted rounded-3xl" />
-        <div className="h-[200px] bg-muted rounded-3xl" />
+      <div className="space-y-4 animate-pulse">
+        <div className="h-12 rounded-[var(--ct-radius-panel)] bg-[var(--ct-bg-subtle)]" />
+        <div className="h-[280px] rounded-[var(--ct-radius-panel)] bg-[var(--ct-bg-subtle)]" />
+        <div className="h-[180px] rounded-[var(--ct-radius-panel)] bg-[var(--ct-bg-subtle)]" />
       </div>
     )
   }
 
+  const selectedDetailItem = selectedSubjectId
+    ? categoryBreakdown.items.find((i) => i.id === selectedSubjectId)
+    : null
+
   return (
-    <div className="space-y-6">
-      <SharedPeriodDropdown className="mb-2" />
-      <DashboardFilterBar categories={categories} />
+    <div className="space-y-4">
+      <SurfacePanel className="p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <DashboardFilterBar categories={categoriesData} />
+        <SharedPeriodDropdown />
+      </SurfacePanel>
 
-
-
-      {/* ── 시간 비율 스택 바 ── */}
       {donutData.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-          className="bg-card rounded-[24px] p-6 shadow-sm border border-border"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-[15px] font-extrabold text-foreground tracking-tight">카테고리 점유율</h3>
-            <span className="text-[13px] font-bold text-muted-foreground">
-              총 {(categoryBreakdown.totalMinutes / 60).toFixed(1)}시간
-            </span>
-          </div>
+        <SurfacePanel className="overflow-hidden">
+          <PanelHeader
+            icon="grid"
+            title="카테고리 점유율"
+            meta={
+              <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
+                총 {(categoryBreakdown.totalMinutes / 60).toFixed(1)}시간
+              </Badge>
+            }
+          />
 
-          {/* 100% Proportional Bar */}
-          <div className="flex h-4 rounded-full overflow-hidden mb-5">
-            {donutData.map((d, i) => (
-              <div
-                key={i}
-                className="h-full transition-all duration-500 first:rounded-l-full last:rounded-r-full relative group"
-                style={{ width: `${Math.max(d.percentage, 2)}%`, backgroundColor: d.color }}
-              >
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[11px] font-bold rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 whitespace-nowrap">
-                  {d.name} · {d.hours}h ({d.percentage}%)
+          <div className="p-4 space-y-5">
+            <TooltipProvider delay={100}>
+              <div className="flex h-3.5 rounded-[var(--ct-radius-pill)] overflow-hidden bg-[var(--ct-bg-subtle)] gap-px">
+                {donutData.map((d) => (
+                  <UiTooltip key={d.id}>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSubjectId(d.id)}
+                          aria-label={`${d.name} ${d.hours}시간 (${d.percentage}%)`}
+                          className="h-full transition-opacity hover:opacity-85 cursor-pointer outline-none"
+                          style={{
+                            width: `${Math.max(d.percentage, 2)}%`,
+                            backgroundColor: d.color,
+                          }}
+                        />
+                      }
+                    />
+                    <TooltipContent>
+                      {d.name} · {d.hours}h ({d.percentage}%)
+                    </TooltipContent>
+                  </UiTooltip>
+                ))}
+              </div>
+            </TooltipProvider>
+
+            <div className="flex flex-col md:flex-row items-center gap-6">
+              <div className="relative size-[160px] shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={donutData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={48}
+                      outerRadius={70}
+                      paddingAngle={2}
+                      dataKey="value"
+                      stroke="none"
+                    >
+                      {donutData.map((d) => (
+                        <Cell key={d.id} fill={d.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<PieTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span className="text-[11px] font-medium text-[var(--ct-text-muted)]">합계</span>
+                  <span className="font-display text-[16px] font-bold text-[var(--ct-text-primary)] ct-tnum">
+                    {Math.round(categoryBreakdown.totalMinutes / 60)}h
+                  </span>
                 </div>
               </div>
-            ))}
-          </div>
 
-          <div className="flex flex-col md:flex-row gap-6">
-            {/* 도넛 차트 */}
-            <div className="w-[160px] h-[160px] relative shrink-0 mx-auto md:mx-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={donutData} cx="50%" cy="50%" innerRadius={50} outerRadius={72} paddingAngle={2} dataKey="value" stroke="none">
-                    {donutData.map((d, i) => <Cell key={i} fill={d.color} />)}
-                  </Pie>
-                  <Tooltip content={<PieTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-xs font-bold text-muted-foreground">Total</span>
-                <span className="text-[15px] font-black text-foreground">{Math.round(categoryBreakdown.totalMinutes / 60)}h</span>
+              <div className="w-full flex-1 min-w-0">
+                {donutData.slice(0, 6).map((d) => (
+                  <HairlineRow key={d.id} className="py-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSubjectId(d.id)}
+                      className="flex w-full items-center justify-between gap-3 rounded-[var(--ct-radius-control)] px-2 py-1 text-left transition-colors hover:bg-[var(--ct-bg-hover)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]"
+                    >
+                      <span className="flex min-w-0 flex-1 items-center gap-2">
+                        <span
+                          className="size-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: d.color }}
+                        />
+                        <span className="text-[13px] font-medium text-[var(--ct-text-primary)] truncate">
+                          {d.name}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-2 shrink-0 whitespace-nowrap ct-tnum">
+                        <span className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                          {d.hours}h
+                        </span>
+                        <Badge variant="neutral">{d.percentage}%</Badge>
+                      </span>
+                    </button>
+                  </HairlineRow>
+                ))}
               </div>
             </div>
-
-            {/* 카테고리 리스트 */}
-            <div className="flex-1 space-y-2.5">
-              {donutData.slice(0, 6).map((d, i) => (
-                <button
-                  key={i}
-                  onClick={() => {
-                    const item = categoryBreakdown.items[i]
-                    if (item) setSelectedSubjectId(item.id)
-                  }}
-                  className="w-full flex items-center justify-between py-1.5 px-2 rounded-lg hover:bg-muted transition-colors group"
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: d.color }} />
-                    <span className="text-[13px] font-bold text-foreground group-hover:text-indigo-600 transition-colors">{d.name}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-bold text-foreground">{d.hours}h</span>
-                    <span className="text-[11px] font-bold text-muted-foreground">{d.percentage}%</span>
-                  </div>
-                </button>
-              ))}
-            </div>
           </div>
-        </motion.div>
+        </SurfacePanel>
       )}
 
-
-
-      {/* ── 카테고리 카드 그리드 ── */}
       {categoryBreakdown.items.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-        >
-          <h3 className="text-[17px] font-extrabold text-foreground mb-4 tracking-tight">카테고리별 상세</h3>
-          <div className="grid grid-cols-2 gap-4">
-            {categoryBreakdown.items.slice(0, 6).map((item, idx) => {
+        <SurfacePanel className="overflow-hidden">
+          <PanelHeader
+            icon="folder"
+            title="카테고리별 상세"
+            meta={`${categoryBreakdown.items.length}개`}
+          />
+
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {categoryBreakdown.items.slice(0, 6).map((item) => {
               const hours = Number((item.minutes / 60).toFixed(1))
-              const pct = categoryBreakdown.totalMinutes > 0 ? Math.round((item.minutes / categoryBreakdown.totalMinutes) * 100) : 0
-              const bgRgba = item.color.startsWith('#') ? `${item.color}1A` : '#F3F4F6'
+              const pct =
+                categoryBreakdown.totalMinutes > 0
+                  ? Math.round((item.minutes / categoryBreakdown.totalMinutes) * 100)
+                  : 0
+              const safeColor = normalizeCategoryColor(item.color)
 
               return (
-                <motion.div
+                <button
                   key={item.id}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.98 }}
+                  type="button"
                   onClick={() => setSelectedSubjectId(item.id)}
-                  className="bg-card rounded-[24px] p-5 shadow-sm border border-border flex flex-col justify-between h-[150px] cursor-pointer hover:shadow-md transition-shadow"
+                  style={getCategoryTintVars(safeColor)}
+                  className="flex flex-col justify-between gap-3 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-4 text-left transition-colors hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]"
                 >
-                  <div className="flex items-center gap-2 text-muted-foreground font-semibold text-sm">
-                    <div className="p-1.5 rounded-[10px]" style={{ backgroundColor: bgRgba, color: item.color }}>
-                      <LayoutGrid size={15} />
-                    </div>
-                    <span className="uppercase tracking-wider text-[11px] truncate max-w-[80px]">{item.name}</span>
+                  <div className="flex items-center gap-2 min-w-0 w-full">
+                    <span
+                      className="flex size-6 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)]"
+                      style={{ color: safeColor }}
+                    >
+                      <UiIcon name="folder" size={13} />
+                    </span>
+                    <span className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)] truncate">
+                      {item.name}
+                    </span>
                   </div>
-                  <div>
-                    <div className="text-[32px] font-black text-foreground tracking-tighter leading-none">
-                      {hours}<span className="text-[16px] text-muted-foreground font-bold ml-0.5">h</span>
-                    </div>
-                    <div className="flex items-center gap-2 mt-1">
-                      <span className="text-[12px] font-bold text-muted-foreground">{pct}%</span>
-                      <span className="text-[12px] font-bold text-muted-foreground/50">·</span>
-                      <span className="text-[12px] font-bold text-muted-foreground">{item.count}건</span>
-                    </div>
+
+                  <div className="flex items-baseline justify-between gap-2 w-full">
+                    <span className="font-display text-[26px] leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
+                      {hours}
+                      <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                        h
+                      </span>
+                    </span>
+                    <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                      {pct}% · {item.count}건
+                    </span>
                   </div>
-                </motion.div>
+                </button>
               )
             })}
           </div>
-        </motion.div>
+        </SurfacePanel>
       )}
 
-      {/* 빈 상태 */}
       {categoryBreakdown.items.length === 0 && !isLoading && (
-        <div className="text-center py-20 text-muted-foreground">
-          <p className="text-sm font-medium">해당 기간에 기록된 활동이 없습니다.</p>
-        </div>
+        <SurfacePanel>
+          <EmptyState
+            spot="empty-calendar"
+            compact
+            title="해당 기간에 기록된 활동이 없습니다"
+            description="조회 기간이나 카테고리 필터를 조정해 확인해 보세요."
+          />
+        </SurfacePanel>
       )}
 
-      {/* 카테고리 딥다이브 시트 */}
       <SubjectDetailSheet
         subjectId={selectedSubjectId}
         onClose={() => setSelectedSubjectId(null)}
         startDate={startDateIso}
         endDate={endDateIso}
-        breakdownInfo={selectedSubjectId && categoryBreakdown.items.find(i => i.id === selectedSubjectId)
-          ? (() => { const item = categoryBreakdown.items.find(i => i.id === selectedSubjectId)!; return { name: item.name, hex_color: item.color, minutes: item.minutes, count: item.count } })()
-          : null}
+        breakdownInfo={
+          selectedDetailItem
+            ? {
+                name: selectedDetailItem.name,
+                hex_color: selectedDetailItem.color,
+                minutes: selectedDetailItem.minutes,
+                count: selectedDetailItem.count,
+              }
+            : null
+        }
       />
     </div>
   )

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, Dice5, Info, Layers3, ListTodo, ShieldCheck, Timer, Vote, Volume2, Armchair, Utensils, StickyNote, AlertCircle, ChevronDown, CalendarDays, TrendingUp, TrendingDown, Minus, MonitorSmartphone, Sparkles, MousePointerClick, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ACTIONS, PERIODS, TOOL_NAMES, type Breakdown, type Daily, type StatsData } from '@/lib/tidy-stats/model';
@@ -12,10 +12,6 @@ import { StatsSkeleton } from './StatsSkeleton';
 import styles from './TidyStatsDashboard.module.css';
 import motion from './TidyStatsMotion.module.css';
 
-// 한글 글꼴(동적 서브셋)은 화면 CSS와 따로 받는다. 기다리지 않고 시스템 글꼴로 먼저 그린 뒤 교체된다.
-const FONT_ID = 'tidy-stats-font';
-const FONT_HREF = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
-
 const n = (value: number | null | undefined) => value == null ? '—' : value.toLocaleString('ko-KR');
 const time = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value))
   ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '관측 기록 없음';
@@ -23,15 +19,18 @@ const day = (value: string) => new Date(value).toLocaleDateString('ko-KR', { tim
 const shortDay = (value: string) => { const [, m, d] = String(value).split('-'); return `${Number(m)}/${Number(d)}`; };
 const chartTick = { fontSize: 12, fill: 'var(--ts-muted)' };
 const tabs = [['overview', '전체 요약'], ['tools', '도구별 사용'], ['versions', '버전별 현황'], ['quality', '수집 점검']] as const;
-const versionColors = ['#638b80', '#829ab5', '#b7a080', '#a7a6c5', '#95af9a', '#b3b8c1'];
+const versionColors = [
+  'var(--ct-cat-cobalt)',
+  'var(--ct-cat-eucalyptus)',
+  'var(--ct-cat-ochre)',
+  'var(--ct-cat-violet)',
+  'var(--ct-cat-berry)',
+  'var(--ct-text-muted)',
+];
 const versionValid = (v: string) => /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v);
 
 export default function TidyStatsDashboard() {
   const state = useTidyStats();
-  useEffect(() => {
-    if (document.getElementById(FONT_ID)) return;
-    document.head.append(Object.assign(document.createElement('link'), { id: FONT_ID, rel: 'stylesheet', href: FONT_HREF }));
-  }, []);
   const { data, query, days, version, automatic, visible, online } = state;
   const [tab, setTab] = useState<typeof tabs[number][0]>('overview');
   const [chartMetric, setChartMetric] = useState<'active' | 'minutes'>('active');
@@ -199,7 +198,7 @@ const DailyChart = memo(function DailyChart({ daily, metric, days }: { daily: Da
       <CartesianGrid stroke="var(--ts-line)" strokeDasharray="3 4" vertical={false} />
       <XAxis dataKey="date" tickFormatter={shortDay} tick={chartTick} tickLine={false} axisLine={false} minTickGap={24} dy={8} height={32} />
       <YAxis allowDecimals={false} tickFormatter={v => n(Number(v))} tick={chartTick} tickLine={false} axisLine={false} width={44} />
-      <Tooltip labelFormatter={v => `${day(String(v))} · 한국 시간`} formatter={value => [`${n(Number(value))}${unit}`, metric === 'active' ? '활성 설치' : '활동 분']} cursor={{ stroke: 'var(--ts-line)', strokeWidth: 1.5 }} contentStyle={{ background: 'var(--ts-paper)', color: 'var(--ts-ink)', borderRadius: 10, border: '1px solid var(--ts-line)', fontSize: 13, padding: '8px 12px', boxShadow: '0 6px 20px #16233614' }} labelStyle={{ color: 'var(--ts-sub)', marginBottom: 2 }} itemStyle={{ color: 'var(--ts-ink)', fontWeight: 600, padding: 0 }} />
+      <Tooltip labelFormatter={v => `${day(String(v))} · 한국 시간`} formatter={value => [`${n(Number(value))}${unit}`, metric === 'active' ? '활성 설치' : '활동 분']} cursor={{ stroke: 'var(--ts-line)', strokeWidth: 1.5 }} contentStyle={{ background: 'var(--ts-paper)', color: 'var(--ts-ink)', borderRadius: 10, border: '1px solid var(--ts-line)', fontSize: 13, padding: '8px 12px', boxShadow: 'var(--ct-shadow-popover)' }} labelStyle={{ color: 'var(--ts-sub)', marginBottom: 2 }} itemStyle={{ color: 'var(--ts-ink)', fontWeight: 600, padding: 0 }} />
       <Line type="linear" dataKey={metric} stroke="var(--ts-chart)" strokeWidth={2.5} dot={{ r: days === 90 ? 2 : 3.5, fill: 'var(--ts-paper)', strokeWidth: 2 }} activeDot={{ r: 5.5, strokeWidth: 0, fill: 'var(--ts-chart)' }} connectNulls={false}
         isAnimationActive={!reduced} animationDuration={550} animationEasing="ease-out" />
     </LineChart></ResponsiveContainer>

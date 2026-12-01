@@ -1,12 +1,27 @@
 'use client'
 
-import React, { useMemo, useState, useRef, useEffect } from 'react'
+import React, { useMemo } from 'react'
 import { format, parseISO, isValid, isSameDay } from 'date-fns'
 import { ko } from 'date-fns/locale'
-import { Clock, CalendarDays, Inbox, Sparkles, ChevronDown, ArrowRight, Pencil, Trash2 } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import type { Activity } from '@/app/actions/calendar'
+import {
+  getCategoryBadgeStyle,
+  getCategoryLeftStripStyle,
+  getCategoryTintVars,
+  normalizeCategoryColor,
+} from '@/lib/colorTokens'
+import { cn } from '@/lib/utils'
+import { SurfacePanel, PanelHeader, EmptyState, UiIcon } from '@/components/system'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import type { TimelineRange } from './HomeDashboard'
 
 interface ScheduleTimelineProps {
@@ -15,36 +30,36 @@ interface ScheduleTimelineProps {
   onRangeChange: (range: TimelineRange) => void
 }
 
-const RANGE_LABELS: Record<TimelineRange, string> = {
-  yesterday: '어제',
-  today: '오늘',
-  tomorrow: '내일',
-  last_month: '저번달',
-  this_month: '이번달',
-  next_month: '다음달'
+const PRIMARY_TABS: readonly { value: TimelineRange; label: string }[] = [
+  { value: 'today', label: '오늘' },
+  { value: 'this_week', label: '이번 주' },
+  { value: 'this_month', label: '이번 달' },
+]
+
+const SECONDARY_RANGES: readonly { value: TimelineRange; label: string }[] = [
+  { value: 'yesterday', label: '어제' },
+  { value: 'tomorrow', label: '내일' },
+  { value: 'last_month', label: '저번 달' },
+  { value: 'next_month', label: '다음 달' },
+]
+
+function isPrimaryRange(range: TimelineRange): boolean {
+  return range === 'today' || range === 'this_week' || range === 'this_month'
 }
 
-export const ScheduleTimeline = React.memo(function ScheduleTimeline({ events, currentRange, onRangeChange }: ScheduleTimelineProps) {
-  const openEventDetail = useCalendarStore(s => s.openEventDetail)
-  const openAddEvent = useCalendarStore(s => s.openAddEvent)
-  const setViewMode = useCalendarStore(s => s.setViewMode)
-  const openEditEvent = useCalendarStore(s => s.openEditEvent)
-  const openDeleteConfirm = useCalendarStore(s => s.openDeleteConfirm)
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false)
-  const dropdownRef = useRef<HTMLDivElement>(null)
+export const ScheduleTimeline = React.memo(function ScheduleTimeline({
+  events,
+  currentRange,
+  onRangeChange,
+}: ScheduleTimelineProps) {
+  const openEventDetail = useCalendarStore((s) => s.openEventDetail)
+  const openAddEvent = useCalendarStore((s) => s.openAddEvent)
+  const setViewMode = useCalendarStore((s) => s.setViewMode)
+  const openEditEvent = useCalendarStore((s) => s.openEditEvent)
+  const openDeleteConfirm = useCalendarStore((s) => s.openDeleteConfirm)
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsDropdownOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  // 현재 진행 중인 일정 판별
   const now = new Date()
+
   const isEventActive = (event: Activity) => {
     const start = new Date(event.start_time)
     const end = new Date(event.end_time)
@@ -52,7 +67,7 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({ events, c
   }
 
   const formatTime = (event: Activity) => {
-    if (event.is_all_day) return '하루 종일'
+    if (event.is_all_day) return '종일'
     const d = parseISO(event.start_time)
     if (!isValid(d)) return ''
     return format(d, 'HH:mm')
@@ -68,334 +83,313 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({ events, c
     openAddEvent(new Date())
   }
 
-  const isMonthly = ['last_month', 'this_month', 'next_month'].includes(currentRange)
+  const isMultiDay = ['this_week', 'last_month', 'this_month', 'next_month'].includes(currentRange)
 
-  // 그룹화 로직
   const groupedEvents = useMemo(() => {
-    if (!isMonthly) {
-      // 일간 뷰: 종일/시간 분리
+    if (!isMultiDay) {
       const allDay: Activity[] = []
       const timed: Activity[] = []
-      events.forEach(e => {
+      events.forEach((e) => {
         if (e.is_all_day) allDay.push(e)
         else timed.push(e)
       })
       return { type: 'daily' as const, allDay, timed }
-    } else {
-      // 월간 뷰: 날짜별 그룹화
-      const groups: Record<string, Activity[]> = {}
-      events.forEach(e => {
-        const d = parseISO(e.start_time)
-        if (!isValid(d)) return
-        const dateKey = format(d, 'yyyy-MM-dd')
-        if (!groups[dateKey]) groups[dateKey] = []
-        groups[dateKey].push(e)
-      })
-      
-      const sortedKeys = Object.keys(groups).sort()
-      return { 
-        type: 'monthly' as const, 
-        groups: sortedKeys.map(key => ({
-          dateStr: key,
-          dateObj: parseISO(key),
-          items: groups[key]
-        }))
-      }
     }
-  }, [events, isMonthly])
 
-  // 빈 상태 메시지
+    const groups: Record<string, Activity[]> = {}
+    events.forEach((e) => {
+      const d = parseISO(e.start_time)
+      if (!isValid(d)) return
+      const dateKey = format(d, 'yyyy-MM-dd')
+      if (!groups[dateKey]) groups[dateKey] = []
+      groups[dateKey].push(e)
+    })
+
+    const sortedKeys = Object.keys(groups).sort()
+    return {
+      type: 'monthly' as const,
+      groups: sortedKeys.map((key) => ({
+        dateStr: key,
+        dateObj: parseISO(key),
+        items: groups[key],
+      })),
+    }
+  }, [events, isMultiDay])
+
   const getEmptyMessage = () => {
     switch (currentRange) {
-      case 'yesterday': return '어제는 일정이 없었어요.'
-      case 'tomorrow': return '내일은 일정이 없습니다.'
-      case 'last_month': return '저번달에는 등록된 일정이 없었어요.'
-      case 'this_month': return '이번달은 일정이 없습니다.'
-      case 'next_month': return '다음달은 아직 계획된 일정이 없어요.'
+      case 'yesterday':
+        return '어제는 등록된 일정이 없어요'
+      case 'tomorrow':
+        return '내일은 예정된 일정이 없어요'
+      case 'this_week':
+        return '이번 주는 예정된 일정이 없어요'
+      case 'last_month':
+        return '저번 달에는 등록된 일정이 없어요'
+      case 'this_month':
+        return '이번 달은 등록된 일정이 없어요'
+      case 'next_month':
+        return '다음 달은 아직 계획된 일정이 없어요'
       case 'today':
-      default: return '오늘은 일정이 없습니다.'
+      default:
+        return '오늘은 예정된 일정이 없어요'
     }
   }
 
-  const renderEventCard = (event: Activity, compact: boolean = false) => {
-    const color = event.categories?.[0]?.hex_color || event.hex_color || '#4f46e5'
+  const activeSecondaryLabel = SECONDARY_RANGES.find((r) => r.value === currentRange)?.label
+
+  const renderEventRow = (event: Activity) => {
+    const color = normalizeCategoryColor(event.categories?.[0]?.hex_color || event.hex_color)
     const active = isEventActive(event)
     const categoryName = event.categories?.[0]?.name
 
-    if (compact) {
-      // 월간 뷰를 위한 컴팩트 카드
-      return (
-        <motion.div
-          key={event.id}
-          whileHover={{ y: -1, scale: 1.01 }}
-          onClick={() => openEventDetail(event)}
-          className={`group flex items-center justify-between p-2.5 rounded-xl transition-all border cursor-pointer ${
-            active
-              ? 'bg-gradient-to-r from-blue-50/80 to-white border-blue-100/60 shadow-[0_2px_10px_-3px_rgba(59,130,246,0.15)]'
-              : 'bg-card/60 border-border hover:bg-card hover:border-border hover:shadow-sm'
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-1 h-8 rounded-full shrink-0" style={{ backgroundColor: color }} />
-            <div className="flex flex-col min-w-0">
-              <h4 className="text-sm font-bold text-foreground truncate leading-tight">
-                {event.is_all_day ? <Sparkles className="w-3 h-3 inline-block mr-1 text-muted-foreground" /> : null}
-                {event.title}
-              </h4>
-              <span className="text-[11px] font-medium text-muted-foreground mt-0.5">
-                {formatTime(event)} {event.is_all_day ? '' : `~ ${formatEndTime(event)}`}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center shrink-0 ml-2">
-            {categoryName && (
-              <span
-                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold group-hover:hidden transition-all"
-                style={{ backgroundColor: `${color}12`, color: color, border: `1px solid ${color}20` }}
-              >
-                {categoryName}
-              </span>
-            )}
-            <div className="hidden group-hover:flex items-center gap-1 animate-in fade-in slide-in-from-right-2 duration-200">
-              <button
-                onClick={(e) => { e.stopPropagation(); openEditEvent(event); }}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                title="수정"
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
-              <button
-                onClick={(e) => { e.stopPropagation(); openDeleteConfirm(event.id, event); }}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 transition-colors"
-                title="삭제"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      )
-    }
-
-    // 기존 일간 뷰 카드
     return (
       <div
         key={event.id}
+        role="button"
+        tabIndex={0}
         onClick={() => openEventDetail(event)}
-        className="relative pl-7 group cursor-pointer"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            openEventDetail(event)
+          }
+        }}
+        style={getCategoryLeftStripStyle(color)}
+        className={cn(
+          'flex items-center justify-between gap-2.5 rounded-[var(--ct-radius-card)] border border-l-2 px-3 py-2.5 text-left transition-colors duration-[120ms] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]',
+          active
+            ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)]'
+            : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)]',
+        )}
       >
-        <div className="absolute -left-[6px] top-4 z-10">
-          <div
-            className="w-[11px] h-[11px] rounded-full border-2 border-transparent shadow-sm ring-1 ring-black/5 transition-transform group-hover:scale-125"
-            style={{ backgroundColor: color }}
-          />
-          {active && (
-            <motion.div
-              className="absolute inset-0 rounded-full"
-              style={{ backgroundColor: color }}
-              animate={{ scale: [1, 1.8, 1], opacity: [0.6, 0, 0.6] }}
-              transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-            />
-          )}
-        </div>
-        <motion.div
-          whileHover={{ y: -1 }}
-          className={`flex flex-col p-3.5 rounded-2xl transition-all border ${
-            active
-              ? 'bg-gradient-to-r from-blue-50/80 to-white border-blue-100/60 shadow-[0_4px_20px_-6px_rgba(59,130,246,0.15)]'
-              : 'bg-card/60 border-transparent hover:bg-card hover:border-border/50 hover:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.06)]'
-          }`}
-        >
-          <div className="flex items-center gap-2 mb-1.5">
-            <Clock className="w-3 h-3 text-muted-foreground" />
-            <span className="text-[11px] font-bold text-muted-foreground tracking-wide">
-              {formatTime(event)} ~ {formatEndTime(event)}
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--ct-text-muted)] whitespace-nowrap shrink-0 ct-tnum">
+              <UiIcon name="clock" size={11} />
+              <span>
+                {event.is_all_day
+                  ? '종일'
+                  : `${formatTime(event)} – ${formatEndTime(event)}`}
+              </span>
             </span>
             {active && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500 text-white text-[10px] font-bold">
-                <span className="relative flex w-1.5 h-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-card opacity-75" />
-                  <span className="relative inline-flex rounded-full w-1.5 h-1.5 bg-card" />
-                </span>
+              <Badge variant="accent" className="whitespace-nowrap shrink-0">
                 진행 중
-              </span>
+              </Badge>
             )}
-          </div>
-          <h4 className="text-sm font-bold text-foreground leading-tight line-clamp-2">
-            {event.title}
-          </h4>
-          <div className="flex items-center justify-between mt-2">
-            {categoryName ? (
+            {categoryName && (
               <span
-                className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold group-hover:hidden"
-                style={{ backgroundColor: `${color}12`, color: color, border: `1px solid ${color}20` }}
+                style={getCategoryBadgeStyle(color)}
+                className="inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[10.5px] font-semibold leading-tight max-w-[110px] truncate whitespace-nowrap shrink-0"
               >
                 {categoryName}
               </span>
-            ) : <div />}
-            
-            <div className="hidden group-hover:flex items-center gap-1 animate-in fade-in slide-in-from-right-2 duration-200 -mr-1">
-              <button
-                onClick={(e) => { e.stopPropagation(); openEditEvent(event); }}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                title="수정"
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
-              <button
-                onClick={(e) => { e.stopPropagation(); openDeleteConfirm(event.id, event); }}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 transition-colors"
-                title="삭제"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            )}
           </div>
-        </motion.div>
+          <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] leading-snug truncate">
+            {event.title}
+          </p>
+        </div>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`${event.title} 작업`}
+                onClick={(e) => e.stopPropagation()}
+                className="shrink-0 text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
+              />
+            }
+          >
+            <UiIcon name="dots" size={14} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenuItem onClick={() => openEventDetail(event)}>
+              <UiIcon name="eye" size={13} />
+              <span>상세 보기</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => openEditEvent(event)}>
+              <UiIcon name="edit" size={13} />
+              <span>수정</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              destructive
+              onClick={() => openDeleteConfirm(event.id, event)}
+            >
+              <UiIcon name="trash" size={13} />
+              <span>삭제</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     )
   }
 
   return (
-    <div className="relative flex flex-col bg-card/85 backdrop-blur-xl rounded-3xl border border-border shadow-[0_8px_32px_-8px_rgba(0,0,0,0.08)] overflow-hidden h-full max-h-[700px] min-h-[420px]">
-      {/* 헤더 — 모바일에서 좌측 아이콘 숨김, 패딩/간격 축소로 한 줄 유지 */}
-      <div className="px-4 md:px-6 pt-5 md:pt-6 pb-3 md:pb-4 flex items-center justify-between shrink-0 gap-2">
-        <div className="flex items-center gap-2 md:gap-3 min-w-0">
-          {/* 좌측 아이콘 — 모바일에서 숨겨 공간 확보 */}
-          <div className="hidden md:flex w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-100 to-indigo-100 items-center justify-center shadow-inner border border-transparent/50 shrink-0">
-            <CalendarDays className="w-5 h-5 text-blue-600" />
-          </div>
-          <div className="flex flex-col min-w-0">
-            {/* whitespace-nowrap으로 "일정(캘린더)" + 드롭다운이 한 줄 강제 유지 */}
-            <h2 className="text-sm md:text-base font-extrabold text-foreground tracking-tight flex items-center gap-1.5 md:gap-2 whitespace-nowrap">
-              일정(캘린더)
-              <div className="relative" ref={dropdownRef}>
-                <button
-                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                  className="flex items-center gap-1 text-xs font-bold text-indigo-600 bg-indigo-50 px-2 md:px-2.5 py-0.5 md:py-1 rounded-lg hover:bg-indigo-100 transition-colors"
-                >
-                  {RANGE_LABELS[currentRange]}
-                  <ChevronDown className={`w-3 h-3 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
-                </button>
-                
-                <AnimatePresence>
-                  {isDropdownOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -5 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -5 }}
-                      className="absolute top-full left-0 mt-1 w-24 bg-card rounded-xl shadow-lg border border-border py-1 z-50"
-                    >
-                      {(Object.entries(RANGE_LABELS) as [TimelineRange, string][]).map(([val, label]) => (
-                        <button
-                          key={val}
-                          onClick={() => {
-                            onRangeChange(val)
-                            setIsDropdownOpen(false)
-                          }}
-                          className={`w-full text-left px-3 py-1.5 text-xs font-bold transition-colors ${
-                            currentRange === val ? 'text-indigo-600 bg-indigo-50/50' : 'text-foreground hover:bg-muted'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </h2>
-            <p className="text-xs text-muted-foreground font-medium mt-0.5">
-              {events.length > 0 ? `${events.length}개의 일정` : '등록된 일정이 없어요'}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-          <button
-            onClick={() => setViewMode('monthly')}
-            className="flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
+    <SurfacePanel className="flex flex-col overflow-hidden">
+      <PanelHeader
+        icon="calendar"
+        title="일정 타임라인"
+        meta={`${events.length}건`}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => setViewMode('monthly')}
+              className="whitespace-nowrap shrink-0"
+            >
+              <span>전체 보기</span>
+              <UiIcon name="chevronRight" size={12} />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={handleAddEvent}
+              className="whitespace-nowrap shrink-0"
+            >
+              <UiIcon name="plus" size={12} />
+              <span>일정 추가</span>
+            </Button>
+          </>
+        }
+      />
+
+      {/* 기간 전환 세그먼트 바 */}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3.5 py-2 flex-wrap">
+        <Tabs
+          value={isPrimaryRange(currentRange) ? currentRange : ''}
+          onValueChange={(value) => {
+            if (typeof value === 'string' && value) {
+              onRangeChange(value as TimelineRange)
+            }
+          }}
+        >
+          <TabsList variant="segmented">
+            {PRIMARY_TABS.map((tab) => (
+              <TabsTrigger key={tab.value} value={tab.value}>
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant={activeSecondaryLabel ? 'secondary' : 'outline'}
+                size="xs"
+                className="whitespace-nowrap shrink-0"
+              />
+            }
           >
-            {/* "전체 보기" 텍스트 — 모바일에서 숨기고 화살표만 표시하여 공간 절약 */}
-            <span className="hidden md:inline">전체 보기</span>
-            <ArrowRight className="w-3 h-3" />
-          </button>
-          <button
-            onClick={handleAddEvent}
-            className="px-2.5 md:px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-bold transition-colors whitespace-nowrap"
-          >
-            + 일정 추가
-          </button>
-        </div>
+            <span>{activeSecondaryLabel ?? '다른 기간'}</span>
+            <UiIcon name="chevronDown" size={12} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {SECONDARY_RANGES.map((item) => (
+              <DropdownMenuItem
+                key={item.value}
+                onClick={() => onRangeChange(item.value)}
+                className={cn(
+                  currentRange === item.value &&
+                    'font-semibold text-[var(--ct-accent)] bg-[var(--ct-accent-soft)]',
+                )}
+              >
+                {item.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      {/* 일간 뷰: 종일 일정 배너 */}
-      {!isMonthly && groupedEvents.type === 'daily' && (
-        <AnimatePresence>
-          {groupedEvents.allDay.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="px-6 pb-3 shrink-0"
-            >
-              <div className="flex flex-wrap gap-2">
-                {groupedEvents.allDay.map(event => {
-                  const color = event.categories?.[0]?.hex_color || event.hex_color || '#8b5cf6'
-                  return (
-                    <button
-                      key={event.id}
-                      onClick={() => openEventDetail(event)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm transition-all hover:scale-[1.03] hover:shadow-md cursor-pointer"
-                      style={{ backgroundColor: `${color}12`, color: color, border: `1px solid ${color}25` }}
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      {event.title}
-                    </button>
-                  )
-                })}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      {/* 일간 뷰 종일 일정 스트립 */}
+      {!isMultiDay && groupedEvents.type === 'daily' && groupedEvents.allDay.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--ct-border-hairline)] px-3.5 py-2">
+          {groupedEvents.allDay.map((event) => {
+            const color = normalizeCategoryColor(
+              event.categories?.[0]?.hex_color || event.hex_color,
+            )
+            return (
+              <button
+                key={event.id}
+                type="button"
+                onClick={() => openEventDetail(event)}
+                style={getCategoryTintVars(color)}
+                className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] px-2 py-1 text-[11.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85 max-w-full"
+              >
+                <span
+                  className="size-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: color }}
+                />
+                <span className="truncate max-w-[180px]">{event.title}</span>
+              </button>
+            )
+          })}
+        </div>
       )}
 
-      {/* 타임라인 바디 */}
-      <div className="flex-1 px-6 pb-6 overflow-y-auto hide-scrollbar relative">
+      {/* 본문 */}
+      <div className="max-h-[520px] min-h-[280px] overflow-y-auto p-3.5">
         {events.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center h-full">
-            <div className="w-16 h-16 bg-gradient-to-br from-slate-50 to-slate-100 rounded-3xl flex items-center justify-center mb-4 shadow-inner border border-border">
-              <Inbox className="w-7 h-7 text-muted-foreground/60" />
-            </div>
-            <p className="text-sm font-bold text-muted-foreground">{getEmptyMessage()}</p>
-            <p className="text-xs text-muted-foreground/60 mt-1">새 일정을 추가해 보세요!</p>
-            <button
-              onClick={handleAddEvent}
-              className="mt-4 px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-lg shadow-blue-600/20 transition-all hover:scale-105"
-            >
-              + 새 일정 만들기
-            </button>
-          </div>
+          <EmptyState
+            spot="empty-calendar"
+            compact
+            title={getEmptyMessage()}
+            description="새 일정을 추가해 하루 일정을 정리해 보세요."
+            action={
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={handleAddEvent}
+                className="whitespace-nowrap shrink-0"
+              >
+                <UiIcon name="plus" size={13} />
+                <span>새 일정 만들기</span>
+              </Button>
+            }
+          />
         ) : groupedEvents.type === 'daily' ? (
-          <div className="relative border-l-2 border-border ml-3 space-y-1">
-            {groupedEvents.timed.map(event => renderEventCard(event, false))}
-          </div>
+          groupedEvents.timed.length === 0 ? (
+            <div className="py-6 text-center text-[12.5px] text-[var(--ct-text-muted)]">
+              종일 일정 외 시간 지정 일정이 없습니다.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {groupedEvents.timed.map((event) => renderEventRow(event))}
+            </div>
+          )
         ) : (
-          <div className="space-y-6">
-            {groupedEvents.groups.map(group => {
+          <div className="space-y-4">
+            {groupedEvents.groups.map((group) => {
               const dateStr = format(group.dateObj, 'M월 d일 EEEE', { locale: ko })
               const isToday = isSameDay(group.dateObj, now)
               return (
-                <div key={group.dateStr} className="relative">
-                  <div className="sticky top-0 z-20 py-2 -mx-2 px-2 bg-card/80 backdrop-blur-md mb-2">
-                    <h3 className="text-xs font-extrabold text-foreground tracking-tight flex items-center gap-2">
+                <div key={group.dateStr} className="space-y-2">
+                  <div className="sticky top-0 z-10 flex items-center gap-2 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-2.5 py-1.5">
+                    <span className="text-[12px] font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
                       {dateStr}
-                      {isToday && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-indigo-100 text-indigo-700">오늘</span>
-                      )}
-                    </h3>
+                    </span>
+                    {isToday && (
+                      <Badge variant="accent" className="whitespace-nowrap shrink-0">
+                        오늘
+                      </Badge>
+                    )}
+                    <span className="ml-auto text-[11px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                      {group.items.length}건
+                    </span>
                   </div>
-                  <div className="space-y-2">
-                    {group.items.map(event => renderEventCard(event, true))}
+                  <div className="space-y-1.5">
+                    {group.items.map((event) => renderEventRow(event))}
                   </div>
                 </div>
               )
@@ -403,6 +397,6 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({ events, c
           </div>
         )}
       </div>
-    </div>
+    </SurfacePanel>
   )
 })

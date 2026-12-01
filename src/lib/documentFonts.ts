@@ -1,12 +1,8 @@
-export const DOCUMENT_FONT_STYLES = [
-  ['calentask-doc-font-pretendard', 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css'],
-  ['calentask-doc-font-noto', 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@400;500;700&family=Nanum+Gothic:wght@400;700&display=swap'],
-  ['calentask-doc-font-gmarket', 'https://webfontworld.github.io/gmarket/GmarketSans.css'],
-  ['calentask-doc-font-nanum-neo', 'https://cdn.jsdelivr.net/gh/moonspam/NanumSquareNeo@1.0/nanumsquareneo.css'],
-] as const;
+export const DOCUMENT_FONT_STYLES = [] as const;
 
 export function loadDocumentFonts(target: Document = document): void {
-  for (const [id, href] of DOCUMENT_FONT_STYLES) {
+  const entries = DOCUMENT_FONT_STYLES as readonly (readonly [string, string])[];
+  for (const [id, href] of entries) {
     if (target.getElementById(id)) continue;
     const link = target.createElement('link');
     link.id = id;

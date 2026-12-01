@@ -1,153 +1,211 @@
 'use client'
 
-import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, LayoutList, Image as ImageIcon, LayoutGrid, Table, Columns, Clock, Check, Network, Calendar } from 'lucide-react';
+import { useState } from 'react';
 import { useArchiveStore } from '@/store/useArchiveStore';
+import { MacIcon, UiIcon, type MacIconKind } from '@/components/system';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 
-import { Video, FileText } from 'lucide-react';
+export interface BoardTemplateSpec {
+  id: 'list' | 'canvas' | 'masonry' | 'table' | 'kanban' | 'journal' | 'graph' | 'calendar';
+  name: string;
+  shortLabel: string;
+  macIcon: MacIconKind;
+  desc: string;
+}
 
-const BOARD_TYPES = [
-  { id: 'list', name: '문서 (Doc)', icon: FileText, desc: '텍스트 기반의 자유로운 줄글 노트' },
-  { id: 'canvas', name: '캔버스', icon: LayoutGrid, desc: '무한한 자유도의 화이트보드' },
-  { id: 'masonry', name: '비주얼 갤러리', icon: ImageIcon, desc: '이미지 및 파일 기반 영감 보드' },
-  { id: 'table', name: '데이터베이스', icon: Table, desc: '자유도 높은 스프레드시트' },
-  { id: 'kanban', name: '미디어 라이브러리', icon: Video, desc: '유튜브 등 미디어 시청 및 아카이브' },
-  { id: 'journal', name: '저널', icon: Clock, desc: '시간 순으로 기록하는 다이어리' },
-];
+export const ARCHIVE_BOARD_TYPES: readonly BoardTemplateSpec[] = [
+  {
+    id: 'list',
+    name: '문서 (Doc)',
+    shortLabel: '문서',
+    macIcon: 'board-document',
+    desc: '텍스트 기반의 자유로운 줄글 노트',
+  },
+  {
+    id: 'canvas',
+    name: '캔버스',
+    shortLabel: '캔버스',
+    macIcon: 'board-canvas',
+    desc: '무한한 자유도의 화이트보드',
+  },
+  {
+    id: 'masonry',
+    name: '비주얼 갤러리',
+    shortLabel: '갤러리',
+    macIcon: 'board-gallery',
+    desc: '이미지 및 파일 기반 영감 보드',
+  },
+  {
+    id: 'table',
+    name: '스프레드시트',
+    shortLabel: '시트',
+    macIcon: 'board-sheet',
+    desc: '표와 수식 기반 데이터 정리',
+  },
+  {
+    id: 'kanban',
+    name: '미디어 라이브러리',
+    shortLabel: '미디어',
+    macIcon: 'board-media',
+    desc: '유튜브 등 미디어 시청 및 아카이브',
+  },
+  {
+    id: 'journal',
+    name: '저널',
+    shortLabel: '저널',
+    macIcon: 'board-journal',
+    desc: '시간 순으로 기록하는 다이어리',
+  },
+  {
+    id: 'graph',
+    name: '시냅스 그래프',
+    shortLabel: '그래프',
+    macIcon: 'board-graph',
+    desc: '지식과 노트를 잇는 관계망',
+  },
+  {
+    id: 'calendar',
+    name: '일정 캘린더',
+    shortLabel: '캘린더',
+    macIcon: 'board-calendar',
+    desc: '타임블록으로 정리하는 보드 일정',
+  },
+] as const;
+
+export function getBoardTemplateSpec(boardType?: string | null): BoardTemplateSpec {
+  return ARCHIVE_BOARD_TYPES.find((t) => t.id === boardType) ?? ARCHIVE_BOARD_TYPES[0];
+}
 
 export function AddNoteDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [name, setName] = useState('');
-  const [selectedType, setSelectedType] = useState('list');
+  const [selectedType, setSelectedType] = useState<BoardTemplateSpec['id']>('list');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { addTab } = useArchiveStore();
 
   const handleAdd = async () => {
     if (!name.trim() || isSubmitting) return;
     setIsSubmitting(true);
-    
-    await addTab({ 
-      name: name.trim(), 
-      board_type: selectedType, 
-    });
-    
-    setIsSubmitting(false);
-    onClose();
-    setName('');
-    setSelectedType('list');
+    try {
+      await addTab({
+        name: name.trim(),
+        board_type: selectedType,
+      });
+      onClose();
+      setName('');
+      setSelectedType('list');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const [mounted, setMounted] = useState(false);
+  return (
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>새 노트 추가</DialogTitle>
+          <DialogDescription>어떤 형태의 보드로 시작할까요?</DialogDescription>
+        </DialogHeader>
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+        <div className="flex flex-col gap-4 overflow-y-auto pr-0.5 max-h-[60dvh]">
+          <div className="space-y-1.5">
+            <Label htmlFor="new-note-title" className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+              노트 제목
+            </Label>
+            <Input
+              id="new-note-title"
+              autoFocus
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && name.trim() && !isSubmitting) {
+                  e.preventDefault();
+                  void handleAdd();
+                }
+              }}
+              placeholder="예: 프로젝트 알파 아키텍처 구상"
+              className="h-9 text-[13.5px] font-medium"
+            />
+          </div>
 
-  const modalContent = (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-start pt-12 md:pt-0 md:items-center justify-center p-4">
-          {/* 왜: 모바일에서 키보드가 올라왔을 때 모달이 가려지지 않도록 상단 정렬로 변경 (데스크탑은 중앙 정렬 유지) */}
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
-            onClick={onClose}
-          />
-          {/* 왜: 상단 정렬에 맞춰 최대 높이를 조절하여 잘림 방지 */}
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-2xl bg-card rounded-2xl md:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-5rem)] md:max-h-[85vh]"
-          >
-            {/* Header */}
-            <div className="p-5 md:px-8 md:py-6 border-b border-border flex items-center justify-between bg-muted/50 shrink-0">
-              <div>
-                <h2 className="text-xl md:text-2xl font-extrabold text-foreground">새 노트 추가</h2>
-                <p className="text-muted-foreground text-xs md:text-sm font-medium mt-1">어떤 형태의 캔버스가 필요하신가요?</p>
-              </div>
-              <button onClick={onClose} className="p-2 hover:bg-slate-200/50 rounded-full transition-colors text-muted-foreground hover:text-foreground">
-                <X className="w-5 h-5 md:w-6 md:h-6" />
-              </button>
+          <div className="space-y-2">
+            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+              보드 템플릿 선택 (8종)
+            </Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {ARCHIVE_BOARD_TYPES.map((type) => {
+                const isSelected = selectedType === type.id;
+                return (
+                  <button
+                    key={type.id}
+                    type="button"
+                    onClick={() => setSelectedType(type.id)}
+                    className={cn(
+                      'relative flex items-start gap-3 p-3 rounded-[var(--ct-radius-card)] border text-left transition-[background-color,border-color] duration-[120ms]',
+                      isSelected
+                        ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)]'
+                        : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)]',
+                    )}
+                  >
+                    <MacIcon kind={type.macIcon} size={30} />
+                    <div className="flex-1 min-w-0 pr-5">
+                      <div className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                        {type.name}
+                      </div>
+                      <p className="text-[11.5px] text-[var(--ct-text-muted)] leading-snug mt-0.5 line-clamp-2">
+                        {type.desc}
+                      </p>
+                    </div>
+                    {isSelected && (
+                      <span className="absolute top-2.5 right-2.5 text-[var(--ct-accent)]">
+                        <UiIcon name="check" size={14} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-
-            {/* Content */}
-            <div className="p-5 md:p-8 overflow-y-auto flex-1 min-h-0">
-              <div className="mb-6 md:mb-8">
-                <label className="block text-sm font-bold text-foreground mb-2">노트 제목</label>
-                <input 
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="예: 프로젝트 알파 아키텍처 구상"
-                  className="w-full px-4 py-3 md:px-5 md:py-4 bg-muted border border-border rounded-xl focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-bold text-foreground text-base md:text-lg placeholder:font-medium placeholder:text-muted-foreground"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-bold text-foreground mb-3 md:mb-4">보드 템플릿 선택</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
-                  {BOARD_TYPES.map(type => {
-                    const Icon = type.icon;
-                    const isSelected = selectedType === type.id;
-                    return (
-                      <button
-                        key={type.id}
-                        onClick={() => setSelectedType(type.id)}
-                        className={`relative flex items-start gap-3 md:gap-4 p-4 rounded-xl md:rounded-2xl border-2 transition-all text-left ${
-                          isSelected 
-                            ? 'border-indigo-600 bg-indigo-50/50 shadow-sm' 
-                            : 'border-border bg-card hover:border-indigo-200 hover:bg-muted'
-                        }`}
-                      >
-                        <div className={`p-2.5 md:p-3 rounded-lg md:rounded-xl ${isSelected ? 'bg-indigo-600 text-white shadow-md' : 'bg-muted text-muted-foreground'}`}>
-                          <Icon className="w-5 h-5 md:w-6 md:h-6" />
-                        </div>
-                        <div className="flex-1">
-                          <h3 className={`font-extrabold text-sm md:text-base mb-0.5 md:mb-1 ${isSelected ? 'text-indigo-900' : 'text-foreground'}`}>
-                            {type.name}
-                          </h3>
-                          <p className={`text-xs md:text-sm font-medium ${isSelected ? 'text-indigo-700/80' : 'text-muted-foreground'} leading-tight`}>
-                            {type.desc}
-                          </p>
-                        </div>
-                        {isSelected && (
-                          <div className="absolute top-3 right-3 md:top-4 md:right-4 text-indigo-600">
-                            <Check className="w-4 h-4 md:w-5 md:h-5" />
-                          </div>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 md:px-8 md:py-5 border-t border-border bg-muted flex justify-end gap-2 md:gap-3 shrink-0">
-              <button 
-                onClick={onClose}
-                className="px-5 py-2.5 md:px-6 md:py-3 rounded-lg md:rounded-xl font-bold text-sm md:text-base text-foreground hover:bg-slate-200/50 transition-colors"
-              >
-                취소
-              </button>
-              <button 
-                onClick={handleAdd}
-                disabled={!name.trim() || isSubmitting}
-                className="px-6 py-2.5 md:px-8 md:py-3 rounded-lg md:rounded-xl font-bold text-sm md:text-base text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-all active:scale-95"
-              >
-                생성하기
-              </button>
-            </div>
-          </motion.div>
+          </div>
         </div>
-      )}
-    </AnimatePresence>
-  );
 
-  if (!mounted) return null;
-  return createPortal(modalContent, document.body);
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            className="whitespace-nowrap shrink-0"
+          >
+            취소
+          </Button>
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={handleAdd}
+            disabled={!name.trim() || isSubmitting}
+            className="whitespace-nowrap shrink-0"
+          >
+            생성하기
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }

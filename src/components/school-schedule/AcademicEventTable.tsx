@@ -1,14 +1,38 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import { Search, Pencil, Trash2, Check, X, Loader2, Inbox } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   useAcademicSources,
+  useDeleteAcademicEvents,
   useSearchAcademicEvents,
   useUpdateAcademicEvent,
-  useDeleteAcademicEvents,
 } from '@/hooks/useCalendarQueries'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  ConfirmAlertDialog,
+  EmptyState,
+  PanelHeader,
+  SurfacePanel,
+  UiIcon,
+} from '@/components/system'
+
+const ALL_SOURCES_VALUE = '__all__'
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback
+}
 
 export function AcademicEventTable() {
   const [rawQuery, setRawQuery] = useState('')
@@ -18,8 +42,8 @@ export function AcademicEventTable() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftDate, setDraftDate] = useState('')
   const [draftTitle, setDraftTitle] = useState('')
+  const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false)
 
-  // 검색 디바운스
   useEffect(() => {
     const t = setTimeout(() => setQuery(rawQuery), 300)
     return () => clearTimeout(t)
@@ -36,7 +60,11 @@ export function AcademicEventTable() {
   const toggleSelect = (id: string) => {
     setSelected((prev) => {
       const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
       return next
     })
   }
@@ -55,134 +83,240 @@ export function AcademicEventTable() {
   const saveEdit = async () => {
     if (!editingId) return
     try {
-      await updateEvent.mutateAsync({ id: editingId, patch: { date: draftDate, title: draftTitle } })
+      await updateEvent.mutateAsync({
+        id: editingId,
+        patch: { date: draftDate, title: draftTitle },
+      })
       setEditingId(null)
       toast.success('수정되었습니다.')
-    } catch (e: any) {
-      toast.error(e.message || '수정 실패')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, '수정에 실패했습니다.'))
     }
   }
 
   const removeOne = async (id: string) => {
     try {
       await deleteEvents.mutateAsync([id])
-      setSelected((prev) => { const n = new Set(prev); n.delete(id); return n })
-    } catch (e: any) {
-      toast.error(e.message || '삭제 실패')
+      setSelected((prev) => {
+        const n = new Set(prev)
+        n.delete(id)
+        return n
+      })
+      toast.success('삭제되었습니다.')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, '삭제에 실패했습니다.'))
     }
   }
 
-  const removeSelected = async () => {
+  const executeBulkDelete = async () => {
     if (selected.size === 0) return
-    if (!confirm(`선택한 ${selected.size}건을 삭제하시겠습니까?`)) return
     try {
       await deleteEvents.mutateAsync(Array.from(selected))
       setSelected(new Set())
-      toast.success('삭제되었습니다.')
-    } catch (e: any) {
-      toast.error(e.message || '삭제 실패')
+      setConfirmBulkDeleteOpen(false)
+      toast.success('선택한 학사일정을 삭제했습니다.')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, '삭제에 실패했습니다.'))
     }
   }
 
+  const selectValue = sourceId || ALL_SOURCES_VALUE
+  const activeSource = sources.find((s) => s.id === sourceId)
+  const sourceLabel = activeSource
+    ? activeSource.label || activeSource.url.replace(/^https?:\/\//, '').slice(0, 30)
+    : '모든 소스'
+
   return (
-    <div className="flex flex-col h-full min-h-0">
-      {/* 검색/필터 바 */}
-      <div className="flex flex-col sm:flex-row gap-2 mb-3 shrink-0">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            value={rawQuery}
-            onChange={(e) => setRawQuery(e.target.value)}
-            placeholder="제목으로 검색…"
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-sky-200"
-          />
-        </div>
-        <select
-          value={sourceId}
-          onChange={(e) => setSourceId(e.target.value)}
-          className="px-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-sky-200"
-        >
-          <option value="">모든 소스</option>
-          {sources.map((s) => (
-            <option key={s.id} value={s.id}>{s.label || s.url.replace(/^https?:\/\//, '').slice(0, 30)}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* 선택 액션 바 */}
-      <div className="flex items-center justify-between mb-2 px-1 shrink-0">
-        <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-          <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} className="rounded" />
-          전체 선택 ({events.length}건)
-        </label>
-        {selected.size > 0 && (
-          <button
-            onClick={removeSelected}
-            disabled={deleteEvents.isPending}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      {/* 검색 / 필터 바 */}
+      <SurfacePanel className="shrink-0 p-3">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1 min-w-0">
+            <UiIcon
+              name="search"
+              size={14}
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ct-text-muted)]"
+            />
+            <Input
+              value={rawQuery}
+              onChange={(e) => setRawQuery(e.target.value)}
+              placeholder="제목으로 검색…"
+              className="pl-8"
+            />
+          </div>
+          <Select
+            value={selectValue}
+            onValueChange={(value) => {
+              setSourceId(!value || value === ALL_SOURCES_VALUE ? '' : value)
+            }}
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            {selected.size}건 삭제
-          </button>
-        )}
-      </div>
+            <SelectTrigger className="w-full sm:w-[220px]">
+              <SelectValue>{sourceLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value={ALL_SOURCES_VALUE}>모든 소스</SelectItem>
+              {sources.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.label || s.url.replace(/^https?:\/\//, '').slice(0, 30)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </SurfacePanel>
 
-      {/* 리스트 */}
-      <div className="flex-1 overflow-y-auto rounded-xl border border-border divide-y divide-border">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12 text-muted-foreground gap-2 text-sm">
-            <Loader2 className="w-4 h-4 animate-spin" /> 불러오는 중…
-          </div>
-        ) : events.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
-            <Inbox className="w-8 h-8 opacity-30" />
-            <p className="text-sm">등록된 학사일정이 없습니다.</p>
-          </div>
-        ) : (
-          events.map((ev) => (
-            <div key={ev.id} className="flex items-center gap-2 px-3 py-2 hover:bg-muted/40">
-              <input type="checkbox" checked={selected.has(ev.id)} onChange={() => toggleSelect(ev.id)} className="rounded shrink-0" />
-              {editingId === ev.id ? (
-                <div className="flex-1 flex flex-col sm:flex-row gap-1.5">
-                  <input
-                    type="date"
-                    value={draftDate}
-                    onChange={(e) => setDraftDate(e.target.value)}
-                    className="px-2 py-1 rounded-md border border-border bg-background text-sm w-full sm:w-auto"
-                  />
-                  <input
-                    value={draftTitle}
-                    onChange={(e) => setDraftTitle(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && saveEdit()}
-                    autoFocus
-                    className="flex-1 px-2 py-1 rounded-md border border-border bg-background text-sm"
-                  />
-                  <div className="flex items-center gap-1">
-                    <button onClick={saveEdit} disabled={updateEvent.isPending} className="p-1.5 rounded-md text-emerald-600 hover:bg-emerald-50">
-                      {updateEvent.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                    </button>
-                    <button onClick={() => setEditingId(null)} className="p-1.5 rounded-md text-muted-foreground hover:bg-muted"><X className="w-4 h-4" /></button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <span className="text-xs font-mono text-muted-foreground tabular-nums shrink-0 w-[88px]">{ev.event_date}</span>
-                  <span className="flex-1 text-sm truncate">{ev.title}</span>
-                  {ev.source_label && (
-                    <span className="hidden md:inline text-[11px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0 max-w-[120px] truncate">{ev.source_label}</span>
-                  )}
-                  <button onClick={() => startEdit(ev.id, ev.event_date, ev.title)} className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted shrink-0">
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button onClick={() => removeOne(ev.id)} className="p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 shrink-0">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </>
+      {/* 학사일정 테이블 패널 */}
+      <SurfacePanel className="flex flex-1 flex-col min-h-0 overflow-hidden">
+        <PanelHeader
+          icon="list"
+          title="등록된 학사일정"
+          meta={`${events.length}건`}
+          actions={
+            <div className="flex items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--ct-text-secondary)] cursor-pointer whitespace-nowrap">
+                <Checkbox checked={allSelected} onCheckedChange={toggleSelectAll} />
+                전체 선택
+              </label>
+              {selected.size > 0 && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="xs"
+                  onClick={() => setConfirmBulkDeleteOpen(true)}
+                  disabled={deleteEvents.isPending}
+                  className="whitespace-nowrap shrink-0 ct-tnum"
+                >
+                  <UiIcon name="trash" size={12} />
+                  {selected.size}건 삭제
+                </Button>
               )}
             </div>
-          ))
-        )}
-      </div>
+          }
+        />
+
+        <div className="flex-1 overflow-y-auto divide-y divide-[var(--ct-border-hairline)]">
+          {isLoading ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[var(--ct-text-muted)]">
+              <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
+              불러오는 중…
+            </div>
+          ) : events.length === 0 ? (
+            <EmptyState
+              compact
+              icon="school"
+              title="등록된 학사일정이 없습니다"
+              description="링크 소스 탭에서 구글 시트 링크를 분석해 등록하세요."
+            />
+          ) : (
+            events.map((ev) => (
+              <div
+                key={ev.id}
+                className="flex items-center gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-[var(--ct-bg-hover)]"
+              >
+                <Checkbox
+                  checked={selected.has(ev.id)}
+                  onCheckedChange={() => toggleSelect(ev.id)}
+                  aria-label={`${ev.title} 선택`}
+                />
+
+                {editingId === ev.id ? (
+                  <div className="flex flex-1 flex-col sm:flex-row gap-1.5 min-w-0">
+                    <Input
+                      type="date"
+                      value={draftDate}
+                      onChange={(e) => setDraftDate(e.target.value)}
+                      className="h-7 w-full sm:w-[140px] ct-tnum"
+                    />
+                    <Input
+                      value={draftTitle}
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && saveEdit()}
+                      autoFocus
+                      className="h-7 flex-1 min-w-0"
+                    />
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={saveEdit}
+                        disabled={updateEvent.isPending}
+                        aria-label="저장"
+                        className="text-[var(--ct-success)] hover:bg-[var(--ct-success-soft)]"
+                      >
+                        {updateEvent.isPending ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <UiIcon name="check" size={13.5} />
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => setEditingId(null)}
+                        aria-label="취소"
+                      >
+                        <UiIcon name="close" size={13.5} />
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <span className="w-[88px] shrink-0 whitespace-nowrap font-mono text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                      {ev.event_date}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ct-text-primary)]">
+                      {ev.title}
+                    </span>
+                    {ev.source_label && (
+                      <Badge
+                        variant="neutral"
+                        className="hidden sm:inline-flex max-w-[140px] truncate"
+                      >
+                        {ev.source_label}
+                      </Badge>
+                    )}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => startEdit(ev.id, ev.event_date, ev.title)}
+                        aria-label="수정"
+                        className="opacity-100 text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
+                      >
+                        <UiIcon name="edit" size={13} />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => removeOne(ev.id)}
+                        aria-label="삭제"
+                        className="opacity-100 text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)]"
+                      >
+                        <UiIcon name="trash" size={13} />
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </SurfacePanel>
+
+      {/* DEF-12: 일괄 삭제 확인 다이얼로그 */}
+      <ConfirmAlertDialog
+        open={confirmBulkDeleteOpen}
+        onOpenChange={setConfirmBulkDeleteOpen}
+        title="선택한 학사일정 삭제"
+        description={`선택한 ${selected.size}건의 학사일정을 삭제하시겠습니까? 삭제 후에는 되돌릴 수 없습니다.`}
+        confirmLabel="삭제"
+        destructive
+        onConfirm={executeBulkDelete}
+      />
     </div>
   )
 }

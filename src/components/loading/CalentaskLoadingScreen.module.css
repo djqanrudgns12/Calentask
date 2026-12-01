@@ -1,21 +1,21 @@
 .screen {
-  --loader-ink: #111318;
-  --loader-muted: #4e5462;
-  --loader-subtle: #7e8594;
-  --loader-accent: #0071e3;
-  --loader-track: rgba(15, 23, 42, 0.08);
+  --loader-ink: var(--ct-text-primary, #111318);
+  --loader-muted: var(--ct-text-secondary, #4e5462);
+  --loader-subtle: var(--ct-text-muted, #7e8594);
+  --loader-accent: var(--ct-accent, #0071e3);
+  --loader-track: var(--ct-border-hairline, rgba(15, 23, 42, 0.08));
   display: grid;
   min-height: 100dvh;
   place-items: center;
   overflow: hidden;
-  background: #f8f9fb;
+  background: var(--ct-bg-well, #f8f9fb);
   color: var(--loader-ink);
 }
 
 .compact {
   min-height: min(36rem, 72dvh);
-  border-radius: 0.75rem;
-  background: #ffffff;
+  border-radius: var(--ct-radius-panel, 12px);
+  background: var(--ct-bg-canvas, #ffffff);
 }
 
 .content {
@@ -105,16 +105,16 @@
 }
 
 :global(.dark) .screen {
-  --loader-ink: #f2f3f5;
-  --loader-muted: #b4b9c4;
-  --loader-subtle: #7e8594;
-  --loader-accent: #409cff;
-  --loader-track: rgba(255, 255, 255, 0.1);
-  background: #141517;
+  --loader-ink: var(--ct-text-primary, #f2f3f5);
+  --loader-muted: var(--ct-text-secondary, #b4b9c4);
+  --loader-subtle: var(--ct-text-muted, #7e8594);
+  --loader-accent: var(--ct-accent, #409cff);
+  --loader-track: var(--ct-border-hairline, rgba(255, 255, 255, 0.1));
+  background: var(--ct-bg-canvas, #141517);
 }
 
 :global(.dark) .compact {
-  background: #141517;
+  background: var(--ct-bg-canvas, #141517);
 }
 
 :global(.dark) .markImage {

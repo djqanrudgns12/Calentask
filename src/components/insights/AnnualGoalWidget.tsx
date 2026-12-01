@@ -1,65 +1,69 @@
-"use client";
+'use client'
 
-import { useMemo } from 'react';
-import { Target, Trophy } from 'lucide-react';
+import { useMemo } from 'react'
+import { Trophy } from 'lucide-react'
+import { SurfacePanel } from '@/components/system'
+import { Badge } from '@/components/ui/badge'
 
-export default function AnnualGoalWidget({ progressData }: { progressData?: { hours: number; percent: number } }) {
-
-  const GOAL_HOURS = 1000;
+export default function AnnualGoalWidget({
+  progressData,
+}: {
+  progressData?: { hours: number; percent: number }
+}) {
+  const GOAL_HOURS = 1000
 
   const progress = useMemo(() => {
-    if (!progressData) return { hours: 0, percent: 0 };
-    return progressData;
-  }, [progressData]);
+    if (!progressData) return { hours: 0, percent: 0 }
+    return progressData
+  }, [progressData])
+
+  const clampedPercent = Math.max(0, Math.min(100, progress.percent))
+  const circumference = 263.89
 
   return (
-    <div className="bg-card rounded-[24px] p-6 border border-border shadow-sm flex items-center justify-between w-full h-[120px] relative overflow-hidden group">
-      <div className="absolute right-0 top-0 w-32 h-32 bg-indigo-50 rounded-full blur-3xl opacity-50 -translate-y-1/2 translate-x-1/2"></div>
-      
-      <div className="flex flex-col z-10">
-        <div className="flex items-center gap-1.5 text-indigo-600 font-extrabold text-[12px] uppercase tracking-widest mb-1 whitespace-nowrap">
-          <Trophy size={14} /> 2026 마스터 목표
-        </div>
-        <div className="text-[28px] font-black text-foreground tracking-tighter leading-none mt-1">
-          {progress.hours.toLocaleString()} <span className="text-[16px] text-muted-foreground font-bold ml-0.5">/ {GOAL_HOURS.toLocaleString()} h</span>
+    <SurfacePanel className="p-4 flex items-center justify-between gap-4 w-full h-full min-h-[120px]">
+      <div className="min-w-0 flex flex-col gap-1.5">
+        <Badge variant="accent" className="w-fit whitespace-nowrap shrink-0">
+          <Trophy size={11} />
+          <span>연간 목표</span>
+        </Badge>
+        <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+          <span className="font-display text-[26px] leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
+            {progress.hours.toLocaleString()}
+          </span>
+          <span className="text-[13px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+            / {GOAL_HOURS.toLocaleString()} h
+          </span>
         </div>
       </div>
 
-      <div className="relative w-[70px] h-[70px] flex items-center justify-center shrink-0 z-10">
-        <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 100 100">
-          {/* Background circle */}
+      <div className="relative size-16 flex items-center justify-center shrink-0">
+        <svg className="size-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
           <circle
             cx="50"
             cy="50"
             r="42"
             fill="transparent"
-            stroke="#F3F4F6"
+            stroke="var(--ct-bg-subtle)"
             strokeWidth="8"
           />
-          {/* Progress circle */}
           <circle
             cx="50"
             cy="50"
             r="42"
             fill="transparent"
-            stroke="url(#progressGradient)"
+            stroke="var(--ct-accent)"
             strokeWidth="8"
             strokeLinecap="round"
-            strokeDasharray={263.89}
-            strokeDashoffset={263.89 - (263.89 * progress.percent) / 100}
-            className="transition-all duration-1000 ease-out"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference - (circumference * clampedPercent) / 100}
+            className="transition-[stroke-dashoffset] duration-700 ease-[var(--ct-ease)]"
           />
-          <defs>
-            <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#818CF8" />
-              <stop offset="100%" stopColor="#4F46E5" />
-            </linearGradient>
-          </defs>
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[14px] font-black text-indigo-600">{progress.percent}%</span>
-        </div>
+        <span className="absolute text-[12.5px] font-bold text-[var(--ct-accent)] ct-tnum">
+          {progress.percent}%
+        </span>
       </div>
-    </div>
-  );
+    </SurfacePanel>
+  )
 }

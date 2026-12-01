@@ -3,20 +3,6 @@
 import { useEffect, useState } from 'react'
 import { format } from 'date-fns'
 import { ko } from 'date-fns/locale'
-import {
-  X,
-  Pencil,
-  Trash2,
-  Clock,
-  AlignLeft,
-  Sparkles,
-  RefreshCw,
-  MoreVertical,
-  Lock,
-  AlertTriangle,
-  Unlink,
-  Link2,
-} from 'lucide-react'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { getCalendarEventDetail } from '@/app/actions/calendarMonth'
@@ -26,9 +12,25 @@ import {
   reattachActivityLinkAction,
   type ActivitySyncLinkDTO,
 } from '@/app/actions/syncIntegrations'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { SurfaceWell, UiIcon } from '@/components/system'
 import { useActivitySyncLinks } from '@/hooks/useCalendarQueries'
 import { getEventPrimaryColor } from '@/lib/eventColor'
+import { getCategoryBadgeStyle, normalizeCategoryColor } from '@/lib/colorTokens'
 import { parseMasterActivityId } from '@/lib/sync/rrule'
 import { useAgendaStore } from '@/store/useAgendaStore'
 import { useCalendarStore } from '@/store/useCalendarStore'
@@ -37,7 +39,7 @@ function ProviderMiniBadge({ provider }: { provider: 'google' | 'naver_caldav' }
   if (provider === 'naver_caldav') {
     return (
       <span
-        className="inline-flex items-center justify-center w-4 h-4 rounded-[4px] bg-[#03C75A] text-white text-[10px] font-black shrink-0"
+        className="inline-flex size-4 items-center justify-center rounded-[4px] border border-[var(--ct-success)]/25 bg-[var(--ct-success-soft)] text-[10px] font-bold text-[var(--ct-success)] shrink-0 whitespace-nowrap"
         aria-label="Naver"
       >
         N
@@ -46,7 +48,7 @@ function ProviderMiniBadge({ provider }: { provider: 'google' | 'naver_caldav' }
   }
   return (
     <span
-      className="inline-flex items-center justify-center w-4 h-4 rounded-[4px] bg-blue-600 text-white text-[10px] font-black shrink-0"
+      className="inline-flex size-4 items-center justify-center rounded-[4px] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[10px] font-bold text-[var(--ct-accent)] shrink-0 whitespace-nowrap"
       aria-label="Google"
     >
       G
@@ -54,26 +56,29 @@ function ProviderMiniBadge({ provider }: { provider: 'google' | 'naver_caldav' }
   )
 }
 
-function linkStateBadge(link: ActivitySyncLinkDTO, optimisticPending: boolean) {
+function linkStateBadge(
+  link: ActivitySyncLinkDTO,
+  optimisticPending: boolean
+): { label: string; variant: 'neutral' | 'accent' | 'success' | 'warning' | 'danger' } {
   if (optimisticPending || link.outboxPending || link.syncState === 'pending') {
-    return { label: '대기 중', cls: 'bg-amber-100 text-amber-800 border-amber-200' }
+    return { label: '대기 중', variant: 'warning' }
   }
   if (link.readOnly) {
-    return { label: '읽기 전용', cls: 'bg-slate-100 text-slate-700 border-slate-200' }
+    return { label: '읽기 전용', variant: 'neutral' }
   }
   switch (link.syncState) {
     case 'synced':
-      return { label: '동기화됨', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' }
+      return { label: '동기화됨', variant: 'success' }
     case 'error':
-      return { label: '오류', cls: 'bg-rose-100 text-rose-800 border-rose-200' }
+      return { label: '오류', variant: 'danger' }
     case 'conflict':
-      return { label: '확인 필요', cls: 'bg-orange-100 text-orange-800 border-orange-200' }
+      return { label: '확인 필요', variant: 'warning' }
     case 'detached':
-      return { label: '분리됨', cls: 'bg-slate-100 text-slate-600 border-slate-200' }
+      return { label: '분리됨', variant: 'neutral' }
     case 'remote_deleted':
-      return { label: '원격 삭제됨', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+      return { label: '원격 삭제됨', variant: 'danger' }
     default:
-      return { label: '미연결', cls: 'bg-slate-100 text-slate-600 border-slate-200' }
+      return { label: '미연결', variant: 'neutral' }
   }
 }
 
@@ -88,7 +93,7 @@ export function EventDetailPopover() {
   const queryClient = useQueryClient()
 
   const event = selectedEventDetail
-  const primaryColor = event ? getEventPrimaryColor(event) : '#ffffff'
+  const primaryColor = normalizeCategoryColor(event ? getEventPrimaryColor(event) : null)
 
   const [timeoutForEventKey, setTimeoutForEventKey] = useState<string | null>(null)
   const [failedRetryForKey, setFailedRetryForKey] = useState<string | null>(null)
@@ -121,7 +126,10 @@ export function EventDetailPopover() {
     data: syncLinks = [],
     isLoading: isLinksLoading,
     refetch: refetchLinks,
-  } = useActivitySyncLinks(event?.id, Boolean(event && isNativeActivity && !isSummaryLoading && event.type !== 'TASK'))
+  } = useActivitySyncLinks(
+    event?.id,
+    Boolean(event && isNativeActivity && !isSummaryLoading && event.type !== 'TASK')
+  )
 
   const handleRetryDetailLoad = async () => {
     if (!event) return
@@ -227,301 +235,346 @@ export function EventDetailPopover() {
   const isReadOnlyEvent = Boolean(event.isReadOnly || syncLinks.some((l) => l.readOnly))
 
   return (
-    <>
-      <div
-        className="fixed inset-0 z-[70] bg-slate-900/10 backdrop-blur-[2px] transition-opacity"
-        onClick={closeEventDetail}
-      />
-
-      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 pointer-events-none">
-        <div className="bg-card/95 backdrop-blur-xl rounded-2xl w-full max-w-sm max-h-[85dvh] shadow-[0_12px_40px_rgba(0,0,0,0.12)] border border-transparent/60 pointer-events-auto flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
-          {/* Header (고정) */}
-          <div className="flex items-start justify-between px-5 pt-5 pb-3 shrink-0 border-b border-border/30">
-            <div className="flex-1 min-w-0 pr-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xl font-bold text-foreground leading-tight break-words">
-                  {event.title}
-                </h2>
-                {isReadOnlyEvent && !isAcademic && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-                    <Lock className="w-3 h-3" />
-                    읽기 전용
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                {event.categories && event.categories.length > 0 ? (
-                  event.categories.map((tag) => (
-                    <span
-                      key={tag.id}
-                      className="px-2.5 py-0.5 rounded-full text-xs font-bold text-white shadow-sm break-keep"
-                      style={{ backgroundColor: tag.hex_color || primaryColor }}
-                    >
-                      {tag.name}
-                    </span>
-                  ))
-                ) : (
-                  <span
-                    className="px-2.5 py-0.5 rounded-full text-xs font-bold text-white shadow-sm uppercase"
-                    style={{ backgroundColor: primaryColor }}
-                  >
-                    {event.type}
-                  </span>
-                )}
-              </div>
+    <Dialog
+      open={Boolean(event)}
+      onOpenChange={(open) => {
+        if (!open) closeEventDetail()
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        className="w-full max-w-sm p-0 gap-0 overflow-hidden"
+      >
+        {/* 헤더 */}
+        <DialogHeader className="flex flex-row items-start justify-between gap-2 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-5 pt-4 pb-3.5 shrink-0">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <DialogTitle className="font-display text-[17px] font-bold text-[var(--ct-text-primary)] leading-snug break-words">
+                {event.title}
+              </DialogTitle>
+              {isReadOnlyEvent && !isAcademic && (
+                <Badge variant="neutral" className="whitespace-nowrap shrink-0">
+                  <UiIcon name="lock" size={11} />
+                  읽기 전용
+                </Badge>
+              )}
             </div>
-            <button
-              onClick={closeEventDetail}
-              className="p-1.5 rounded-full text-muted-foreground hover:bg-muted transition-colors shrink-0"
-              aria-label="닫기"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <DialogDescription className="sr-only">선택한 일정의 상세 정보</DialogDescription>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {event.categories && event.categories.length > 0 ? (
+                event.categories.map((tag) => (
+                  <Badge
+                    key={tag.id}
+                    className="whitespace-nowrap shrink-0"
+                    style={getCategoryBadgeStyle(tag.hex_color || primaryColor)}
+                  >
+                    {tag.name}
+                  </Badge>
+                ))
+              ) : (
+                <Badge
+                  className="whitespace-nowrap shrink-0"
+                  style={getCategoryBadgeStyle(primaryColor)}
+                >
+                  {event.type}
+                </Badge>
+              )}
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={closeEventDetail}
+            aria-label="닫기"
+            className="text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)] shrink-0"
+          >
+            <UiIcon name="close" size={15} />
+          </Button>
+        </DialogHeader>
+
+        {/* 본문 */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4 bg-[var(--ct-bg-elevated)]">
+          {isReadOnlyEvent && !isAcademic && (
+            <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3 py-2 text-[11.5px] text-[var(--ct-warning)]">
+              <UiIcon name="alert" size={14} className="shrink-0 mt-0.5" />
+              <span>
+                읽기 전용 외부 캘린더 일정입니다. 수정·삭제는 Calentask에만 반영되며 원격 변경 시 덮어쓰일 수 있습니다.
+              </span>
+            </div>
+          )}
+
+          {/* 시간 */}
+          <div className="flex items-start gap-3">
+            <UiIcon
+              name="clock"
+              size={16}
+              className="mt-0.5 shrink-0 text-[var(--ct-text-muted)]"
+            />
+            <div className="flex flex-col min-w-0">
+              <span className="text-[14px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+                {format(new Date(event.start_time), 'M월 d일 (E)', { locale: ko })}
+              </span>
+              <span className="text-[12.5px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+                {event.is_all_day
+                  ? '종일'
+                  : `${format(new Date(event.start_time), 'a h:mm', { locale: ko })} - ${format(
+                      new Date(event.end_time),
+                      'a h:mm',
+                      { locale: ko }
+                    )}`}
+              </span>
+            </div>
           </div>
 
-          {/* Content Body (스크롤) */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
-            {isReadOnlyEvent && !isAcademic && (
-              <div className="rounded-xl bg-amber-50/90 border border-amber-200/80 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-2">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
-                <span>
-                  읽기 전용 외부 캘린더 일정입니다. 수정·삭제는 Calentask에만 반영되며 원격 변경 시 덮어쓰일 수 있습니다.
-                </span>
-              </div>
-            )}
-
-            {/* Time */}
+          {/* 메모 */}
+          {isSummaryLoading ? (
             <div className="flex items-start gap-3">
-              <Clock className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
-              <div className="flex flex-col">
-                <span className="text-[15px] font-medium text-foreground">
-                  {format(new Date(event.start_time), 'M월 d일 (E)', { locale: ko })}
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  {event.is_all_day
-                    ? '종일'
-                    : `${format(new Date(event.start_time), 'a h:mm', { locale: ko })} - ${format(
-                        new Date(event.end_time),
-                        'a h:mm',
-                        { locale: ko }
-                      )}`}
-                </span>
-              </div>
-            </div>
-
-            {/* Memo */}
-            {isSummaryLoading ? (
-              <div className="flex items-start gap-3">
-                <AlignLeft className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
-                <div className="flex-1 space-y-2 rounded-xl bg-muted/40 p-3">
-                  {detailTimeoutOrError ? (
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span>상세·동기화 정보를 불러오지 못했습니다</span>
-                      <button
-                        type="button"
-                        onClick={handleRetryDetailLoad}
-                        disabled={isRetryingDetail}
-                        className="px-2.5 py-1 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold shrink-0 disabled:opacity-50"
-                      >
-                        {isRetryingDetail ? '불러오는 중...' : '다시 시도'}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="h-3.5 w-3/4 rounded bg-muted animate-pulse" />
-                      <div className="h-3.5 w-1/2 rounded bg-muted animate-pulse" />
-                    </>
-                  )}
-                </div>
-              </div>
-            ) : (
-              event.memo && (
-                <div className="flex items-start gap-3">
-                  <AlignLeft className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
-                  <div className="flex-1 bg-background rounded-xl p-3">
-                    <p className="text-[14px] text-foreground whitespace-pre-wrap leading-relaxed break-words">
-                      {event.memo}
-                    </p>
+              <UiIcon
+                name="fileText"
+                size={16}
+                className="mt-0.5 shrink-0 text-[var(--ct-text-muted)]"
+              />
+              <SurfaceWell className="flex-1 space-y-2 p-3">
+                {detailTimeoutOrError ? (
+                  <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ct-text-muted)]">
+                    <span>상세·동기화 정보를 불러오지 못했습니다</span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="default"
+                      onClick={handleRetryDetailLoad}
+                      disabled={isRetryingDetail}
+                      className="whitespace-nowrap shrink-0"
+                    >
+                      {isRetryingDetail ? '불러오는 중...' : '다시 시도'}
+                    </Button>
                   </div>
-                </div>
-              )
-            )}
-
-            {/* Sync Status (2줄 컴팩트 진단) */}
-            {isNativeActivity && (
-              <div className="pt-1">
-                {event.type === 'TASK' ? (
-                  <p className="text-xs text-muted-foreground px-1">
-                    할 일(TASK)은 외부 캘린더에 동기화되지 않습니다.
-                  </p>
-                ) : isSummaryLoading || isLinksLoading ? (
-                  <div className="space-y-2 rounded-xl border border-border/50 p-3">
-                    <div className="h-4 w-2/3 rounded bg-muted animate-pulse" />
-                    <div className="h-3 w-1/2 rounded bg-muted animate-pulse" />
-                  </div>
-                ) : syncLinks.length === 0 ? (
-                  <p className="text-xs text-muted-foreground px-1">
-                    연동된 외부 캘린더가 없습니다.
-                  </p>
                 ) : (
-                  <div className="space-y-2">
-                    {syncLinks.slice(0, 2).map((link) => {
-                      const isRowSyncing = Boolean(syncingConnIds[link.connectionId])
-                      const badge = linkStateBadge(link, isRowSyncing)
-                      return (
-                        <div
-                          key={link.connectionId}
-                          className="rounded-xl border border-border/70 bg-muted/25 px-3 py-2 space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-2 min-w-0">
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <ProviderMiniBadge provider={link.provider} />
-                              <span className="text-xs font-semibold text-foreground truncate">
-                                {link.calendarName}
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.5 text-[10px] font-bold rounded border shrink-0 ${badge.cls}`}
-                              >
-                                {badge.label}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => void handleSingleResend(link.connectionId, link.provider)}
-                                disabled={isRowSyncing || link.readOnly || link.connectionStatus === 'needs_reauth'}
-                                title="이 캘린더로 다시 보내기"
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md bg-background hover:bg-muted border border-border/70 text-foreground transition-colors disabled:opacity-45"
-                              >
-                                <RefreshCw className={`w-3 h-3 ${isRowSyncing ? 'animate-spin' : ''}`} />
-                                재전송
-                              </button>
-
-                              {link.syncState !== 'unlinked' && (
-                                <Popover>
-                                  <PopoverTrigger
-                                    render={
-                                      <button
-                                        type="button"
-                                        className="p-1 rounded-md hover:bg-muted text-muted-foreground"
-                                        aria-label="연동 메뉴"
-                                      >
-                                        <MoreVertical className="w-3.5 h-3.5" />
-                                      </button>
-                                    }
-                                  />
-                                  <PopoverContent align="end" className="w-44 p-1 z-[110]">
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleToggleDetach(link)}
-                                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium rounded-md hover:bg-muted text-left"
-                                    >
-                                      {link.syncState === 'detached' ? (
-                                        <>
-                                          <Link2 className="w-3.5 h-3.5 text-emerald-600" />
-                                          다시 연결하기
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Unlink className="w-3.5 h-3.5 text-rose-600" />
-                                          이 일정만 연동 끊기
-                                        </>
-                                      )}
-                                    </button>
-                                  </PopoverContent>
-                                </Popover>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-[11px] text-muted-foreground pl-5">
-                            <span className="truncate">
-                              {link.lastError
-                                ? link.lastError
-                                : link.lastSyncedAt
-                                  ? `마지막 동기화: ${format(new Date(link.lastSyncedAt), 'M/d HH:mm')}`
-                                  : '아직 동기화 기록 없음'}
-                            </span>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+                  <>
+                    <div className="h-3.5 w-3/4 rounded bg-[var(--ct-bg-subtle)] animate-pulse" />
+                    <div className="h-3.5 w-1/2 rounded bg-[var(--ct-bg-subtle)] animate-pulse" />
+                  </>
                 )}
-              </div>
-            )}
-          </div>
-
-          {/* Action Footer (고정) */}
-          {isAcademic ? (
-            <div className="flex flex-col gap-2 px-5 py-4 border-t border-border/50 bg-slate-50/50 shrink-0">
-              <div className="text-[11px] font-bold text-muted-foreground flex items-center gap-1.5 px-1">
-                <span className="text-teal-500">🎓</span>
-                학사일정 시트에서 가져온 항목입니다. 수정/삭제는 데이터 관리에서 하세요.
-              </div>
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  onClick={() => {
-                    closeEventDetail()
-                    setViewMode('academic_data')
-                  }}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 shadow-sm rounded-lg transition-colors flex items-center gap-1.5"
-                >
-                  <Pencil className="w-4 h-4" />
-                  데이터 관리로 이동
-                </button>
-              </div>
-            </div>
-          ) : isNativeActivity ? (
-            <div className="flex flex-col gap-3 px-5 py-4 border-t border-border/50 bg-slate-50/50 shrink-0">
-              <div className="text-[11px] font-bold text-muted-foreground flex items-center gap-1.5 px-1">
-                <span className="text-amber-500">💡</span>
-                세부 입력 폼과 데드라인 등은 아젠다에서 직접 조정해주세요!
-              </div>
-              <div className="flex items-center justify-between">
-                <button
-                  onClick={handleSendToAgenda}
-                  className="px-3.5 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  아젠다로 보내기
-                </button>
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleDelete}
-                    className="px-3.5 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center gap-1.5"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    삭제
-                  </button>
-                  <button
-                    onClick={handleEdit}
-                    disabled={isSummaryLoading}
-                    title={isSummaryLoading ? '상세 정보를 불러오는 중입니다' : '일정 편집'}
-                    className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-sm rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Pencil className="w-4 h-4" />
-                    {isSummaryLoading ? '불러오는 중' : '편집'}
-                  </button>
-                </div>
-              </div>
+              </SurfaceWell>
             </div>
           ) : (
-            <div className="flex items-center justify-end gap-2 border-t border-border/50 bg-muted/30 px-5 py-4 shrink-0">
-              <button
-                onClick={() => {
-                  closeEventDetail()
-                  setViewMode(eventSource === 'agenda' ? 'archive_agenda' : 'anniversary')
-                }}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700"
-              >
-                {eventSource === 'agenda' ? '아젠다에서 관리' : '기념일에서 관리'}
-              </button>
+            event.memo && (
+              <div className="flex items-start gap-3">
+                <UiIcon
+                  name="fileText"
+                  size={16}
+                  className="mt-0.5 shrink-0 text-[var(--ct-text-muted)]"
+                />
+                <SurfaceWell className="flex-1 p-3">
+                  <p className="text-[13px] text-[var(--ct-text-primary)] whitespace-pre-wrap leading-relaxed break-words">
+                    {event.memo}
+                  </p>
+                </SurfaceWell>
+              </div>
+            )
+          )}
+
+          {/* 동기화 상태 */}
+          {isNativeActivity && (
+            <div className="pt-0.5">
+              {event.type === 'TASK' ? (
+                <p className="px-1 text-[12px] text-[var(--ct-text-muted)]">
+                  할 일(TASK)은 외부 캘린더에 동기화되지 않습니다.
+                </p>
+              ) : isSummaryLoading || isLinksLoading ? (
+                <SurfaceWell className="space-y-2 p-3">
+                  <div className="h-4 w-2/3 rounded bg-[var(--ct-bg-subtle)] animate-pulse" />
+                  <div className="h-3 w-1/2 rounded bg-[var(--ct-bg-subtle)] animate-pulse" />
+                </SurfaceWell>
+              ) : syncLinks.length === 0 ? (
+                <p className="px-1 text-[12px] text-[var(--ct-text-muted)]">
+                  연동된 외부 캘린더가 없습니다.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {syncLinks.slice(0, 2).map((link) => {
+                    const isRowSyncing = Boolean(syncingConnIds[link.connectionId])
+                    const badge = linkStateBadge(link, isRowSyncing)
+                    return (
+                      <SurfaceWell key={link.connectionId} className="px-3 py-2 space-y-1">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            <ProviderMiniBadge provider={link.provider} />
+                            <span className="text-[12px] font-semibold text-[var(--ct-text-primary)] truncate">
+                              {link.calendarName}
+                            </span>
+                            <Badge variant={badge.variant} className="whitespace-nowrap shrink-0">
+                              {badge.label}
+                            </Badge>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() =>
+                                void handleSingleResend(link.connectionId, link.provider)
+                              }
+                              disabled={
+                                isRowSyncing ||
+                                link.readOnly ||
+                                link.connectionStatus === 'needs_reauth'
+                              }
+                              title="이 캘린더로 다시 보내기"
+                              className="whitespace-nowrap shrink-0"
+                            >
+                              <UiIcon
+                                name="refresh"
+                                size={11.5}
+                                className={isRowSyncing ? 'animate-spin' : ''}
+                              />
+                              재전송
+                            </Button>
+
+                            {link.syncState !== 'unlinked' && (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger
+                                  render={
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      aria-label="연동 메뉴"
+                                    />
+                                  }
+                                >
+                                  <UiIcon name="dots" size={13.5} />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="z-[110] w-44">
+                                  <DropdownMenuItem
+                                    destructive={link.syncState !== 'detached'}
+                                    onClick={() => void handleToggleDetach(link)}
+                                  >
+                                    {link.syncState === 'detached' ? (
+                                      <>
+                                        <UiIcon
+                                          name="sync"
+                                          size={13.5}
+                                          className="text-[var(--ct-success)]"
+                                        />
+                                        <span>다시 연결하기</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <UiIcon name="close" size={13.5} />
+                                        <span>이 일정만 연동 끊기</span>
+                                      </>
+                                    )}
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] text-[var(--ct-text-muted)] pl-5 ct-tnum">
+                          <span className="truncate">
+                            {link.lastError
+                              ? link.lastError
+                              : link.lastSyncedAt
+                                ? `마지막 동기화: ${format(new Date(link.lastSyncedAt), 'M/d HH:mm')}`
+                                : '아직 동기화 기록 없음'}
+                          </span>
+                        </div>
+                      </SurfaceWell>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
-      </div>
-    </>
+
+        {/* 푸터 */}
+        {isAcademic ? (
+          <div className="flex flex-col gap-2.5 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] px-5 py-3.5 shrink-0">
+            <div className="flex items-center gap-1.5 px-0.5 text-[11.5px] font-medium text-[var(--ct-text-muted)]">
+              <UiIcon name="school" size={13.5} className="text-[var(--ct-accent)] shrink-0" />
+              <span>학사일정 시트에서 가져온 항목입니다. 수정·삭제는 데이터 관리에서 하세요.</span>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => {
+                  closeEventDetail()
+                  setViewMode('academic_data')
+                }}
+                className="whitespace-nowrap shrink-0"
+              >
+                <UiIcon name="edit" size={13.5} />
+                데이터 관리로 이동
+              </Button>
+            </div>
+          </div>
+        ) : isNativeActivity ? (
+          <div className="flex flex-col gap-2.5 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] px-5 py-3.5 shrink-0">
+            <div className="flex items-center gap-1.5 px-0.5 text-[11.5px] font-medium text-[var(--ct-text-muted)]">
+              <UiIcon name="sparkles" size={13.5} className="text-[var(--ct-accent)] shrink-0" />
+              <span>세부 입력 폼과 데드라인은 아젠다에서 직접 조정할 수 있습니다.</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleSendToAgenda}
+                className="text-[var(--ct-accent)] hover:bg-[var(--ct-accent-soft)] whitespace-nowrap shrink-0"
+              >
+                <UiIcon name="sparkles" size={13.5} />
+                아젠다로 보내기
+              </Button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleDelete}
+                  className="whitespace-nowrap shrink-0"
+                >
+                  <UiIcon name="trash" size={13.5} />
+                  삭제
+                </Button>
+                <Button
+                  type="button"
+                  variant="accent"
+                  size="sm"
+                  onClick={handleEdit}
+                  disabled={isSummaryLoading}
+                  title={isSummaryLoading ? '상세 정보를 불러오는 중입니다' : '일정 편집'}
+                  className="whitespace-nowrap shrink-0"
+                >
+                  <UiIcon name="edit" size={13.5} />
+                  {isSummaryLoading ? '불러오는 중' : '편집'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-end gap-2 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] px-5 py-3.5 shrink-0">
+            <Button
+              type="button"
+              variant="accent"
+              size="sm"
+              onClick={() => {
+                closeEventDetail()
+                setViewMode(eventSource === 'agenda' ? 'archive_agenda' : 'anniversary')
+              }}
+              className="whitespace-nowrap shrink-0"
+            >
+              {eventSource === 'agenda' ? '아젠다에서 관리' : '기념일에서 관리'}
+            </Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

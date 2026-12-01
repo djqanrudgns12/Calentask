@@ -2,22 +2,52 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { format, parseISO } from 'date-fns'
+import { toast } from 'sonner'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { X, Plus, Pencil, Zap, Link as LinkIcon, Image as ImageIcon, FileText, Paperclip, ToggleRight, Play, Square, Clock, Tag, Palette, AlignLeft, Upload, Bell, RefreshCcw, Lock, AlertTriangle } from 'lucide-react'
-import { useCategories, useCreateActivity, useUpdateActivity, useUpdateRecurringActivity, useCreateCategory, useDeleteCategory } from '@/hooks/useCalendarQueries'
-import { format, parseISO } from 'date-fns'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  PopoverHeader,
+  PopoverTitle,
+} from '@/components/ui/popover'
+import { ConfirmAlertDialog, SurfaceWell, UiIcon } from '@/components/system'
+import {
+  useCategories,
+  useCreateActivity,
+  useUpdateActivity,
+  useUpdateRecurringActivity,
+  useCreateCategory,
+  useDeleteCategory,
+} from '@/hooks/useCalendarQueries'
 import { describeRRuleKo, isSimpleRRule, parseMasterActivityId } from '@/lib/sync/rrule'
 import { toZonedYmd } from '@/lib/google/eventTime'
-import { Popover, PopoverContent, PopoverTrigger, PopoverHeader, PopoverTitle } from '@/components/ui/popover'
 import { createClient } from '@/lib/supabase/client'
 import { useActivityTemplates } from '@/hooks/useInsightsQueries'
 import type { ActivityTemplate } from '@/app/actions/insights'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useAgendaStore } from '@/store/useAgendaStore'
-import { TimeSelect } from '@/components/ui/TimeSelect'
-import { toast } from 'sonner'
+import { TimeSelect } from '@/components/shared/TimeSelect'
+import { SEQUOIA_CATEGORY_SWATCHES, DEFAULT_CATEGORY_HEX } from '@/config/palette'
+import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
 
 function useKeyboardAwareDialog(isOpen: boolean) {
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -45,14 +75,19 @@ function useKeyboardAwareDialog(isOpen: boolean) {
     return () => {
       vv.removeEventListener('resize', handleResize)
       vv.removeEventListener('scroll', handleResize)
-      if (el) { el.style.maxHeight = ''; el.style.top = '' }
+      if (el) {
+        el.style.maxHeight = ''
+        el.style.top = ''
+      }
     }
   }, [isOpen])
 
   const handleFocusScroll = useCallback((e: React.FocusEvent) => {
     const target = e.target as HTMLElement
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
-      setTimeout(() => { target.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, 300)
+      setTimeout(() => {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 300)
     }
   }, [])
 
@@ -62,29 +97,33 @@ function useKeyboardAwareDialog(isOpen: boolean) {
 /** 시각 정보가 없을 때 사용하는 기본 시작 시각(오후 5시). 종료는 +1시간. */
 const DEFAULT_START_HOUR = 17
 
-const COLOR_SWATCHES = [
-  '#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#3b82f6', '#6366f1',
-  '#a855f7', '#ec4899', '#f43f5e', '#84cc16', '#10b981', '#06b6d4', '#8b5cf6', '#d946ef',
-  '#64748b', '#78716c', '#000000', '#475569'
-]
+const REMINDER_OPTIONS = [
+  { value: 'none', label: '알림 없음' },
+  { value: '0', label: '정각' },
+  { value: '10', label: '10분 전' },
+  { value: '30', label: '30분 전' },
+  { value: '60', label: '1시간 전' },
+  { value: '1440', label: '1일 전' },
+] as const
+
+const REMINDER_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  REMINDER_OPTIONS.map((opt) => [opt.value, opt.label])
+)
 
 type Attachment = { id: string; type: 'link' | 'image' | 'file'; url: string; name: string }
 
-/* ─────────────────────────────────────────
-   PRD 정밀 CSS 토큰
-   ───────────────────────────────────────── */
-const CARD = 'bg-card/85 backdrop-blur-[16px] rounded-[20px] border border-transparent/70 shadow-[0_2px_12px_-2px_rgba(0,0,0,0.04),0_8px_32px_-8px_rgba(0,0,0,0.06)]'
-const LABEL = 'text-[14px] font-bold text-foreground flex items-center whitespace-nowrap shrink-0'
+const FIELD_LABEL =
+  'text-[12.5px] font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5 whitespace-nowrap shrink-0'
 
 export function AddEventDialog({ children }: { children?: React.ReactNode }) {
-  const isAddEventOpen = useCalendarStore(s => s.isAddEventOpen)
-  const closeAddEvent = useCalendarStore(s => s.closeAddEvent)
-  const addEventDate = useCalendarStore(s => s.addEventDate)
-  const prefillEventData = useCalendarStore(s => s.prefillEventData)
-  const prefillAgendaTaskId = useCalendarStore(s => s.prefillAgendaTaskId)
-  const openAddEvent = useCalendarStore(s => s.openAddEvent)
-  const editingEvent = useCalendarStore(s => s.editingEvent)
-  const openEditCategory = useCalendarStore(s => s.openEditCategory)
+  const isAddEventOpen = useCalendarStore((s) => s.isAddEventOpen)
+  const closeAddEvent = useCalendarStore((s) => s.closeAddEvent)
+  const addEventDate = useCalendarStore((s) => s.addEventDate)
+  const prefillEventData = useCalendarStore((s) => s.prefillEventData)
+  const prefillAgendaTaskId = useCalendarStore((s) => s.prefillAgendaTaskId)
+  const openAddEvent = useCalendarStore((s) => s.openAddEvent)
+  const editingEvent = useCalendarStore((s) => s.editingEvent)
+  const openEditCategory = useCalendarStore((s) => s.openEditCategory)
   const { dialogRef, scrollRef, handleFocusScroll } = useKeyboardAwareDialog(isAddEventOpen)
 
   const [title, setTitle] = useState('')
@@ -100,6 +139,9 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [isAddingCategory, setIsAddingCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
+  const [categoryToDelete, setCategoryToDelete] = useState<{ id: string; name: string } | null>(
+    null
+  )
   const [isTemplateOpen, setIsTemplateOpen] = useState(false)
   const [templateId, setTemplateId] = useState<string | null>(null)
   const [isAlsoAgenda, setIsAlsoAgenda] = useState(false)
@@ -108,7 +150,9 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
   const [recurrence, setRecurrence] = useState<string>('NONE')
   const [originalRawRRule, setOriginalRawRRule] = useState<string | null>(null)
   const [isRecurrenceOpen, setIsRecurrenceOpen] = useState(false)
-  const [editMode, setEditMode] = useState<'THIS_EVENT' | 'THIS_AND_FOLLOWING' | 'ALL_EVENTS'>('THIS_EVENT')
+  const [editMode, setEditMode] = useState<'THIS_EVENT' | 'THIS_AND_FOLLOWING' | 'ALL_EVENTS'>(
+    'THIS_EVENT'
+  )
   const [originalStartTime, setOriginalStartTime] = useState<string | null>(null)
   const [isAddingLink, setIsAddingLink] = useState(false)
   const [newLinkUrl, setNewLinkUrl] = useState('')
@@ -133,7 +177,8 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
   const { data: templates = [] } = useActivityTemplates()
   const { mutate: createActivity, isPending: isCreating } = useCreateActivity()
   const { mutate: updateActivity, isPending: isUpdating } = useUpdateActivity()
-  const { mutateAsync: updateRecurring, isPending: isUpdatingRecurring } = useUpdateRecurringActivity()
+  const { mutateAsync: updateRecurring, isPending: isUpdatingRecurring } =
+    useUpdateRecurringActivity()
   const { mutate: createCategory } = useCreateCategory()
   const { mutate: deleteCategory } = useDeleteCategory()
 
@@ -146,16 +191,23 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
     if (editingEvent) {
       const s = parseISO(editingEvent.start_time)
       const e = parseISO(editingEvent.end_time)
-      setStartDate(editingEvent.is_all_day ? toZonedYmd(editingEvent.start_time, 'Asia/Seoul') : format(s, 'yyyy-MM-dd'))
+      setStartDate(
+        editingEvent.is_all_day
+          ? toZonedYmd(editingEvent.start_time, 'Asia/Seoul')
+          : format(s, 'yyyy-MM-dd')
+      )
       setStartTime(format(s, 'HH:mm'))
-      // 종일 다중일 이벤트는 end_time이 +1일 00:00 또는 해당일 23:59:59일 수 있음
       if (editingEvent.is_all_day) {
         const endDateIso = editingEvent.end_time
-        const kstHhMm = new Date(Date.parse(endDateIso) + 9 * 60 * 60 * 1000).toISOString().slice(11, 19)
+        const kstHhMm = new Date(Date.parse(endDateIso) + 9 * 60 * 60 * 1000)
+          .toISOString()
+          .slice(11, 19)
         const kstEndYmd = toZonedYmd(endDateIso, 'Asia/Seoul')
         const kstStartYmd = toZonedYmd(editingEvent.start_time, 'Asia/Seoul')
         if (kstHhMm === '00:00:00' && kstEndYmd > kstStartYmd) {
-          const prevDay = new Date(Date.parse(`${kstEndYmd}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+          const prevDay = new Date(Date.parse(`${kstEndYmd}T00:00:00Z`) - 86400000)
+            .toISOString()
+            .slice(0, 10)
           setEndDate(prevDay >= kstStartYmd ? prevDay : kstStartYmd)
         } else {
           setEndDate(kstEndYmd >= kstStartYmd ? kstEndYmd : kstStartYmd)
@@ -164,19 +216,25 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
         setEndDate(format(e, 'yyyy-MM-dd'))
       }
       setEndTime(format(e, 'HH:mm'))
-      setTitle(editingEvent.title); setIsAllDay(editingEvent.is_all_day)
-      setSelectedCategories(editingEvent.categories?.map(c => c.id) || [])
-      setCustomColor(editingEvent.hex_color); setMemo(editingEvent.memo || '')
+      setTitle(editingEvent.title)
+      setIsAllDay(editingEvent.is_all_day)
+      setSelectedCategories(editingEvent.categories?.map((c) => c.id) || [])
+      setCustomColor(editingEvent.hex_color)
+      setMemo(editingEvent.memo || '')
       setTemplateId(editingEvent.template_id || null)
-      setAttachments((editingEvent as any).attachments || [])
+      setAttachments((editingEvent.attachments as Attachment[]) || [])
       let initialReminder: number | null = null
-      if ((editingEvent as any).reminders && Array.isArray((editingEvent as any).reminders) && (editingEvent as any).reminders.length > 0) {
-        initialReminder = (editingEvent as any).reminders[0].minutes
+      if (
+        editingEvent.reminders &&
+        Array.isArray(editingEvent.reminders) &&
+        editingEvent.reminders.length > 0
+      ) {
+        initialReminder = (editingEvent.reminders[0] as { minutes?: number }).minutes ?? null
       }
       setReminderMinutes(initialReminder)
-      setIsAddingCategory(false); setNewCategoryName('')
-      
-      // 반복 일정 상태 초기화 (단순 4종 외 복합 RRULE은 KEEP_ORIGINAL로 보존)
+      setIsAddingCategory(false)
+      setNewCategoryName('')
+
       const rrule = editingEvent.recurrence_rule || null
       setOriginalRawRRule(rrule)
       if (rrule) {
@@ -196,70 +254,135 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       setEditMode('THIS_EVENT')
       setOriginalStartTime(editingEvent.original_start_time || editingEvent.start_time)
     } else {
-      let iS: Date | null = null, iE: Date | null = null
-      if (prefillEventData?.start_time) { iS = new Date(prefillEventData.start_time); iE = new Date(iS.getTime() + 3600000) }
-      else if (addEventDate) {
-        // 날짜만 전달된 경우(시각 00:00) 자정 대신 기본 시간대(17:00~18:00)를 사용한다
+      let iS: Date | null = null
+      let iE: Date | null = null
+      if (prefillEventData?.start_time) {
+        iS = new Date(prefillEventData.start_time)
+        iE = new Date(iS.getTime() + 3600000)
+      } else if (addEventDate) {
         const hasTime = addEventDate.getHours() !== 0 || addEventDate.getMinutes() !== 0
         iS = new Date(addEventDate)
         if (!hasTime) iS.setHours(DEFAULT_START_HOUR, 0, 0, 0)
         iE = new Date(iS.getTime() + 3600000)
       }
       if (iS && iE) {
-        setStartDate(format(iS, 'yyyy-MM-dd')); setEndDate(format(iE, 'yyyy-MM-dd'))
-        setStartTime(format(iS, 'HH:mm')); setEndTime(format(iE, 'HH:mm'))
+        setStartDate(format(iS, 'yyyy-MM-dd'))
+        setEndDate(format(iE, 'yyyy-MM-dd'))
+        setStartTime(format(iS, 'HH:mm'))
+        setEndTime(format(iE, 'HH:mm'))
       } else {
-        const s = new Date(); s.setHours(DEFAULT_START_HOUR, 0, 0, 0)
+        const s = new Date()
+        s.setHours(DEFAULT_START_HOUR, 0, 0, 0)
         const e = new Date(s.getTime() + 3600000)
-        setStartDate(format(s, 'yyyy-MM-dd')); setEndDate(format(e, 'yyyy-MM-dd'))
-        setStartTime(format(s, 'HH:mm')); setEndTime(format(e, 'HH:mm'))
+        setStartDate(format(s, 'yyyy-MM-dd'))
+        setEndDate(format(e, 'yyyy-MM-dd'))
+        setStartTime(format(s, 'HH:mm'))
+        setEndTime(format(e, 'HH:mm'))
       }
-      setTitle(prefillEventData?.title || ''); setIsAllDay(false)
-      setSelectedCategories((prefillEventData as any)?.category_ids || [])
-      setCustomColor(null); setMemo(prefillEventData?.memo || ''); setTemplateId(null)
-      setAttachments([]); setIsAddingCategory(false); setNewCategoryName(''); setIsTemplateOpen(false)
+      setTitle(prefillEventData?.title || '')
+      setIsAllDay(false)
+      setSelectedCategories(
+        (prefillEventData as { category_ids?: string[] } | null)?.category_ids || []
+      )
+      setCustomColor(null)
+      setMemo(prefillEventData?.memo || '')
+      setTemplateId(null)
+      setAttachments([])
+      setIsAddingCategory(false)
+      setNewCategoryName('')
+      setIsTemplateOpen(false)
       setReminderMinutes(null)
       setOriginalRawRRule(null)
-      setIsAlsoAgenda(false); setRecurrence('NONE'); setEditMode('THIS_EVENT'); setOriginalStartTime(null)
+      setIsAlsoAgenda(false)
+      setRecurrence('NONE')
+      setEditMode('THIS_EVENT')
+      setOriginalStartTime(null)
     }
   }, [isAddEventOpen, addEventDate, prefillEventData, editingEvent])
 
   /* ── 핸들러 ── */
   const handleStartTimeChange = (v: string) => {
-    if (isAllDay) { setStartTime(v); return }
-    const s = new Date(`${startDate}T${v}:00`), ps = new Date(`${startDate}T${startTime}:00`), e = new Date(`${endDate}T${endTime}:00`)
+    if (isAllDay) {
+      setStartTime(v)
+      return
+    }
+    const s = new Date(`${startDate}T${v}:00`)
+    const ps = new Date(`${startDate}T${startTime}:00`)
+    const e = new Date(`${endDate}T${endTime}:00`)
     const d = e.getTime() - ps.getTime()
     setStartTime(v)
-    if (d > 0 && d < 365 * 86400000) { const ne = new Date(s.getTime() + d); setEndDate(format(ne, 'yyyy-MM-dd')); setEndTime(format(ne, 'HH:mm')) }
+    if (d > 0 && d < 365 * 86400000) {
+      const ne = new Date(s.getTime() + d)
+      setEndDate(format(ne, 'yyyy-MM-dd'))
+      setEndTime(format(ne, 'HH:mm'))
+    }
   }
-  const applyQuickDuration = (m: number) => { const s = new Date(`${startDate}T${startTime}:00`), ne = new Date(s.getTime() + m * 60000); setEndDate(format(ne, 'yyyy-MM-dd')); setEndTime(format(ne, 'HH:mm')) }
-  const currentDurationMinutes = Math.round((new Date(`${endDate}T${endTime}:00`).getTime() - new Date(`${startDate}T${startTime}:00`).getTime()) / 60000)
-  const toggleCategory = (id: string) => { setSelectedCategories(p => { const n = p.includes(id) ? p.filter(c => c !== id) : [...p, id]; if (!n.length) setCustomColor(null); return n }) }
+
+  const applyQuickDuration = (m: number) => {
+    const s = new Date(`${startDate}T${startTime}:00`)
+    const ne = new Date(s.getTime() + m * 60000)
+    setEndDate(format(ne, 'yyyy-MM-dd'))
+    setEndTime(format(ne, 'HH:mm'))
+  }
+
+  const currentDurationMinutes = Math.round(
+    (new Date(`${endDate}T${endTime}:00`).getTime() -
+      new Date(`${startDate}T${startTime}:00`).getTime()) /
+      60000
+  )
+
+  const toggleCategory = (id: string) => {
+    setSelectedCategories((p) => {
+      const n = p.includes(id) ? p.filter((c) => c !== id) : [...p, id]
+      if (!n.length) setCustomColor(null)
+      return n
+    })
+  }
 
   const handleAddCategorySubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newCategoryName.trim()) return
-    if (categories.some(c => c.name === newCategoryName.trim())) {
+    const trimmed = newCategoryName.trim()
+    if (!trimmed) return
+    if (categories.some((c) => c.name === trimmed)) {
       toast.error('이미 존재하는 카테고리 이름입니다.')
       return
     }
-    const used = categories.map(c => c.hex_color), avail = COLOR_SWATCHES.filter(c => !used.includes(c))
-    createCategory({ name: newCategoryName.trim(), hexColor: avail[0] || '#007AFF' })
-    setNewCategoryName(''); setIsAddingCategory(false)
+    const used = new Set(categories.map((c) => normalizeCategoryColor(c.hex_color).toLowerCase()))
+    const avail = SEQUOIA_CATEGORY_SWATCHES.filter((s) => !used.has(s.hex.toLowerCase()))
+    createCategory({ name: trimmed, hexColor: avail[0]?.hex || DEFAULT_CATEGORY_HEX })
+    setNewCategoryName('')
+    setIsAddingCategory(false)
   }
-  const handleDeleteCategory = (e: React.MouseEvent, id: string) => {
+
+  const handleRequestDeleteCategory = (e: React.MouseEvent, id: string, name: string) => {
     e.stopPropagation()
-    deleteCategory(id); setSelectedCategories(p => p.filter(c => c !== id))
+    setCategoryToDelete({ id, name })
+  }
+
+  const confirmDeleteCategory = () => {
+    if (!categoryToDelete) return
+    const { id } = categoryToDelete
+    setCategoryToDelete(null)
+    deleteCategory(id)
+    setSelectedCategories((p) => p.filter((c) => c !== id))
     toast.success('카테고리를 삭제했습니다.')
   }
+
   const handleLoadTemplate = (t: ActivityTemplate) => {
     setTitle(t.title)
-    setSelectedCategories(t.category_ids?.length ? t.category_ids : t.category_id ? [t.category_id] : [])
-    setCustomColor(t.hex_color || null); setMemo(t.memo || ''); setTemplateId(t.id)
+    setSelectedCategories(
+      t.category_ids?.length ? t.category_ids : t.category_id ? [t.category_id] : []
+    )
+    setCustomColor(t.hex_color || null)
+    setMemo(t.memo || '')
+    setTemplateId(t.id)
     if (!isAllDay) {
-      const est = t.default_start_time || startTime; if (t.default_start_time) setStartTime(t.default_start_time)
-      const s = new Date(`${startDate}T${est}:00`), ne = new Date(s.getTime() + (t.duration_minutes || 60) * 60000)
-      setEndDate(format(ne, 'yyyy-MM-dd')); setEndTime(format(ne, 'HH:mm'))
+      const est = t.default_start_time || startTime
+      if (t.default_start_time) setStartTime(t.default_start_time)
+      const s = new Date(`${startDate}T${est}:00`)
+      const ne = new Date(s.getTime() + (t.duration_minutes || 60) * 60000)
+      setEndDate(format(ne, 'yyyy-MM-dd'))
+      setEndTime(format(ne, 'HH:mm'))
     }
     setIsTemplateOpen(false)
   }
@@ -270,7 +393,10 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       toast.error('링크 URL을 입력해 주세요.')
       return
     }
-    setAttachments(p => [...p, { id: crypto.randomUUID(), type: 'link', url: trimmedUrl, name: newLinkName.trim() || '링크' }])
+    setAttachments((p) => [
+      ...p,
+      { id: crypto.randomUUID(), type: 'link', url: trimmedUrl, name: newLinkName.trim() || '링크' },
+    ])
     setNewLinkUrl('')
     setNewLinkName('')
     setIsAddingLink(false)
@@ -286,20 +412,20 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       const fileExt = file.name.split('.').pop()
       const filePath = `calendar/${crypto.randomUUID()}.${fileExt}`
 
-      const { error } = await supabase.storage
-        .from('archive_media')
-        .upload(filePath, file)
+      const { error } = await supabase.storage.from('archive_media').upload(filePath, file)
 
       if (error) throw error
 
-      const { data: { publicUrl } } = supabase.storage
-        .from('archive_media')
-        .getPublicUrl(filePath)
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from('archive_media').getPublicUrl(filePath)
 
-      let type: 'image' | 'file' = 'file'
-      if (file.type.startsWith('image/')) type = 'image'
+      const type: 'image' | 'file' = file.type.startsWith('image/') ? 'image' : 'file'
 
-      setAttachments(p => [...p, { id: crypto.randomUUID(), type, url: publicUrl, name: file.name }])
+      setAttachments((p) => [
+        ...p,
+        { id: crypto.randomUUID(), type, url: publicUrl, name: file.name },
+      ])
     } catch (error) {
       console.error('Upload error:', error)
       toast.error('파일 업로드에 실패했습니다.')
@@ -323,11 +449,25 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
     }
 
     const reminders = reminderMinutes !== null ? [{ method: 'popup', minutes: reminderMinutes }] : []
-    const payload = { title, start_time: sO.toISOString(), end_time: eO.toISOString(), is_all_day: isAllDay, type: 'EVENT' as const, memo, hex_color: customColor, template_id: templateId, attachments, reminders, parent_activity_id: null, original_start_time: null }
+    const payload = {
+      title,
+      start_time: sO.toISOString(),
+      end_time: eO.toISOString(),
+      is_all_day: isAllDay,
+      type: 'EVENT' as const,
+      memo,
+      hex_color: customColor,
+      template_id: templateId,
+      attachments,
+      reminders,
+      parent_activity_id: null,
+      original_start_time: null,
+    }
 
     const onSuccessAction = () => {
       toast.success(editingEvent ? '일정이 성공적으로 수정되었습니다.' : '일정이 등록되었습니다.')
-      if (prefillAgendaTaskId) useAgendaStore.getState().updateTask(prefillAgendaTaskId, { is_calendar_registered: true })
+      if (prefillAgendaTaskId)
+        useAgendaStore.getState().updateTask(prefillAgendaTaskId, { is_calendar_registered: true })
       closeAddEvent()
       if (isAlsoAgenda) {
         useAgendaStore.getState().openAddDialog({
@@ -340,174 +480,271 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
     }
 
     const getRRuleString = (type: string) => {
-      switch(type) {
-        case 'KEEP_ORIGINAL': return originalRawRRule
-        case 'DAILY': return 'FREQ=DAILY'
-        case 'WEEKLY': return 'FREQ=WEEKLY'
-        case 'MONTHLY': return 'FREQ=MONTHLY'
-        case 'YEARLY': return 'FREQ=YEARLY'
-        default: return null
+      switch (type) {
+        case 'KEEP_ORIGINAL':
+          return originalRawRRule
+        case 'DAILY':
+          return 'FREQ=DAILY'
+        case 'WEEKLY':
+          return 'FREQ=WEEKLY'
+        case 'MONTHLY':
+          return 'FREQ=MONTHLY'
+        case 'YEARLY':
+          return 'FREQ=YEARLY'
+        default:
+          return null
       }
     }
     const finalPayload = { ...payload, recurrence_rule: getRRuleString(recurrence) }
 
     if (editingEvent) {
       if (editingEvent.recurrence_rule || editingEvent.parent_activity_id) {
-        // 합성 ID(예: uuid_timestamp)인 경우 split('_')[0]으로 실제 마스터 ID 추출 (P0)
         const realId = parseMasterActivityId(editingEvent.id)
         updateRecurring({
           activityId: realId,
-          payload: finalPayload as any,
+          payload: finalPayload as unknown as Parameters<typeof updateRecurring>[0]['payload'],
           categoryIds: selectedCategories,
           editMode,
           originalStartTime: originalStartTime!,
-        }).then(() => onSuccessAction()).catch(err => toast.error(err.message))
+        })
+          .then(() => onSuccessAction())
+          .catch((err) => toast.error(err.message))
       } else {
-        updateActivity({ id: editingEvent.id, payload: finalPayload, categoryIds: selectedCategories }, { onSuccess: onSuccessAction })
+        updateActivity(
+          { id: editingEvent.id, payload: finalPayload, categoryIds: selectedCategories },
+          { onSuccess: onSuccessAction }
+        )
       }
     } else {
-      createActivity({ payload: finalPayload, categoryIds: selectedCategories }, { onSuccess: onSuccessAction })
+      createActivity(
+        { payload: finalPayload, categoryIds: selectedCategories },
+        { onSuccess: onSuccessAction }
+      )
     }
   }
 
-  /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-     RENDER
-     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
-  const previewColor = customColor || (selectedCategories.length > 0 ? categories.find(c => c.id === selectedCategories[0])?.hex_color : null)
+  const previewColors = customColor
+    ? [normalizeCategoryColor(customColor)]
+    : selectedCategories
+        .map((id) => categories.find((c) => c.id === id)?.hex_color)
+        .filter((hex): hex is string => Boolean(hex))
+        .map((hex) => normalizeCategoryColor(hex))
+
+  const hasCustomLegacySwatch =
+    Boolean(customColor) &&
+    !SEQUOIA_CATEGORY_SWATCHES.some(
+      (s) => s.hex.toLowerCase() === normalizeCategoryColor(customColor).toLowerCase()
+    )
 
   return (
-    <Dialog open={isAddEventOpen} onOpenChange={(open) => !open ? closeAddEvent() : openAddEvent()}>
-      {children && <div onClick={() => openAddEvent()}>{children}</div>}
-
-      <DialogContent
-        ref={dialogRef}
-        className="w-[95vw] max-w-[460px] p-0 overflow-hidden flex flex-col max-h-[90vh] border border-transparent/50 rounded-[28px]"
-        style={{ background: 'linear-gradient(180deg, #f8f9fc 0%, #f0f2f7 100%)', boxShadow: '0 24px 80px -12px rgba(0,0,0,0.12)' }}
+    <>
+      <Dialog
+        open={isAddEventOpen}
+        onOpenChange={(open) => (!open ? closeAddEvent() : openAddEvent())}
       >
-        {/* 상단 미리보기 바 제거됨 */}
-        {/* ── HEADER: 제목만 (Shadcn 기본 닫기 버튼 활용) ── */}
-        <DialogHeader className="flex-shrink-0 px-6 py-5 flex flex-row items-center justify-center relative" style={{ borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
-          <DialogTitle className="text-[17px] font-bold text-foreground tracking-tight">
-            {editingEvent ? '일정 수정' : '새 일정 추가'}
-          </DialogTitle>
-          <DialogDescription className="sr-only">일정 추가 다이얼로그</DialogDescription>
-        </DialogHeader>
+        {children && <div onClick={() => openAddEvent()}>{children}</div>}
 
-        {/* ── SCROLL AREA ── */}
-        <div ref={scrollRef} onFocusCapture={handleFocusScroll} className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-4 hide-scrollbar">
-          {editingEvent?.isReadOnly && editingEvent.calendar_source !== 'academic' && (
-            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 flex items-start gap-2">
-              <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-              <span>
-                읽기 전용 외부 캘린더 일정입니다. 수정·삭제는 Calentask에만 반영되며 원격 변경 시 덮어쓰일 수 있습니다.
-              </span>
-            </div>
-          )}
+        <DialogContent
+          ref={dialogRef}
+          className="w-[95vw] sm:max-w-[460px] p-0 gap-0 overflow-hidden flex flex-col max-h-[90dvh] bg-[var(--ct-bg-canvas)]"
+        >
+          {/* 헤더 */}
+          <DialogHeader className="flex-shrink-0 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-5 py-3.5 flex flex-row items-center justify-center relative">
+            <DialogTitle className="font-display text-[15.5px] font-bold text-[var(--ct-text-primary)] tracking-[-0.015em]">
+              {editingEvent ? '일정 수정' : '새 일정 추가'}
+            </DialogTitle>
+            <DialogDescription className="sr-only">일정 추가 다이얼로그</DialogDescription>
+          </DialogHeader>
 
-          {editingEvent && (editingEvent.recurrence_rule || editingEvent.parent_activity_id) && (() => {
-            const exceptionTotal = (editingEvent.overrideCount ?? 0) + (editingEvent.exdateCount ?? 0)
-            const isFirstOcc = Boolean(
-              !editingEvent.parent_activity_id &&
-              !editingEvent.id.includes('_') &&
-              editingEvent.start_time === (editingEvent.original_start_time || editingEvent.start_time)
-            )
-            const nextRule = recurrence === 'KEEP_ORIGINAL' ? originalRawRRule : (recurrence === 'NONE' ? null : `FREQ=${recurrence}`)
-            const shapeChanged = nextRule !== originalRawRRule || isAllDay !== editingEvent.is_all_day
+          {/* 스크롤 본문 */}
+          <div
+            ref={scrollRef}
+            onFocusCapture={handleFocusScroll}
+            className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3 bg-[var(--ct-bg-canvas)] hide-scrollbar"
+          >
+            {editingEvent?.isReadOnly && editingEvent.calendar_source !== 'academic' && (
+              <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3.5 py-2.5 text-[12px] text-[var(--ct-warning)]">
+                <UiIcon name="lock" size={14} className="mt-0.5 shrink-0" />
+                <span>
+                  읽기 전용 외부 캘린더 일정입니다. 수정·삭제는 Calentask에만 반영되며 원격 변경 시 덮어쓰일 수 있습니다.
+                </span>
+              </div>
+            )}
 
-            return (
-              <div className={`${CARD} px-5 py-4 bg-orange-50/50 border-orange-100/50`}>
-                <span className={`${LABEL} block mb-3 text-orange-800`}><RefreshCcw className="w-4 h-4 mr-1.5 text-orange-600" />반복 일정 수정 옵션</span>
-                <div className="flex flex-col gap-2">
-                  {[
-                    { value: 'THIS_EVENT', label: '이 회차만', desc: '선택한 일정만 예외로 수정합니다.' },
-                    {
-                      value: 'THIS_AND_FOLLOWING',
-                      label: '이후 모든 일정',
-                      desc: isFirstOcc
-                        ? "첫 번째 회차이므로 '모든 일정' 수정으로 적용됩니다."
-                        : shapeChanged
-                          ? exceptionTotal > 0
-                            ? `형태 변경 시 이후 개별 수정/삭제된 회차 ${exceptionTotal}건이 초기화됩니다.`
-                            : '이 회차부터 새로운 반복 일정으로 분리합니다.'
-                          : '이후 개별 수정·삭제 기록도 새 반복 일정으로 함께 옮겨집니다.',
-                    },
-                    {
-                      value: 'ALL_EVENTS',
-                      label: '모든 일정',
-                      desc: shapeChanged && exceptionTotal > 0
-                        ? `반복 형태/시간을 바꾸면 개별 수정/삭제된 회차 ${exceptionTotal}건이 초기화됩니다.`
-                        : '과거와 미래의 모든 일정을 한 번에 수정합니다.',
-                    }
-                  ].map(opt => (
-                    <label key={opt.value} className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${editMode === opt.value ? 'bg-white border-orange-300 shadow-sm' : 'bg-transparent border-transparent hover:bg-orange-100/50'}`}>
-                      <input type="radio" name="editMode" value={opt.value} checked={editMode === opt.value} onChange={() => setEditMode(opt.value as any)} className="mt-0.5 accent-orange-500" />
-                      <div className="flex flex-col">
-                        <span className="text-[13px] font-bold text-orange-900">{opt.label}</span>
-                        <span className="text-[11px] text-orange-700/80 mt-0.5">{opt.desc}</span>
-                      </div>
-                    </label>
-                  ))}
+            {editingEvent &&
+              (editingEvent.recurrence_rule || editingEvent.parent_activity_id) &&
+              (() => {
+                const exceptionTotal =
+                  (editingEvent.overrideCount ?? 0) + (editingEvent.exdateCount ?? 0)
+                const isFirstOcc = Boolean(
+                  !editingEvent.parent_activity_id &&
+                    !editingEvent.id.includes('_') &&
+                    editingEvent.start_time ===
+                      (editingEvent.original_start_time || editingEvent.start_time)
+                )
+                const nextRule =
+                  recurrence === 'KEEP_ORIGINAL'
+                    ? originalRawRRule
+                    : recurrence === 'NONE'
+                      ? null
+                      : `FREQ=${recurrence}`
+                const shapeChanged =
+                  nextRule !== originalRawRRule || isAllDay !== editingEvent.is_all_day
+
+                return (
+                  <SurfaceWell className="px-4 py-3.5 space-y-2.5">
+                    <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--ct-warning)]">
+                      <UiIcon name="refresh" size={13.5} />
+                      반복 일정 수정 옵션
+                    </span>
+                    <div className="flex flex-col gap-1.5">
+                      {[
+                        {
+                          value: 'THIS_EVENT' as const,
+                          label: '이 회차만',
+                          desc: '선택한 일정만 예외로 수정합니다.',
+                        },
+                        {
+                          value: 'THIS_AND_FOLLOWING' as const,
+                          label: '이후 모든 일정',
+                          desc: isFirstOcc
+                            ? "첫 번째 회차이므로 '모든 일정' 수정으로 적용됩니다."
+                            : shapeChanged
+                              ? exceptionTotal > 0
+                                ? `형태 변경 시 이후 개별 수정/삭제된 회차 ${exceptionTotal}건이 초기화됩니다.`
+                                : '이 회차부터 새로운 반복 일정으로 분리합니다.'
+                              : '이후 개별 수정·삭제 기록도 새 반복 일정으로 함께 옮겨집니다.',
+                        },
+                        {
+                          value: 'ALL_EVENTS' as const,
+                          label: '모든 일정',
+                          desc:
+                            shapeChanged && exceptionTotal > 0
+                              ? `반복 형태/시간을 바꾸면 개별 수정/삭제된 회차 ${exceptionTotal}건이 초기화됩니다.`
+                              : '과거와 미래의 모든 일정을 한 번에 수정합니다.',
+                        },
+                      ].map((opt) => {
+                        const checked = editMode === opt.value
+                        return (
+                          <label
+                            key={opt.value}
+                            className={`flex items-start gap-2.5 rounded-[var(--ct-radius-control)] border p-2.5 cursor-pointer transition-colors ${
+                              checked
+                                ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)]'
+                                : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)]'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="editMode"
+                              value={opt.value}
+                              checked={checked}
+                              onChange={() => setEditMode(opt.value)}
+                              className="mt-0.5 accent-[var(--ct-accent)]"
+                            />
+                            <div className="flex flex-col min-w-0">
+                              <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                                {opt.label}
+                              </span>
+                              <span className="text-[11px] text-[var(--ct-text-muted)] mt-0.5">
+                                {opt.desc}
+                              </span>
+                            </div>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </SurfaceWell>
+                )
+              })()}
+
+            {/* 제목 */}
+            <SurfaceWell className="px-4 py-3 focus-within:border-[var(--ct-accent)] focus-within:ring-2 focus-within:ring-[var(--ct-accent-soft)] transition-shadow">
+              <input
+                id="title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="일정 제목"
+                required
+                className="w-full bg-transparent text-[15.5px] font-semibold text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:outline-none"
+              />
+            </SurfaceWell>
+
+            {/* 날짜 / 시간 */}
+            <SurfaceWell className="px-4 py-1 divide-y divide-[var(--ct-border-hairline)]">
+              {/* 종일 */}
+              <div className="flex items-center justify-between py-2.5">
+                <span className={FIELD_LABEL}>
+                  <UiIcon name="clock" size={14} className="text-[var(--ct-text-muted)]" />
+                  종일
+                </span>
+                <Switch checked={isAllDay} onCheckedChange={setIsAllDay} aria-label="종일" />
+              </div>
+
+              {/* 시작 */}
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <span className={`${FIELD_LABEL} min-w-[44px]`}>시작</span>
+                <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    required
+                    className="h-8 w-[122px] sm:w-[132px] shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-[12.5px] font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
+                  />
+                  {!isAllDay && (
+                    <div className="w-[96px] sm:w-[106px] shrink-0">
+                      <TimeSelect
+                        value={startTime}
+                        onChange={handleStartTimeChange}
+                        required
+                        className="!h-8 !text-[12.5px]"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
-            )
-          })()}
 
-          {/* ▸ 제목 카드 */}
-          <div className={`${CARD} px-5 py-4 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-shadow`}>
-            <input
-              id="title" value={title} onChange={e => setTitle(e.target.value)}
-              placeholder="일정 제목" required
-              className="w-full bg-transparent text-[17px] text-foreground font-bold focus:outline-none placeholder:text-muted-foreground"
-            />
-          </div>
-
-          {/* ▸ 날짜/시간 카드 */}
-          <div className={`${CARD} px-5 py-4`}>
-            {/* 종일 */}
-            <div className="flex items-center justify-between pb-3" style={{ borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
-              <span className={LABEL}><ToggleRight className="w-4 h-4 mr-1.5 text-muted-foreground" />종일</span>
-              <button type="button" onClick={() => setIsAllDay(!isAllDay)}
-                className={`w-[50px] h-[30px] rounded-full transition-colors relative shrink-0 ${isAllDay ? 'bg-[#34C759]' : 'bg-slate-200'}`}>
-                <div className={`w-[26px] h-[26px] bg-card rounded-full shadow-sm transition-transform absolute top-[2px] ${isAllDay ? 'left-[22px]' : 'left-[2px]'}`} />
-              </button>
-            </div>
-
-            {/* 시작 — flex-nowrap 강제, 모바일 대응을 위한 달력 아이콘 및 여백 최소화 */}
-            <div className="flex items-center justify-between py-3" style={{ borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
-              <span className={`${LABEL} shrink-0 min-w-[44px]`}><Play className="w-3.5 h-3.5 mr-1 md:mr-1.5 text-muted-foreground" />시작</span>
-              <div className="flex items-center gap-1 sm:gap-2 flex-nowrap shrink-0">
-                <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required
-                  className="bg-muted/60 hover:bg-muted text-foreground font-medium text-[12px] sm:text-[13px] tracking-tight rounded-xl px-1.5 sm:px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-colors w-[110px] sm:w-[125px] shrink-0 [&::-webkit-calendar-picker-indicator]:scale-[0.8] [&::-webkit-calendar-picker-indicator]:-ml-1.5" />
-                {!isAllDay && (
-                  <div className="w-[90px] sm:w-[105px] shrink-0">
-                    <TimeSelect value={startTime} onChange={handleStartTimeChange} required className="!w-full !h-[34px] !text-[12px] sm:!text-[13px] !rounded-xl !bg-muted/60 hover:!bg-muted !border-0 transition-colors" />
-                  </div>
-                )}
+              {/* 종료 */}
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <span className={`${FIELD_LABEL} min-w-[44px]`}>종료</span>
+                <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    required
+                    className="h-8 w-[122px] sm:w-[132px] shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-[12.5px] font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
+                  />
+                  {!isAllDay && (
+                    <div className="w-[96px] sm:w-[106px] shrink-0">
+                      <TimeSelect
+                        value={endTime}
+                        onChange={setEndTime}
+                        required
+                        className="!h-8 !text-[12.5px]"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
 
-            {/* 종료 — 종일 다중일 편집 허용 */}
-            <div className="flex items-center justify-between py-3" style={{ borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
-              <span className={`${LABEL} shrink-0 min-w-[44px]`}><Square className="w-3.5 h-3.5 mr-1 md:mr-1.5 text-muted-foreground" />종료</span>
-              <div className="flex items-center gap-1 sm:gap-2 flex-nowrap shrink-0">
-                <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required
-                  className="bg-muted/60 hover:bg-muted text-foreground font-medium text-[12px] sm:text-[13px] tracking-tight rounded-xl px-1.5 sm:px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-colors w-[110px] sm:w-[125px] shrink-0 [&::-webkit-calendar-picker-indicator]:scale-[0.8] [&::-webkit-calendar-picker-indicator]:-ml-1.5" />
-                {!isAllDay && (
-                  <div className="w-[90px] sm:w-[105px] shrink-0">
-                    <TimeSelect value={endTime} onChange={setEndTime} required className="!w-full !h-[34px] !text-[12px] sm:!text-[13px] !rounded-xl !bg-muted/60 hover:!bg-muted !border-0 transition-colors" />
-                  </div>
-                )}
-              </div>
-            </div>
-
-
-            {/* 반복 옵션 (복합 RRULE KEEP_ORIGINAL 지원) */}
-            <div className="pt-3 pb-1" style={{ borderTop: '1px solid rgba(0,0,0,0.04)' }}>
-              <div className="flex items-center justify-between">
-                <span className={LABEL}><RefreshCcw className="w-4 h-4 mr-1.5 text-muted-foreground" />반복</span>
-                <Popover open={isRecurrenceOpen} onOpenChange={setIsRecurrenceOpen}>
-                  <PopoverTrigger render={
-                    <button type="button" className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-bold bg-muted/60 hover:bg-muted text-foreground rounded-xl transition-colors max-w-[230px] truncate">
+              {/* 반복 */}
+              <div className="py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={FIELD_LABEL}>
+                    <UiIcon name="refresh" size={14} className="text-[var(--ct-text-muted)]" />
+                    반복
+                  </span>
+                  <Popover open={isRecurrenceOpen} onOpenChange={setIsRecurrenceOpen}>
+                    <PopoverTrigger
+                      render={
+                        <button
+                          type="button"
+                          className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors whitespace-nowrap shrink-0"
+                        />
+                      }
+                    >
                       <span className="truncate">
                         {recurrence === 'KEEP_ORIGINAL'
                           ? `기존 유지 (${describeRRuleKo(originalRawRRule)})`
@@ -521,285 +758,520 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                                   ? '매월'
                                   : '매년'}
                       </span>
-                      <span className="text-[10px] opacity-60 shrink-0">▼</span>
-                    </button>
-                  } />
-                  <PopoverContent align="end" className="w-56 p-1.5 shadow-xl border-border rounded-2xl bg-card z-[110]">
-                    {originalRawRRule && !isSimpleRRule(originalRawRRule) && (
-                      <button
-                        type="button"
-                        onClick={() => { setRecurrence('KEEP_ORIGINAL'); setIsRecurrenceOpen(false) }}
-                        className={`w-full text-left px-3 py-2 text-[12px] font-semibold rounded-xl transition-colors ${recurrence === 'KEEP_ORIGINAL' ? 'bg-[#007AFF]/10 text-[#007AFF]' : 'hover:bg-muted text-foreground'}`}
-                      >
-                        기존 반복 규칙 유지 ({describeRRuleKo(originalRawRRule)})
-                      </button>
-                    )}
-                    {['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].map(r => (
-                      <button key={r} type="button" onClick={() => { setRecurrence(r); setIsRecurrenceOpen(false) }}
-                        className={`w-full text-left px-3 py-2 text-[13px] font-semibold rounded-xl transition-colors ${recurrence === r ? 'bg-[#007AFF]/10 text-[#007AFF]' : 'hover:bg-muted text-foreground'}`}>
-                        {r === 'NONE' ? '반복 안 함' : r === 'DAILY' ? '매일' : r === 'WEEKLY' ? '매주' : r === 'MONTHLY' ? '매월' : '매년'}
-                      </button>
+                      <UiIcon
+                        name="chevronDown"
+                        size={13}
+                        className="text-[var(--ct-text-muted)] shrink-0"
+                      />
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-56 p-1 z-[110]">
+                      {originalRawRRule && !isSimpleRRule(originalRawRRule) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecurrence('KEEP_ORIGINAL')
+                            setIsRecurrenceOpen(false)
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 text-[12px] font-medium rounded-[var(--ct-radius-control)] transition-colors ${
+                            recurrence === 'KEEP_ORIGINAL'
+                              ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
+                              : 'hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)]'
+                          }`}
+                        >
+                          기존 반복 규칙 유지 ({describeRRuleKo(originalRawRRule)})
+                        </button>
+                      )}
+                      {(['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => {
+                            setRecurrence(r)
+                            setIsRecurrenceOpen(false)
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 text-[12.5px] font-medium rounded-[var(--ct-radius-control)] transition-colors ${
+                            recurrence === r
+                              ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
+                              : 'hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)]'
+                          }`}
+                        >
+                          {r === 'NONE'
+                            ? '반복 안 함'
+                            : r === 'DAILY'
+                              ? '매일'
+                              : r === 'WEEKLY'
+                                ? '매주'
+                                : r === 'MONTHLY'
+                                  ? '매월'
+                                  : '매년'}
+                        </button>
+                      ))}
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                {originalRawRRule &&
+                  !isSimpleRRule(originalRawRRule) &&
+                  recurrence !== 'KEEP_ORIGINAL' && (
+                    <div className="mt-2 flex items-start gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-2.5 py-2 text-[11px] text-[var(--ct-warning)]">
+                      <UiIcon name="alert" size={13.5} className="shrink-0 mt-0.5" />
+                      <span>
+                        외부 복합 반복 규칙({describeRRuleKo(originalRawRRule)})이 단순 반복 설정으로 대체됩니다.
+                      </span>
+                    </div>
+                  )}
+              </div>
+
+              {/* 소요시간 */}
+              {!isAllDay && (
+                <div className="flex items-center justify-between gap-2 py-2.5">
+                  <span className={FIELD_LABEL}>소요시간</span>
+                  <div className="inline-flex rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-subtle)] p-0.5">
+                    {[30, 60, 90, 120].map((m) => {
+                      const active = currentDurationMinutes === m
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => applyQuickDuration(m)}
+                          className={`rounded-[5px] px-2.5 py-1 text-[11.5px] font-semibold ct-tnum whitespace-nowrap shrink-0 transition-colors ${
+                            active
+                              ? 'bg-[var(--ct-bg-canvas)] text-[var(--ct-accent)] shadow-[var(--ct-shadow-xs)]'
+                              : 'text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]'
+                          }`}
+                        >
+                          {m === 30 ? '30분' : m === 60 ? '1시간' : m === 90 ? '1.5시간' : '2시간'}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 알림 */}
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <span className={FIELD_LABEL}>
+                  <UiIcon name="bell" size={14} className="text-[var(--ct-text-muted)]" />
+                  알림
+                </span>
+                <Select
+                  value={reminderMinutes === null ? 'none' : String(reminderMinutes)}
+                  onValueChange={(value) => {
+                    if (value === null || value === 'none') setReminderMinutes(null)
+                    else setReminderMinutes(Number(value))
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-[120px] ct-tnum">
+                    <SelectValue>
+                      {(val) => REMINDER_LABEL_MAP[val as string] ?? '알림 없음'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent align="end" className="z-[120]">
+                    {REMINDER_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="ct-tnum">
+                        {opt.label}
+                      </SelectItem>
                     ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </SurfaceWell>
+
+            {/* 카테고리 + 색상 */}
+            <SurfaceWell className="px-4 py-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className={FIELD_LABEL}>
+                  <UiIcon name="tag" size={14} className="text-[var(--ct-text-muted)]" />
+                  카테고리
+                </span>
+                <Popover open={isTemplateOpen} onOpenChange={setIsTemplateOpen}>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="text-[var(--ct-accent)] hover:bg-[var(--ct-accent-soft)] whitespace-nowrap shrink-0"
+                      />
+                    }
+                  >
+                    <UiIcon name="sparkles" size={12.5} />
+                    템플릿
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-56 p-1.5 z-[110]">
+                    <PopoverHeader className="px-2.5 py-1.5 mb-1 border-b border-[var(--ct-border-hairline)]">
+                      <PopoverTitle className="text-[11px] font-semibold text-[var(--ct-text-muted)]">
+                        템플릿 목록
+                      </PopoverTitle>
+                    </PopoverHeader>
+                    <div className="max-h-[200px] overflow-y-auto space-y-0.5">
+                      {templates.length === 0 ? (
+                        <div className="py-4 text-center text-[12px] text-[var(--ct-text-muted)]">
+                          등록된 템플릿이 없습니다.
+                        </div>
+                      ) : (
+                        templates.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => handleLoadTemplate(t)}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] text-left transition-colors"
+                          >
+                            <span
+                              className="size-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: normalizeCategoryColor(t.hex_color) }}
+                            />
+                            <span className="text-[12.5px] font-medium text-[var(--ct-text-primary)] truncate">
+                              {t.title}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
                   </PopoverContent>
                 </Popover>
               </div>
-              {originalRawRRule && !isSimpleRRule(originalRawRRule) && recurrence !== 'KEEP_ORIGINAL' && (
-                <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800 flex items-start gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
-                  <span>외부 복합 반복 규칙({describeRRuleKo(originalRawRRule)})이 단순 반복 설정으로 대체됩니다.</span>
+
+              <div className="flex flex-wrap gap-1.5">
+                {categories.map((cat) => {
+                  const sel = selectedCategories.includes(cat.id)
+                  const safeColor = normalizeCategoryColor(cat.hex_color)
+                  return (
+                    <div key={cat.id} className="relative group/cat">
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory(cat.id)}
+                        style={sel ? getCategoryTintVars(safeColor, 'var(--ct-bg-canvas)', 12) : undefined}
+                        className={`inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                          sel
+                            ? 'border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] text-[var(--ct-text-primary)] font-semibold'
+                            : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
+                        }`}
+                      >
+                        <span
+                          className="size-2 rounded-full shrink-0"
+                          style={{ backgroundColor: safeColor }}
+                        />
+                        <span>{cat.name}</span>
+                        {sel && (
+                          <UiIcon
+                            name="close"
+                            size={11}
+                            className="text-[var(--ct-text-muted)] shrink-0"
+                          />
+                        )}
+                      </button>
+                      <div className="absolute -top-2 -right-1.5 hidden group-hover/cat:flex items-center gap-0.5 rounded-[var(--ct-radius-pill)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-elevated)] px-1 py-0.5 shadow-[var(--ct-shadow-popover)] z-10">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openEditCategory(cat)
+                          }}
+                          aria-label={`${cat.name} 수정`}
+                          className="p-0.5 rounded-full text-[var(--ct-accent)] hover:bg-[var(--ct-bg-hover)]"
+                        >
+                          <UiIcon name="edit" size={11} />
+                        </button>
+                        {!cat.is_default && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleRequestDeleteCategory(e, cat.id, cat.name)}
+                            aria-label={`${cat.name} 삭제`}
+                            className="p-0.5 rounded-full text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)]"
+                          >
+                            <UiIcon name="close" size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+
+                {isAddingCategory ? (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      autoFocus
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleAddCategorySubmit(e)
+                        if (e.key === 'Escape') setIsAddingCategory(false)
+                      }}
+                      className="w-28 h-7 text-[12px] px-2.5"
+                      placeholder="이름..."
+                    />
+                    <Button
+                      type="button"
+                      variant="accent"
+                      size="xs"
+                      onClick={handleAddCategorySubmit}
+                      className="h-7 whitespace-nowrap shrink-0"
+                    >
+                      추가
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => setIsAddingCategory(false)}
+                      aria-label="카테고리 추가 취소"
+                    >
+                      <UiIcon name="close" size={12} />
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingCategory(true)}
+                    className="inline-flex h-7 items-center gap-1 rounded-[var(--ct-radius-pill)] border border-dashed border-[var(--ct-border-strong)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12px] font-medium text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <UiIcon name="plus" size={12} />
+                    추가
+                  </button>
+                )}
+              </div>
+
+              {/* 색상 미리보기 헤어라인 바 */}
+              <div className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--ct-border-hairline)] flex">
+                {previewColors.map((hex, index) => (
+                  <span
+                    key={`${hex}-${index}`}
+                    className="h-full flex-1 transition-all duration-200"
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </div>
+
+              {/* 색상 팔레트 (Sequoia 저채도) */}
+              <div className="flex items-center gap-3 pt-0.5">
+                <span className={`${FIELD_LABEL} min-w-[54px]`}>색상</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {SEQUOIA_CATEGORY_SWATCHES.map((swatch) => {
+                    const selected =
+                      customColor !== null &&
+                      normalizeCategoryColor(customColor).toLowerCase() === swatch.hex.toLowerCase()
+                    return (
+                      <button
+                        key={swatch.id}
+                        type="button"
+                        title={swatch.label}
+                        aria-label={swatch.label}
+                        onClick={() => setCustomColor(selected ? null : swatch.hex)}
+                        className={`size-5 rounded-full transition-transform hover:scale-110 ${
+                          selected
+                            ? 'ring-2 ring-offset-2 ring-[var(--ct-accent)] ring-offset-[var(--ct-bg-well)] scale-110'
+                            : 'opacity-85 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                    )
+                  })}
+                  {hasCustomLegacySwatch && customColor && (
+                    <button
+                      type="button"
+                      title="현재 지정 색상"
+                      aria-label="현재 지정 색상"
+                      onClick={() => setCustomColor(null)}
+                      className="size-5 rounded-full ring-2 ring-offset-2 ring-[var(--ct-accent)] ring-offset-[var(--ct-bg-well)]"
+                      style={{ backgroundColor: normalizeCategoryColor(customColor) }}
+                    />
+                  )}
+                </div>
+              </div>
+            </SurfaceWell>
+
+            {/* 메모 */}
+            <SurfaceWell className="px-4 py-3 space-y-2 focus-within:border-[var(--ct-accent)] focus-within:ring-2 focus-within:ring-[var(--ct-accent-soft)] transition-shadow">
+              <span className={FIELD_LABEL}>
+                <UiIcon name="fileText" size={14} className="text-[var(--ct-text-muted)]" />
+                상세 메모
+              </span>
+              <Textarea
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+                placeholder="일정에 대한 추가 메모를 남겨주세요."
+                className="min-h-[68px] border-0 bg-transparent px-0 py-0 text-[13px] shadow-none focus-visible:ring-0 focus-visible:border-0 resize-none"
+              />
+            </SurfaceWell>
+
+            {/* 첨부파일 */}
+            <SurfaceWell className="px-4 py-3.5 space-y-2.5">
+              <span className={FIELD_LABEL}>
+                <UiIcon name="upload" size={14} className="text-[var(--ct-text-muted)]" />
+                첨부파일
+              </span>
+
+              {attachments.length > 0 && (
+                <div className="space-y-1.5">
+                  {attachments.map((a) => (
+                    <div
+                      key={a.id}
+                      className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 py-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="flex size-7 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] shrink-0">
+                          <UiIcon
+                            name={a.type === 'link' ? 'externalLink' : 'fileText'}
+                            size={13.5}
+                            className={
+                              a.type === 'image' || a.type === 'link'
+                                ? 'text-[var(--ct-accent)]'
+                                : 'text-[var(--ct-text-muted)]'
+                            }
+                          />
+                        </div>
+                        <div className="flex flex-col min-w-0 flex-1">
+                          <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] truncate">
+                            {a.name}
+                          </span>
+                          <a
+                            href={a.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] font-medium text-[var(--ct-accent)] hover:underline truncate"
+                          >
+                            {a.url}
+                          </a>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => setAttachments((p) => p.filter((x) => x.id !== a.id))}
+                        aria-label={`${a.name} 첨부 삭제`}
+                        className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] shrink-0"
+                      >
+                        <UiIcon name="close" size={13} />
+                      </Button>
+                    </div>
+                  ))}
                 </div>
               )}
-            </div>
 
-            {/* 소요시간 */}
-            {!isAllDay && (
-              <div className="flex items-center gap-2 md:gap-3 pt-3">
-                <span className={`${LABEL} min-w-[66px] md:min-w-[80px]`}><Clock className="w-4 h-4 mr-1 md:mr-1.5 text-muted-foreground" />소요시간</span>
-                <div className="flex-1 min-w-0 flex justify-end">
-                  <div className="flex bg-black/[0.03] rounded-xl p-[3px]">
-                    {[30, 60, 90, 120].map(m => (
-                      <button key={m} type="button" onClick={() => applyQuickDuration(m)}
-                        className={`px-2.5 py-[5px] text-[12px] font-bold rounded-[10px] transition-all whitespace-nowrap ${currentDurationMinutes === m ? 'bg-card text-[#007AFF] shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
-                        {m === 30 ? '30분' : m === 60 ? '1시간' : m === 90 ? '1.5시간' : '2시간'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 알림 */}
-            <div className={`flex items-center gap-2 md:gap-3 ${isAllDay ? 'pt-0' : 'pt-3 mt-3 border-t border-black/[0.04]'}`}>
-              <span className={`${LABEL} min-w-[66px] md:min-w-[80px]`}><Bell className="w-4 h-4 mr-1 md:mr-1.5 text-muted-foreground" />알림</span>
-              <div className="flex-1 min-w-0 flex justify-end">
-                <select 
-                  value={reminderMinutes === null ? '' : reminderMinutes} 
-                  onChange={e => setReminderMinutes(e.target.value === '' ? null : Number(e.target.value))}
-                  className="h-[32px] text-[12px] sm:text-[13px] font-semibold bg-black/[0.03] hover:bg-black/[0.06] text-foreground rounded-xl px-3 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-colors border-0 cursor-pointer appearance-none text-center"
-                  style={{ backgroundImage: 'url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23666%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E")', backgroundRepeat: 'no-repeat', backgroundPosition: 'right .7em top 50%', backgroundSize: '.65em auto', paddingRight: '2.5em' }}
+              <Popover>
+                <PopoverTrigger
+                  disabled={isUploading}
+                  className="w-full py-2.5 border border-dashed border-[var(--ct-border-strong)] rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-canvas)] flex items-center justify-center gap-1.5 text-[var(--ct-text-secondary)] hover:text-[var(--ct-accent)] hover:border-[var(--ct-accent-border)] hover:bg-[var(--ct-accent-soft)] transition-colors disabled:opacity-45 cursor-pointer"
                 >
-                  <option value="">알림 없음</option>
-                  <option value="0">정각</option>
-                  <option value="10">10분 전</option>
-                  <option value="30">30분 전</option>
-                  <option value="60">1시간 전</option>
-                  <option value="1440">1일 전</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* ▸ 카테고리 + 색상 카드 */}
-          <div className={`${CARD} px-5 py-4`}>
-            <div className="flex items-center justify-between mb-3">
-              <span className={LABEL}><Tag className="w-4 h-4 mr-1.5 text-muted-foreground" />카테고리</span>
-              <Popover open={isTemplateOpen} onOpenChange={setIsTemplateOpen}>
-                <PopoverTrigger render={
-                  <button type="button" className="flex items-center gap-1.5 text-[12px] text-[#007AFF] font-bold hover:bg-[#007AFF]/10 px-2.5 py-1 rounded-full transition-colors">
-                    <Zap className="w-3.5 h-3.5" /> 템플릿
-                  </button>
-                } />
-                <PopoverContent align="end" className="w-56 p-2 shadow-xl border-border rounded-[20px] bg-card/95 backdrop-blur-xl z-[110]">
-                  <PopoverHeader className="px-3 py-2 mb-1 border-b border-border"><PopoverTitle className="text-xs font-bold text-muted-foreground">템플릿 목록</PopoverTitle></PopoverHeader>
-                  <div className="max-h-[200px] overflow-y-auto space-y-0.5">
-                    {templates.length === 0 ? <div className="py-4 text-center text-xs text-muted-foreground">등록된 템플릿이 없습니다.</div> : templates.map(t => (
-                      <button key={t.id} type="button" onClick={() => handleLoadTemplate(t)} className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-muted text-left transition-colors">
-                        <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.hex_color || '#007AFF' }} />
-                        <span className="text-sm font-semibold text-foreground truncate">{t.title}</span>
-                      </button>
-                    ))}
+                  <UiIcon name="plus" size={14} />
+                  <span className="text-[12.5px] font-semibold whitespace-nowrap">
+                    {isUploading ? '업로드 중...' : '첨부파일 추가'}
+                  </span>
+                </PopoverTrigger>
+                <PopoverContent className="w-48 p-1 z-[110]" align="center">
+                  <div className="flex flex-col gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] font-medium rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] transition-colors text-[var(--ct-text-primary)] text-left"
+                    >
+                      <UiIcon name="upload" size={13.5} className="text-[var(--ct-text-secondary)]" />
+                      <span>내 컴퓨터에서 업로드</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingLink((v) => !v)}
+                      className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] font-medium rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] transition-colors text-[var(--ct-text-primary)] text-left"
+                    >
+                      <UiIcon
+                        name="externalLink"
+                        size={13.5}
+                        className="text-[var(--ct-text-secondary)]"
+                      />
+                      <span>URL 링크 추가</span>
+                    </button>
                   </div>
                 </PopoverContent>
               </Popover>
-            </div>
 
-            <div className="flex flex-wrap gap-2 mb-4">
-              {categories.map(cat => {
-                const sel = selectedCategories.includes(cat.id)
-                return (
-                  <div key={cat.id} className="relative group/cat">
-                    <button type="button" onClick={() => toggleCategory(cat.id)}
-                      className={`px-3 py-1.5 text-[12px] font-semibold rounded-full transition-all flex items-center gap-1.5 border ${sel ? 'shadow-sm' : 'text-foreground bg-card border-border hover:bg-muted'}`}
-                      style={sel ? { backgroundColor: `${cat.hex_color || '#007AFF'}1A`, borderColor: cat.hex_color || '#007AFF', color: '#0f172a' } : undefined}
-                    >
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cat.hex_color || '#007AFF' }} />
-                      {cat.name}
-                      {sel && <X className="w-3 h-3 ml-0.5" style={{ color: cat.hex_color || '#007AFF' }} />}
-                    </button>
-                    <div className="absolute -top-2 -right-2 hidden group-hover/cat:flex items-center gap-0.5 bg-card shadow-lg rounded-full px-1 py-0.5 z-10 border border-border">
-                      <div className="cursor-pointer hover:bg-muted p-1 rounded-full text-[#007AFF]" onClick={e => { e.stopPropagation(); openEditCategory(cat) }}><Pencil className="w-3 h-3" /></div>
-                      {!cat.is_default && <div className="cursor-pointer hover:bg-red-50 p-1 rounded-full text-red-500" onClick={e => handleDeleteCategory(e, cat.id)}><X className="w-3 h-3" /></div>}
-                    </div>
-                  </div>
-                )
-              })}
-              {isAddingCategory ? (
-                <div className="flex items-center gap-1.5">
-                  <Input autoFocus value={newCategoryName} onChange={e => setNewCategoryName(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') handleAddCategorySubmit(e as any) }}
-                    className="w-24 h-[28px] text-[12px] font-medium rounded-full px-3 bg-card border-border focus-visible:ring-indigo-500/30" placeholder="이름..." />
-                  <button type="button" onClick={handleAddCategorySubmit} className="h-[28px] px-3 rounded-full bg-[#007AFF] text-white text-[12px] font-bold shadow-md shadow-[#007AFF]/20 active:scale-95 transition-transform">추가</button>
-                  <button type="button" onClick={() => setIsAddingCategory(false)} className="h-[28px] w-[28px] rounded-full hover:bg-muted flex items-center justify-center"><X className="w-3.5 h-3.5 text-muted-foreground" /></button>
-                </div>
-              ) : (
-                <button type="button" onClick={() => setIsAddingCategory(true)}
-                  className="px-3 py-1.5 text-[12px] font-semibold rounded-full bg-card border border-dashed border-slate-300 text-muted-foreground hover:bg-muted hover:text-foreground flex items-center gap-1 transition-colors">
-                  <Plus className="w-3.5 h-3.5" /> 추가
-                </button>
-              )}
-            </div>
-
-            {/* 프리미엄 색상 미리보기 바 (다중 색상 지원 빛나는 라인 효과) */}
-            <div className="w-full py-2 mb-2 flex justify-center">
-              <div className="relative w-full max-w-[90%] h-[3px] bg-black/5 rounded-full overflow-visible">
-                <div 
-                   className="absolute inset-0 w-full h-full rounded-full transition-all duration-700 ease-in-out z-10"
-                   style={{
-                     background: (() => {
-                       const colors = customColor ? [customColor] : selectedCategories.map(id => categories.find(c => c.id === id)?.hex_color).filter(Boolean) as string[];
-                       if (!colors.length) return 'transparent';
-                       if (colors.length === 1) return `linear-gradient(90deg, transparent 0%, ${colors[0]} 50%, transparent 100%)`;
-                       const stops = ['transparent 0%'];
-                       const seg = 100 / colors.length;
-                       colors.forEach((c, i) => stops.push(`${c} ${seg * i + seg / 2}%`));
-                       stops.push('transparent 100%');
-                       return `linear-gradient(90deg, ${stops.join(', ')})`;
-                     })(),
-                     opacity: (customColor || selectedCategories.length > 0) ? 1 : 0
-                   }}
-                />
-                <div 
-                   className="absolute -inset-y-1 -inset-x-2 rounded-full blur-[8px] transition-all duration-700 ease-in-out z-0"
-                   style={{
-                     background: (() => {
-                       const colors = customColor ? [customColor] : selectedCategories.map(id => categories.find(c => c.id === id)?.hex_color).filter(Boolean) as string[];
-                       if (!colors.length) return 'transparent';
-                       if (colors.length === 1) return `linear-gradient(90deg, transparent 0%, ${colors[0]} 50%, transparent 100%)`;
-                       const stops = ['transparent 0%'];
-                       const seg = 100 / colors.length;
-                       colors.forEach((c, i) => stops.push(`${c} ${seg * i + seg / 2}%`));
-                       stops.push('transparent 100%');
-                       return `linear-gradient(90deg, ${stops.join(', ')})`;
-                     })(),
-                     opacity: (customColor || selectedCategories.length > 0) ? 0.6 : 0
-                   }}
-                />
-              </div>
-            </div>
-
-            {/* 색상 */}
-            <div className="flex items-center gap-4 pt-1">
-              <span className={`${LABEL} min-w-[70px]`}><Palette className="w-4 h-4 mr-1.5 text-muted-foreground"/>색상</span>
-              <div className="flex flex-wrap items-center gap-[6px]">
-                {COLOR_SWATCHES.slice(0, 14).map(c => (
-                  <button key={c} type="button" onClick={() => setCustomColor(c === customColor ? null : c)}
-                    className={`w-[20px] h-[20px] rounded-full transition-all hover:scale-110 ${customColor === c ? 'ring-2 ring-offset-2 ring-[#007AFF] scale-110' : 'opacity-85 hover:opacity-100'}`}
-                    style={{ backgroundColor: c }} />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* ▸ 메모 카드 */}
-          <div className={`${CARD} px-5 py-4 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-shadow`}>
-            <span className={`${LABEL} block mb-2`}><AlignLeft className="w-4 h-4 mr-1.5 text-muted-foreground" />상세 메모</span>
-            <textarea value={memo} onChange={e => setMemo(e.target.value)} placeholder="일정에 대한 추가 메모를 남겨주세요."
-              className="w-full min-h-[64px] text-[14px] text-foreground font-medium bg-transparent focus:outline-none resize-none placeholder:text-muted-foreground" />
-          </div>
-
-          {/* ▸ 첨부파일 카드 */}
-          <div className={`${CARD} px-5 py-4`}>
-            <span className={`${LABEL} block mb-3`}><Paperclip className="w-4 h-4 mr-1.5 text-muted-foreground" />첨부파일</span>
-            {attachments.length > 0 && (
-              <div className="space-y-2 mb-3">
-                {attachments.map(a => (
-                  <div key={a.id} className="flex items-center justify-between p-2.5 rounded-2xl bg-muted/80 border border-border/80">
-                    <div className="flex items-center gap-2.5 overflow-hidden">
-                      <div className="w-8 h-8 rounded-lg bg-card shadow-sm flex items-center justify-center shrink-0">
-                        {a.type === 'image' ? <ImageIcon className="w-4 h-4 text-sky-500" /> : a.type === 'link' ? <LinkIcon className="w-4 h-4 text-violet-500" /> : <FileText className="w-4 h-4 text-muted-foreground" />}
-                      </div>
-                      <div className="flex flex-col truncate">
-                        <span className="text-[13px] font-bold text-foreground truncate">{a.name}</span>
-                        <a href={a.url} target="_blank" rel="noreferrer" className="text-[11px] font-medium text-[#007AFF] hover:underline truncate">{a.url}</a>
-                      </div>
-                    </div>
-                    <button type="button" onClick={() => setAttachments(p => p.filter(x => x.id !== a.id))} className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0"><X className="w-4 h-4" /></button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <Popover>
-              <PopoverTrigger disabled={isUploading}
-                className="w-full py-3 border-2 border-dashed border-border rounded-2xl flex items-center justify-center gap-2 text-muted-foreground hover:text-[#007AFF] hover:border-[#007AFF]/40 hover:bg-[#007AFF]/5 transition-all group disabled:opacity-50">
-                <Plus className="w-4 h-4 group-hover:text-[#007AFF] transition-colors" />
-                <span className="text-[13px] font-bold">{isUploading ? '업로드 중...' : '첨부파일 추가'}</span>
-              </PopoverTrigger>
-              <PopoverContent className="w-48 p-2 rounded-xl" align="center">
-                <div className="flex flex-col gap-1">
-                  <button type="button" onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-2 px-3 py-2 text-[13px] font-medium rounded-lg hover:bg-muted transition-colors text-foreground">
-                    <Upload className="w-4 h-4" /> 내 컴퓨터에서 업로드
-                  </button>
-                  <button type="button" onClick={() => setIsAddingLink((v) => !v)}
-                    className="flex items-center gap-2 px-3 py-2 text-[13px] font-medium rounded-lg hover:bg-muted transition-colors text-foreground">
-                    <LinkIcon className="w-4 h-4" /> URL 링크 추가
-                  </button>
-                </div>
-              </PopoverContent>
-            </Popover>
-            {isAddingLink && (
-              <div className="mt-2 p-3 rounded-xl border border-border bg-muted/30 space-y-2">
-                <Input
-                  value={newLinkUrl}
-                  onChange={(e) => setNewLinkUrl(e.target.value)}
-                  placeholder="https://example.com"
-                  className="h-8 text-xs"
-                />
-                <div className="flex items-center gap-2">
+              {isAddingLink && (
+                <div className="p-2.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] space-y-2">
                   <Input
-                    value={newLinkName}
-                    onChange={(e) => setNewLinkName(e.target.value)}
-                    placeholder="링크 이름 (예: 회의록)"
-                    className="h-8 text-xs flex-1"
+                    value={newLinkUrl}
+                    onChange={(e) => setNewLinkUrl(e.target.value)}
+                    placeholder="https://example.com"
+                    className="h-8 text-[12px]"
                   />
-                  <Button type="button" size="sm" onClick={handleAddLinkSubmit} className="h-8 px-3 text-xs">
-                    추가
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={newLinkName}
+                      onChange={(e) => setNewLinkName(e.target.value)}
+                      placeholder="링크 이름 (예: 회의록)"
+                      className="h-8 text-[12px] flex-1"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="accent"
+                      onClick={handleAddLinkSubmit}
+                      className="h-8 whitespace-nowrap shrink-0"
+                    >
+                      추가
+                    </Button>
+                  </div>
                 </div>
+              )}
+              <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" />
+            </SurfaceWell>
+
+            {/* 아젠다 동시 등록 토글 */}
+            <div className="flex items-center justify-between gap-3 rounded-[var(--ct-radius-card)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] px-4 py-3">
+              <div className="flex flex-col min-w-0">
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                  <UiIcon name="sparkles" size={14} className="text-[var(--ct-accent)] shrink-0" />
+                  <span className="truncate">아젠다에도 등록하기</span>
+                </span>
+                <span className="text-[11.5px] text-[var(--ct-text-secondary)] mt-0.5">
+                  저장 후 아젠다 세부 입력 폼이 열립니다.
+                </span>
               </div>
-            )}
-            <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" />
-          </div>
-
-          {/* 아젠다 동시 등록 토글 */}
-          <div className="px-5 py-4 flex items-center justify-between bg-indigo-50/50 rounded-[20px] border border-indigo-100/50">
-            <div className="flex flex-col">
-              <span className="text-[14px] font-bold text-indigo-900 flex items-center gap-1.5">
-                <span className="text-indigo-500">✨</span> 아젠다에도 등록하기
-              </span>
-              <span className="text-[11px] font-medium text-indigo-600/70 mt-0.5">
-                저장 후 아젠다 세부 입력 폼이 나타납니다.
-              </span>
+              <Switch
+                checked={isAlsoAgenda}
+                onCheckedChange={setIsAlsoAgenda}
+                aria-label="아젠다에도 등록하기"
+              />
             </div>
-            <button type="button" onClick={() => setIsAlsoAgenda(!isAlsoAgenda)}
-              className={`w-[50px] h-[30px] rounded-full transition-colors relative shrink-0 ${isAlsoAgenda ? 'bg-indigo-500' : 'bg-slate-200'}`}>
-              <div className={`w-[26px] h-[26px] bg-card rounded-full shadow-sm transition-transform absolute top-[2px] ${isAlsoAgenda ? 'left-[22px]' : 'left-[2px]'}`} />
-            </button>
           </div>
-        </div>
 
-        {/* ── FOOTER: 취소/저장 하단 고정 ── */}
-        <div className="flex-shrink-0 flex items-center justify-between px-6 py-4" style={{ borderTop: '1px solid rgba(0,0,0,0.04)', background: 'rgba(255,255,255,0.9)', backdropFilter: 'blur(12px)' }}>
-          <Button type="button" variant="ghost" onClick={closeAddEvent}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted rounded-full px-5 h-10 text-[15px] font-medium">
-            취소
-          </Button>
-          <Button type="button" onClick={() => handleSubmit()} disabled={isCreating || isUpdating || isUpdatingRecurring}
-            className="bg-[#007AFF] hover:bg-[#0056b3] text-white rounded-full px-7 h-10 text-[15px] font-bold shadow-lg shadow-[#007AFF]/25 transition-all active:scale-95 disabled:opacity-50">
-            {isCreating || isUpdating || isUpdatingRecurring ? '저장 중...' : '저장'}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+          {/* 하단 고정 푸터 */}
+          <div className="flex-shrink-0 flex items-center justify-between gap-2 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] px-5 py-3.5">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeAddEvent}
+              className="whitespace-nowrap shrink-0"
+            >
+              취소
+            </Button>
+            <Button
+              type="button"
+              variant="accent"
+              onClick={() => handleSubmit()}
+              disabled={isCreating || isUpdating || isUpdatingRecurring}
+              className="px-5 whitespace-nowrap shrink-0"
+            >
+              {isCreating || isUpdating || isUpdatingRecurring ? '저장 중...' : '저장'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmAlertDialog
+        open={Boolean(categoryToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setCategoryToDelete(null)
+        }}
+        title="카테고리 삭제"
+        description={
+          categoryToDelete
+            ? `'${categoryToDelete.name}' 카테고리를 삭제하시겠습니까? 관련 일정에서 이 카테고리 지정이 해제됩니다.`
+            : undefined
+        }
+        confirmLabel="삭제"
+        destructive
+        onConfirm={confirmDeleteCategory}
+      />
+    </>
   )
 }

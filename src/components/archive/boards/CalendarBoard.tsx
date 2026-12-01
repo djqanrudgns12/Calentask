@@ -4,109 +4,143 @@ import { useState } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
-import interactionPlugin from '@fullcalendar/interaction'; // for selectable, drag & drop
-import { useArchiveStore } from '@/store/useArchiveStore';
-import { Calendar as CalendarIcon, Clock, Move } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { format } from 'date-fns';
+import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
+import type { DateSelectArg, EventClickArg, EventDropArg } from '@fullcalendar/core';
+import { useArchiveStore, type BoardItem } from '@/store/useArchiveStore';
+import { ConfirmAlertDialog, MacIcon } from '@/components/system';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
-const EMPTY_ARRAY: any[] = [];
+const EMPTY_ARRAY: BoardItem[] = [];
 
 export function CalendarBoard() {
   const { activeTabId, items: storeItems, updateItem, addItem, deleteItem } = useArchiveStore();
-  const items = activeTabId ? (storeItems[activeTabId] || EMPTY_ARRAY) : EMPTY_ARRAY;
+  const items = activeTabId ? storeItems[activeTabId] || EMPTY_ARRAY : EMPTY_ARRAY;
 
-  // Transform store items into FullCalendar Event Objects
-  const events = items.map(item => ({
+  const [pendingSelection, setPendingSelection] = useState<{
+    startStr: string;
+    endStr: string;
+    allDay: boolean;
+  } | null>(null);
+  const [newEventTitle, setNewEventTitle] = useState('');
+  const [deletingEvent, setDeletingEvent] = useState<{ id: string; title: string } | null>(null);
+
+  const events = items.map((item) => ({
     id: item.id,
     title: item.title || '새 일정',
-    start: item.data?.start || item.createdAt,
-    end: item.data?.end || undefined,
+    start: (item.data?.start as string | undefined) || item.createdAt,
+    end: (item.data?.end as string | undefined) || undefined,
     allDay: item.data?.allDay !== false,
     extendedProps: {
       content: item.content,
       tags: item.tags,
-      status: item.status
+      status: item.status,
     },
-    backgroundColor: item.status === 'done' ? '#10b981' : item.status === 'in-progress' ? '#f59e0b' : '#4f46e5',
+    backgroundColor:
+      item.status === 'done'
+        ? 'var(--ct-success)'
+        : item.status === 'in-progress'
+          ? 'var(--ct-warning)'
+          : 'var(--ct-accent)',
     borderColor: 'transparent',
+    textColor: 'var(--ct-accent-fg)',
   }));
 
-  const handleEventDrop = (info: any) => {
+  const handleEventDrop = (info: EventDropArg) => {
     if (!activeTabId) return;
-    updateItem(activeTabId, info.event.id, {
+    const target = items.find((i) => i.id === info.event.id);
+    void updateItem(activeTabId, info.event.id, {
       data: {
-        ...items.find(i => i.id === info.event.id)?.data,
+        ...target?.data,
         start: info.event.startStr,
         end: info.event.endStr || undefined,
-        allDay: info.event.allDay
-      }
+        allDay: info.event.allDay,
+      },
     });
   };
 
-  const handleEventResize = (info: any) => {
+  const handleEventResize = (info: EventResizeDoneArg) => {
     if (!activeTabId) return;
-    updateItem(activeTabId, info.event.id, {
+    const target = items.find((i) => i.id === info.event.id);
+    void updateItem(activeTabId, info.event.id, {
       data: {
-        ...items.find(i => i.id === info.event.id)?.data,
+        ...target?.data,
         start: info.event.startStr,
         end: info.event.endStr || undefined,
-        allDay: info.event.allDay
-      }
+        allDay: info.event.allDay,
+      },
     });
   };
 
-  const handleDateSelect = (selectInfo: any) => {
+  const handleDateSelect = (selectInfo: DateSelectArg) => {
     if (!activeTabId) return;
-    const title = prompt('새 일정의 제목을 입력하세요:');
-    const calendarApi = selectInfo.view.calendar;
-    calendarApi.unselect(); // clear date selection
-
-    if (title) {
-      addItem(activeTabId, {
-        title,
-        status: 'todo',
-        data: {
-          start: selectInfo.startStr,
-          end: selectInfo.endStr,
-          allDay: selectInfo.allDay
-        }
-      });
-    }
+    selectInfo.view.calendar.unselect();
+    setNewEventTitle('');
+    setPendingSelection({
+      startStr: selectInfo.startStr,
+      endStr: selectInfo.endStr,
+      allDay: selectInfo.allDay,
+    });
   };
 
-  const handleEventClick = (clickInfo: any) => {
-    if (confirm(`'${clickInfo.event.title}' 일정을 삭제하시겠습니까?`)) {
-      if (activeTabId) {
-        deleteItem(activeTabId, clickInfo.event.id);
-      }
-    }
+  const handleCreateEvent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeTabId || !pendingSelection || !newEventTitle.trim()) return;
+    void addItem(activeTabId, {
+      title: newEventTitle.trim(),
+      status: 'todo',
+      data: {
+        start: pendingSelection.startStr,
+        end: pendingSelection.endStr,
+        allDay: pendingSelection.allDay,
+      },
+    });
+    setPendingSelection(null);
+    setNewEventTitle('');
+  };
+
+  const handleEventClick = (clickInfo: EventClickArg) => {
+    setDeletingEvent({
+      id: clickInfo.event.id,
+      title: clickInfo.event.title,
+    });
   };
 
   return (
-    <div className="w-full h-full bg-card rounded-3xl p-6 shadow-sm border border-border overflow-y-auto hide-scrollbar flex flex-col">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center border border-indigo-100">
-            <CalendarIcon className="w-5 h-5 text-indigo-500" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-foreground">일정 캘린더</h2>
-            <p className="text-sm font-medium text-muted-foreground">시간을 마우스로 드래그하여 타임블로킹을 완성하세요.</p>
+    <div className="w-full h-full bg-[var(--ct-bg-canvas)] p-4 md:p-6 overflow-y-auto hide-scrollbar flex flex-col">
+      <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-[var(--ct-border-hairline)] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <MacIcon kind="board-calendar" size={28} />
+          <div className="min-w-0">
+            <h2 className="font-display text-[16px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
+              일정 캘린더
+            </h2>
+            <p className="text-[12px] text-[var(--ct-text-muted)] truncate">
+              시간을 드래그해 새 타임블록을 추가하거나 일정을 옮기세요.
+            </p>
           </div>
         </div>
       </div>
 
-      <div className="flex-1 min-h-[600px] fc-theme-custom">
+      <div className="flex-1 min-h-[560px] fc-theme-custom">
         <FullCalendar
           plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
           headerToolbar={{
             left: 'prev,next today',
             center: 'title',
-            right: 'dayGridMonth,timeGridWeek,timeGridDay'
+            right: 'dayGridMonth,timeGridWeek,timeGridDay',
           }}
           initialView="timeGridWeek"
-          editable={true} // enable drag & drop
+          editable={true}
           selectable={true}
           selectMirror={true}
           dayMaxEvents={true}
@@ -117,71 +151,144 @@ export function CalendarBoard() {
           eventDrop={handleEventDrop}
           eventResize={handleEventResize}
           height="100%"
-          slotMinTime="06:00:00" // Start day at 6 AM
-          slotMaxTime="24:00:00" // End at midnight
+          slotMinTime="06:00:00"
+          slotMaxTime="24:00:00"
           allDayText="종일"
           buttonText={{
             today: '오늘',
             month: '월간',
             week: '주간',
             day: '일간',
-            list: '목록'
+            list: '목록',
           }}
           locale="ko"
         />
       </div>
 
+      <Dialog
+        open={Boolean(pendingSelection)}
+        onOpenChange={(open) => {
+          if (!open) setPendingSelection(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>새 보드 일정</DialogTitle>
+            <DialogDescription>선택한 시간대에 추가할 일정 제목을 입력하세요.</DialogDescription>
+          </DialogHeader>
+          <form id="calendar-board-create" onSubmit={handleCreateEvent} className="space-y-2">
+            <Label htmlFor="calendar-board-title" className="text-[12px] font-semibold">
+              일정 제목
+            </Label>
+            <Input
+              id="calendar-board-title"
+              autoFocus
+              value={newEventTitle}
+              onChange={(e) => setNewEventTitle(e.target.value)}
+              placeholder="예: 집중 작업 블록"
+            />
+          </form>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPendingSelection(null)}
+              className="whitespace-nowrap shrink-0"
+            >
+              취소
+            </Button>
+            <Button
+              type="submit"
+              form="calendar-board-create"
+              variant="default"
+              size="sm"
+              disabled={!newEventTitle.trim()}
+              className="whitespace-nowrap shrink-0"
+            >
+              추가
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmAlertDialog
+        open={Boolean(deletingEvent)}
+        onOpenChange={(open) => {
+          if (!open) setDeletingEvent(null);
+        }}
+        title="일정을 삭제할까요?"
+        description={deletingEvent ? `'${deletingEvent.title}' 일정을 보드에서 삭제합니다.` : undefined}
+        confirmLabel="삭제"
+        destructive
+        onConfirm={() => {
+          if (activeTabId && deletingEvent) {
+            void deleteItem(activeTabId, deletingEvent.id);
+          }
+          setDeletingEvent(null);
+        }}
+      />
+
       <style jsx global>{`
-        /* Custom Styling for FullCalendar to match our Life OS aesthetic */
         .fc-theme-custom .fc-toolbar-title {
-          font-size: 1.25rem !important;
-          font-weight: 800 !important;
-          color: #1e293b !important;
+          font-size: 1rem !important;
+          font-weight: 700 !important;
+          color: var(--ct-text-primary) !important;
         }
         .fc-theme-custom .fc-button-primary {
-          background-color: #f1f5f9 !important;
-          border-color: #e2e8f0 !important;
-          color: #475569 !important;
-          font-weight: 700 !important;
-          border-radius: 0.5rem !important;
+          background-color: var(--ct-bg-well) !important;
+          border-color: var(--ct-border-hairline) !important;
+          color: var(--ct-text-secondary) !important;
+          font-size: 12px !important;
+          font-weight: 600 !important;
+          border-radius: var(--ct-radius-control) !important;
           text-transform: capitalize !important;
-          transition: all 0.2s;
+          transition: all 0.15s;
+          box-shadow: none !important;
         }
         .fc-theme-custom .fc-button-primary:hover {
-          background-color: #e2e8f0 !important;
-          color: #0f172a !important;
+          background-color: var(--ct-bg-hover) !important;
+          color: var(--ct-text-primary) !important;
         }
         .fc-theme-custom .fc-button-active {
-          background-color: #4f46e5 !important;
-          border-color: #4f46e5 !important;
-          color: white !important;
+          background-color: var(--ct-cta-bg) !important;
+          border-color: var(--ct-cta-bg) !important;
+          color: var(--ct-cta-fg) !important;
         }
         .fc-theme-custom .fc-event {
-          border-radius: 6px !important;
-          padding: 2px 4px !important;
-          font-size: 0.75rem !important;
-          font-weight: 700 !important;
+          border-radius: 5px !important;
+          padding: 2px 5px !important;
+          font-size: 11.5px !important;
+          font-weight: 600 !important;
           cursor: grab !important;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+          box-shadow: var(--ct-shadow-xs);
         }
         .fc-theme-custom .fc-event:active {
           cursor: grabbing !important;
         }
         .fc-theme-custom .fc-col-header-cell-cushion {
-          color: #64748b;
-          font-weight: 700;
-          padding: 8px 0;
+          color: var(--ct-text-muted);
+          font-size: 11.5px;
+          font-weight: 600;
+          padding: 6px 0;
         }
         .fc-theme-custom .fc-scrollgrid {
-          border-radius: 12px;
+          border-radius: var(--ct-radius-card);
           overflow: hidden;
-          border-color: #f1f5f9 !important;
+          border-color: var(--ct-border-hairline) !important;
         }
-        .fc-theme-custom th, .fc-theme-custom td {
-          border-color: #f1f5f9 !important;
+        .fc-theme-custom th,
+        .fc-theme-custom td {
+          border-color: var(--ct-border-hairline) !important;
         }
         .fc-theme-custom .fc-timegrid-slot {
-          height: 3em !important; /* Makes time blocks taller */
+          height: 2.75em !important;
+        }
+        .fc-theme-custom .fc-timegrid-axis-cushion,
+        .fc-theme-custom .fc-timegrid-slot-label-cushion {
+          color: var(--ct-text-muted);
+          font-size: 11px;
+          font-variant-numeric: tabular-nums;
         }
       `}</style>
     </div>

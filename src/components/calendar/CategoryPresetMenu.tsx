@@ -1,23 +1,29 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { toast } from 'sonner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Star, MoreVertical, Plus, Trash2, Pencil, Check } from 'lucide-react'
+import { ConfirmAlertDialog, UiIcon } from '@/components/system'
 import { useCalendarStore } from '@/store/useCalendarStore'
-import { useCategoryPresets, useCreateCategoryPreset, useUpdateCategoryPreset, useDeleteCategoryPreset } from '@/hooks/useCalendarQueries'
+import {
+  useCategoryPresets,
+  useCreateCategoryPreset,
+  useUpdateCategoryPreset,
+  useDeleteCategoryPreset,
+} from '@/hooks/useCalendarQueries'
 import type { CategoryPreset } from '@/app/actions/calendar'
 import { cn } from '@/lib/utils'
 
 export function CategoryPresetMenu() {
-  const activeCategories = useCalendarStore(s => s.activeCategories)
-  const activePresetId = useCalendarStore(s => s.activePresetId)
-  const activePresetName = useCalendarStore(s => s.activePresetName)
-  const setActivePreset = useCalendarStore(s => s.setActivePreset)
-  const setActiveCategories = useCalendarStore(s => s.setActiveCategories)
+  const activeCategories = useCalendarStore((s) => s.activeCategories)
+  const activePresetId = useCalendarStore((s) => s.activePresetId)
+  const activePresetName = useCalendarStore((s) => s.activePresetName)
+  const setActivePreset = useCalendarStore((s) => s.setActivePreset)
+  const setActiveCategories = useCalendarStore((s) => s.setActiveCategories)
   const { data: presets = [], isLoading } = useCategoryPresets()
-  
+
   const { mutate: createPreset, isPending: isCreating } = useCreateCategoryPreset()
   const { mutate: updatePreset } = useUpdateCategoryPreset()
   const { mutate: deletePreset } = useDeleteCategoryPreset()
@@ -27,16 +33,7 @@ export function CategoryPresetMenu() {
   const [newPresetName, setNewPresetName] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState('')
-  const [isPulsing, setIsPulsing] = useState(false)
-
-  // 프리셋이 적용될 때 반짝이는 애니메이션 효과 트리거
-  useEffect(() => {
-    if (activePresetId) {
-      setIsPulsing(true)
-      const timer = setTimeout(() => setIsPulsing(false), 2000)
-      return () => clearTimeout(timer)
-    }
-  }, [activePresetId])
+  const [presetToDelete, setPresetToDelete] = useState<CategoryPreset | null>(null)
 
   const handleApplyPreset = (preset: CategoryPreset) => {
     setActiveCategories(preset.category_ids)
@@ -46,20 +43,24 @@ export function CategoryPresetMenu() {
 
   const handleSaveCurrentAsPreset = () => {
     if (!newPresetName.trim()) {
-      alert('프리셋 이름을 입력해주세요.')
+      toast.error('프리셋 이름을 입력해 주세요.')
       return
     }
     if (activeCategories.length === 0) {
-      alert('현재 선택된 카테고리가 없습니다. 카테고리를 먼저 선택해주세요.')
+      toast.error('현재 선택된 카테고리가 없습니다. 카테고리를 먼저 선택해 주세요.')
       return
     }
-    createPreset({ name: newPresetName.trim(), categoryIds: activeCategories }, {
-      onSuccess: (newPreset) => {
-        setIsAdding(false)
-        setNewPresetName('')
-        setActivePreset(newPreset.id, newPreset.name)
+    createPreset(
+      { name: newPresetName.trim(), categoryIds: activeCategories },
+      {
+        onSuccess: (newPreset) => {
+          setIsAdding(false)
+          setNewPresetName('')
+          setActivePreset(newPreset.id, newPreset.name)
+          toast.success('필터 프리셋을 저장했습니다.')
+        },
       }
-    })
+    )
   }
 
   const handleStartEdit = (e: React.MouseEvent, preset: CategoryPreset) => {
@@ -68,135 +69,219 @@ export function CategoryPresetMenu() {
     setEditingName(preset.name)
   }
 
-  const handleSaveEdit = (e: React.MouseEvent, id: string) => {
+  const handleSaveEdit = (e: React.MouseEvent | React.KeyboardEvent, id: string) => {
     e.stopPropagation()
     if (!editingName.trim()) return
-    updatePreset({ id, name: editingName.trim() }, {
-      onSuccess: () => {
-        setEditingId(null)
-        if (activePresetId === id) {
-          setActivePreset(id, editingName.trim())
-        }
+    updatePreset(
+      { id, name: editingName.trim() },
+      {
+        onSuccess: () => {
+          setEditingId(null)
+          if (activePresetId === id) {
+            setActivePreset(id, editingName.trim())
+          }
+        },
       }
-    })
+    )
   }
 
-  const handleDelete = (e: React.MouseEvent, preset: CategoryPreset) => {
+  const handleRequestDelete = (e: React.MouseEvent, preset: CategoryPreset) => {
     e.stopPropagation()
-    if (window.confirm(`'${preset.name}' 프리셋을 삭제하시겠습니까?`)) {
-      deletePreset(preset.id)
-      if (activePresetId === preset.id) {
-        setActivePreset(null, null)
-      }
+    setPresetToDelete(preset)
+  }
+
+  const confirmDeletePreset = () => {
+    if (!presetToDelete) return
+    const target = presetToDelete
+    setPresetToDelete(null)
+    deletePreset(target.id)
+    if (activePresetId === target.id) {
+      setActivePreset(null, null)
     }
   }
 
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger
-        className={cn(
-          "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-300 border border-transparent shadow-sm",
-          activePresetId 
-            ? "bg-indigo-50 text-indigo-700 hover:bg-indigo-100 ring-1 ring-indigo-200" 
-            : "bg-card text-muted-foreground hover:text-foreground hover:bg-muted ring-1 ring-border",
-          isPulsing && "animate-pulse shadow-indigo-200 shadow-lg ring-2 ring-indigo-400"
-        )}
-      >
-        <Star className={cn("w-4 h-4", activePresetId ? "fill-indigo-500 text-indigo-500" : "text-muted-foreground")} />
-        <span>{activePresetName || '프리셋'}</span>
-      </PopoverTrigger>
-      
-      <PopoverContent className="w-64 p-2 rounded-xl shadow-lg border-border bg-card/95 backdrop-blur-md" align="start">
-        <div className="px-2 py-1.5 mb-1 border-b border-border">
-          <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">내 필터 프리셋</h4>
-        </div>
-        
-        <div className="max-h-60 overflow-y-auto py-1 space-y-0.5">
-          {isLoading ? (
-            <div className="p-4 text-center text-sm text-muted-foreground">로딩 중...</div>
-          ) : presets.length === 0 ? (
-            <div className="p-4 text-center text-sm text-muted-foreground">저장된 프리셋이 없습니다.</div>
-          ) : (
-            presets.map(preset => (
-              <div 
-                key={preset.id} 
-                className={cn(
-                  "group flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors",
-                  activePresetId === preset.id ? "bg-indigo-50" : "hover:bg-muted"
-                )}
-                onClick={() => handleApplyPreset(preset)}
-              >
-                {editingId === preset.id ? (
-                  <div className="flex items-center gap-1 w-full" onClick={e => e.stopPropagation()}>
-                    <Input 
-                      autoFocus
-                      value={editingName} 
-                      onChange={e => setEditingName(e.target.value)}
-                      className="h-7 text-sm px-2 w-full border-indigo-200 focus-visible:ring-indigo-500"
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') handleSaveEdit(e as any, preset.id)
-                      }}
-                    />
-                    <Button size="icon" variant="ghost" className="h-7 w-7 text-green-600 shrink-0" onClick={(e) => handleSaveEdit(e, preset.id)}>
-                      <Check className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex items-center gap-2 overflow-hidden">
-                      <Star className={cn("w-3.5 h-3.5 shrink-0", activePresetId === preset.id ? "fill-indigo-500 text-indigo-500" : "text-muted-foreground/50")} />
-                      <span className={cn("text-sm truncate", activePresetId === preset.id ? "font-semibold text-indigo-700" : "text-foreground")}>
-                        {preset.name}
-                      </span>
-                    </div>
-                    
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button size="icon" variant="ghost" className="h-6 w-6 text-muted-foreground hover:text-indigo-600 hover:bg-indigo-50" onClick={(e) => handleStartEdit(e, preset)}>
-                        <Pencil className="w-3 h-3" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-6 w-6 text-muted-foreground hover:text-red-600 hover:bg-red-50" onClick={(e) => handleDelete(e, preset)}>
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ))
+    <>
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <PopoverTrigger
+          className={cn(
+            'inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-2.5 text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]',
+            activePresetId
+              ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
+              : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
           )}
-        </div>
+        >
+          <UiIcon
+            name="star"
+            size={13}
+            className={activePresetId ? 'text-[var(--ct-accent)]' : 'text-[var(--ct-text-muted)]'}
+          />
+          <span className="max-w-[120px] truncate">{activePresetName || '프리셋'}</span>
+        </PopoverTrigger>
 
-        <div className="pt-2 mt-1 border-t border-border">
-          {isAdding ? (
-            <div className="flex items-center gap-1.5 px-1 py-1">
-              <Input 
-                autoFocus
-                placeholder="새 프리셋 이름..." 
-                value={newPresetName}
-                onChange={e => setNewPresetName(e.target.value)}
-                className="h-8 text-sm"
-                onKeyDown={e => {
-                  if (e.key === 'Enter') handleSaveCurrentAsPreset()
-                  if (e.key === 'Escape') {
-                    setIsAdding(false)
-                    setNewPresetName('')
-                  }
-                }}
-              />
-              <Button size="sm" className="h-8 shrink-0 bg-indigo-600 hover:bg-indigo-700" onClick={handleSaveCurrentAsPreset} disabled={isCreating}>
-                저장
+        <PopoverContent className="w-64 p-1.5" align="start" sideOffset={6}>
+          <div className="px-2.5 py-1.5 mb-1 border-b border-[var(--ct-border-hairline)]">
+            <h4 className="text-[11px] font-semibold text-[var(--ct-text-muted)]">내 필터 프리셋</h4>
+          </div>
+
+          <div className="max-h-60 overflow-y-auto py-0.5 space-y-0.5">
+            {isLoading ? (
+              <div className="p-4 text-center text-[12px] text-[var(--ct-text-muted)]">
+                불러오는 중...
+              </div>
+            ) : presets.length === 0 ? (
+              <div className="p-4 text-center text-[12px] text-[var(--ct-text-muted)]">
+                저장된 프리셋이 없습니다.
+              </div>
+            ) : (
+              presets.map((preset) => {
+                const isActive = activePresetId === preset.id
+                return (
+                  <div
+                    key={preset.id}
+                    className={cn(
+                      'group flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-[var(--ct-radius-control)] cursor-pointer transition-colors',
+                      isActive
+                        ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
+                        : 'hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)]'
+                    )}
+                    onClick={() => handleApplyPreset(preset)}
+                  >
+                    {editingId === preset.id ? (
+                      <div
+                        className="flex items-center gap-1 w-full"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Input
+                          autoFocus
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          className="h-7 text-[12.5px] px-2 w-full"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSaveEdit(e, preset.id)
+                            if (e.key === 'Escape') setEditingId(null)
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          variant="ghost"
+                          className="text-[var(--ct-success)] shrink-0"
+                          onClick={(e) => handleSaveEdit(e, preset.id)}
+                          aria-label="프리셋 이름 저장"
+                        >
+                          <UiIcon name="check" size={13} />
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <UiIcon
+                            name="star"
+                            size={13}
+                            className={
+                              isActive
+                                ? 'text-[var(--ct-accent)]'
+                                : 'text-[var(--ct-text-muted)]'
+                            }
+                          />
+                          <span
+                            className={cn(
+                              'text-[12.5px] truncate',
+                              isActive ? 'font-semibold text-[var(--ct-accent)]' : 'font-medium'
+                            )}
+                          >
+                            {preset.name}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            className="text-[var(--ct-text-muted)] hover:text-[var(--ct-accent)]"
+                            onClick={(e) => handleStartEdit(e, preset)}
+                            aria-label="프리셋 이름 수정"
+                          >
+                            <UiIcon name="edit" size={12} />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)]"
+                            onClick={(e) => handleRequestDelete(e, preset)}
+                            aria-label="프리셋 삭제"
+                          >
+                            <UiIcon name="trash" size={12} />
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          <div className="pt-1.5 mt-1 border-t border-[var(--ct-border-hairline)]">
+            {isAdding ? (
+              <div className="flex items-center gap-1.5 px-1 py-1">
+                <Input
+                  autoFocus
+                  placeholder="새 프리셋 이름..."
+                  value={newPresetName}
+                  onChange={(e) => setNewPresetName(e.target.value)}
+                  className="h-7 text-[12.5px]"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveCurrentAsPreset()
+                    if (e.key === 'Escape') {
+                      setIsAdding(false)
+                      setNewPresetName('')
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="accent"
+                  className="h-7 shrink-0 whitespace-nowrap"
+                  onClick={handleSaveCurrentAsPreset}
+                  disabled={isCreating}
+                >
+                  저장
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full justify-center whitespace-nowrap"
+                onClick={() => setIsAdding(true)}
+              >
+                <UiIcon name="plus" size={13} />
+                현재 필터 상태 저장
               </Button>
-            </div>
-          ) : (
-            <button 
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm text-indigo-600 font-medium bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
-              onClick={() => setIsAdding(true)}
-            >
-              <Plus className="w-4 h-4" />
-              현재 필터 상태 저장
-            </button>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      <ConfirmAlertDialog
+        open={Boolean(presetToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPresetToDelete(null)
+        }}
+        title="프리셋 삭제"
+        description={
+          presetToDelete ? `'${presetToDelete.name}' 프리셋을 삭제하시겠습니까?` : undefined
+        }
+        confirmLabel="삭제"
+        destructive
+        onConfirm={confirmDeletePreset}
+      />
+    </>
   )
 }

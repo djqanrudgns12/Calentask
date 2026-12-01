@@ -5,29 +5,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  X,
-  AlertTriangle,
-  CheckCircle2,
   RefreshCw,
-  Filter,
-  Shield,
-  Settings2,
-  FolderTree,
   ArrowRightLeft,
   ArrowDownToLine,
   ArrowUpFromLine,
-  Trash2,
-  Plus,
-  GripVertical,
-  Lock,
   Unlock,
-  Clock,
-  CalendarDays,
-  ChevronUp,
-  ChevronDown,
-  Globe2,
-  KeyRound,
-  ListOrdered,
 } from 'lucide-react'
 import {
   getGoogleSyncSettingsAction,
@@ -62,10 +44,29 @@ import type {
 import { useUserProfile, useSyncConnections } from '@/hooks/useCalendarQueries'
 import { useSyncJobControls } from '@/hooks/useSyncJob'
 import { useSyncJobStore } from '@/store/useSyncJobStore'
+import { DEFAULT_CATEGORY_HEX } from '@/config/palette'
+import { normalizeCategoryColor } from '@/lib/colorTokens'
+import { cn } from '@/lib/utils'
+import {
+  ConfirmAlertDialog,
+  EmptyState,
+  MacIcon,
+  SurfacePanel,
+  SurfaceWell,
+  UiIcon,
+} from '@/components/system'
 import { SyncHistoryTab } from './SyncHistoryTab'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   Dialog,
   DialogContent,
@@ -88,7 +89,12 @@ import {
   type DragOverEvent,
   type DragEndEvent,
 } from '@dnd-kit/core'
-import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+  arrayMove,
+} from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 
 const GOOGLE_COLORS = [
@@ -221,7 +227,6 @@ function AdvancedSyncSettingsModalInner({
   const [activeDragItem, setActiveDragItem] = useState<CategoryItem | null>(null)
   const [localGroups, setLocalGroups] = useState<Record<string, CategoryItem[]>>({})
 
-  // Confirmation dialogs (Alert/Confirm/Prompt 대체)
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [newCalendarName, setNewCalendarName] = useState('')
   const [isCreatingCalendar, setIsCreatingCalendar] = useState(false)
@@ -240,22 +245,20 @@ function AdvancedSyncSettingsModalInner({
 
   const googleConn: IntegrationConnectionDTO | null = useMemo(
     () => hubState?.connections.find((c) => c.provider === 'google') ?? null,
-    [hubState]
+    [hubState],
   )
   const naverConn: IntegrationConnectionDTO | null = useMemo(
     () => hubState?.connections.find((c) => c.provider === 'naver_caldav') ?? null,
-    [hubState]
+    [hubState],
   )
 
   const activeConn: IntegrationConnectionDTO | null =
     activeProvider === 'google' ? googleConn : naverConn
   const useV2ForActive = Boolean(
-    hubState?.syncV2Enabled && activeConn && activeConn.engineVersion === 2
+    hubState?.syncV2Enabled && activeConn && activeConn.engineVersion === 2,
   )
   const isGoogleConnected = Boolean(
-    googleConn ||
-      hubState?.legacyGoogle.isLinked ||
-      profile?.is_google_linked
+    googleConn || hubState?.legacyGoogle.isLinked || profile?.is_google_linked,
   )
   const isNaverConnected = Boolean(naverConn)
   const isActiveConnected = activeProvider === 'google' ? isGoogleConnected : isNaverConnected
@@ -278,10 +281,9 @@ function AdvancedSyncSettingsModalInner({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor)
+    useSensor(KeyboardSensor),
   )
 
-  // 프로바이더 전환 / 모달 오픈 시 설정 로드 (requestSeqRef로 지연 응답 덮어쓰기 차단)
   useEffect(() => {
     if (!isOpen) return
     const seq = ++requestSeqRef.current
@@ -300,7 +302,7 @@ function AdvancedSyncSettingsModalInner({
           .map((c) => ({
             id: c.remoteKey,
             summary: c.displayName,
-            backgroundColor: c.color || '#03C75A',
+            backgroundColor: c.color || '#2e8b6e',
             primary: c.isPrimary,
             isDefaultWrite: c.isDefaultWrite,
             isWritable: c.isWritable,
@@ -336,7 +338,7 @@ function AdvancedSyncSettingsModalInner({
           .map((c) => ({
             id: c.remoteKey,
             summary: c.displayName,
-            backgroundColor: c.color || '#6366f1',
+            backgroundColor: c.color || DEFAULT_CATEGORY_HEX,
             primary: c.isPrimary,
             isDefaultWrite: c.isDefaultWrite,
             isWritable: c.isWritable,
@@ -408,9 +410,16 @@ function AdvancedSyncSettingsModalInner({
         })
     }, 0)
     return () => clearTimeout(timer)
-  }, [isOpen, activeProvider, googleConn, naverConn, useV2ForActive, calendarList, profile?.google_sync_calendar_id])
+  }, [
+    isOpen,
+    activeProvider,
+    googleConn,
+    naverConn,
+    useV2ForActive,
+    calendarList,
+    profile?.google_sync_calendar_id,
+  ])
 
-  // 쓰기 가능 vs 읽기 전용 캘린더 분리 (읽기 전용은 드롭 타깃에서 제외)
   const writableCalendars = useMemo(() => {
     const raw = localCalendarList.filter((c) => c.isWritable)
     if (calendarOrderKeys.length === 0) return raw
@@ -424,10 +433,9 @@ function AdvancedSyncSettingsModalInner({
 
   const readOnlyCalendars = useMemo(
     () => localCalendarList.filter((c) => !c.isWritable),
-    [localCalendarList]
+    [localCalendarList],
   )
 
-  // routes 순서에 맞춰 초기 캘린더 카드 순서 동기화
   useEffect(() => {
     if (isLoading) return
     const timer = setTimeout(() => {
@@ -448,7 +456,6 @@ function AdvancedSyncSettingsModalInner({
     return () => clearTimeout(timer)
   }, [isLoading, localCalendarList, settings.routes])
 
-  // localGroups 동기화
   useEffect(() => {
     if (isLoading) return
     const timer = setTimeout(() => {
@@ -494,12 +501,19 @@ function AdvancedSyncSettingsModalInner({
     )
   }, [useV2ForActive, activeConn, writableCalendars, profile?.google_sync_calendar_id])
 
+  const actualDefaultCalendarLabel = useMemo(() => {
+    if (writableCalendars.length === 0) return '쓰기 가능한 캘린더가 없습니다'
+    const found = writableCalendars.find((c) => c.id === actualDefaultCalendarKey)
+    if (!found) return '기본 대상 캘린더 선택'
+    return `${found.summary}${found.primary ? ' (기본)' : ''}`
+  }, [writableCalendars, actualDefaultCalendarKey])
+
   const unassignedCount = (localGroups.unassigned || []).length
 
   const buildRoutesArray = (
     nextPriorityOrder: string[],
     nextGroupMapping: Record<string, string>,
-    nextPrivacyMapping: Record<string, boolean>
+    nextPrivacyMapping: Record<string, boolean>,
   ): SyncRoute[] => {
     const orderedIds = [
       ...nextPriorityOrder,
@@ -521,12 +535,11 @@ function AdvancedSyncSettingsModalInner({
     return result
   }
 
-  // 전역 #1, #2... 우선순위 번호 맵
   const globalPriorityMap = useMemo(() => {
     const routes = buildRoutesArray(
       priorityOrder,
       settings.groupMapping || {},
-      settings.privacyMapping || {}
+      settings.privacyMapping || {},
     )
     const map: Record<string, number> = {}
     routes.forEach((r, idx) => {
@@ -539,7 +552,7 @@ function AdvancedSyncSettingsModalInner({
     nextSettings: SyncSettingsState,
     extraV2Patch?: {
       calendarRoles?: Record<string, { syncRole?: SyncRole; isDefaultWrite?: boolean }>
-    }
+    },
   ) => {
     const seq = requestSeqRef.current
     const run = async () => {
@@ -580,7 +593,10 @@ function AdvancedSyncSettingsModalInner({
     await run()
   }
 
-  const updateSetting = <K extends keyof SyncSettingsState>(key: K, value: SyncSettingsState[K]) => {
+  const updateSetting = <K extends keyof SyncSettingsState>(
+    key: K,
+    value: SyncSettingsState[K],
+  ) => {
     const updated = { ...settings, [key]: value }
     setSettings(updated)
     void persistSettings(updated)
@@ -596,14 +612,17 @@ function AdvancedSyncSettingsModalInner({
     const nextRoutes = buildRoutesArray(
       priorityOrder,
       settings.groupMapping || {},
-      nextPrivacy
+      nextPrivacy,
     )
     const updated = { ...settings, privacyMapping: nextPrivacy, routes: nextRoutes }
     setSettings(updated)
     void persistSettings(updated)
   }
 
-  const handleToggleCalendarSyncRole = async (cal: UnifiedCalendarItem, confirmedMirror = false) => {
+  const handleToggleCalendarSyncRole = async (
+    cal: UnifiedCalendarItem,
+    confirmedMirror = false,
+  ) => {
     if (!activeConn || !useV2ForActive) return
     const currentlyActive = cal.syncRole !== 'ignore'
     const nextRole: SyncRole = currentlyActive ? 'ignore' : 'import'
@@ -614,7 +633,7 @@ function AdvancedSyncSettingsModalInner({
     }
 
     setLocalCalendarList((prev) =>
-      prev.map((c) => (c.id === cal.id ? { ...c, syncRole: nextRole } : c))
+      prev.map((c) => (c.id === cal.id ? { ...c, syncRole: nextRole } : c)),
     )
     await persistSettings(settings, {
       calendarRoles: { [cal.id]: { syncRole: nextRole } },
@@ -669,7 +688,7 @@ function AdvancedSyncSettingsModalInner({
     const routes = buildRoutesArray(
       priorityOrder,
       settings.groupMapping || {},
-      settings.privacyMapping || {}
+      settings.privacyMapping || {},
     )
     const ids = routes.map((r) => r.categoryId)
     const idx = ids.indexOf(catId)
@@ -681,7 +700,7 @@ function AdvancedSyncSettingsModalInner({
     const nextRoutes = buildRoutesArray(
       nextIds,
       settings.groupMapping || {},
-      settings.privacyMapping || {}
+      settings.privacyMapping || {},
     )
     const updated = { ...settings, routes: nextRoutes }
     setSettings(updated)
@@ -696,7 +715,6 @@ function AdvancedSyncSettingsModalInner({
     const nextOrder = arrayMove(calendarOrderKeys, idx, target)
     setCalendarOrderKeys(nextOrder)
 
-    // 캘린더 순서를 전역 카테고리 routes 순서에도 반영
     const flattenedCatIds: string[] = []
     for (const key of nextOrder) {
       for (const c of localGroups[key] || []) {
@@ -707,7 +725,7 @@ function AdvancedSyncSettingsModalInner({
     const nextRoutes = buildRoutesArray(
       flattenedCatIds,
       settings.groupMapping || {},
-      settings.privacyMapping || {}
+      settings.privacyMapping || {},
     )
     const updated = { ...settings, routes: nextRoutes }
     setSettings(updated)
@@ -717,7 +735,7 @@ function AdvancedSyncSettingsModalInner({
   const findContainer = (id: string) => {
     if (localGroups[id]) return id
     return Object.keys(localGroups).find((k) =>
-      localGroups[k].some((item) => `cat_${item.id}` === id)
+      localGroups[k].some((item) => `cat_${item.id}` === id),
     )
   }
 
@@ -726,7 +744,7 @@ function AdvancedSyncSettingsModalInner({
     const cat = categories.find((c) => c.id === id) || null
     preDragSnapshotRef.current = {
       groups: Object.fromEntries(
-        Object.entries(localGroups).map(([k, arr]) => [k, [...arr]])
+        Object.entries(localGroups).map(([k, arr]) => [k, [...arr]]),
       ),
       priority: [...priorityOrder],
     }
@@ -806,12 +824,17 @@ function AdvancedSyncSettingsModalInner({
 
     if (!overContainer) return
 
-    // 같은 캘린더 내부 순서 변경 → priorityOrder / routes 즉시 저장
-    if (activeContainer && activeContainer === overContainer && currentCalendarKey === overContainer) {
+    if (
+      activeContainer &&
+      activeContainer === overContainer &&
+      currentCalendarKey === overContainer
+    ) {
       const activeIndex = localGroups[activeContainer].findIndex(
-        (c) => `cat_${c.id}` === active.id
+        (c) => `cat_${c.id}` === active.id,
       )
-      const overIndex = localGroups[overContainer].findIndex((c) => `cat_${c.id}` === over.id)
+      const overIndex = localGroups[overContainer].findIndex(
+        (c) => `cat_${c.id}` === over.id,
+      )
       if (activeIndex !== overIndex && activeIndex >= 0 && overIndex >= 0) {
         const reordered = arrayMove(localGroups[activeContainer], activeIndex, overIndex)
         const nextGroups = { ...localGroups, [activeContainer]: reordered }
@@ -821,7 +844,7 @@ function AdvancedSyncSettingsModalInner({
         const nextRoutes = buildRoutesArray(
           nextPriority,
           settings.groupMapping || {},
-          settings.privacyMapping || {}
+          settings.privacyMapping || {},
         )
         const updated = { ...settings, routes: nextRoutes }
         setSettings(updated)
@@ -845,7 +868,7 @@ function AdvancedSyncSettingsModalInner({
     const nextRoutes = buildRoutesArray(
       nextPriority,
       nextGroupMapping,
-      settings.privacyMapping || {}
+      settings.privacyMapping || {},
     )
 
     const oldCalendarKey = currentCalendarKey || actualDefaultCalendarKey
@@ -859,11 +882,15 @@ function AdvancedSyncSettingsModalInner({
             activeConn.id,
             categoryId,
             oldCalendarKey,
-            effectiveNewCalendarKey
+            effectiveNewCalendarKey,
           )
           if (preview.count === 0) {
             setPriorityOrder(nextPriority)
-            const updated = { ...settings, groupMapping: nextGroupMapping, routes: nextRoutes }
+            const updated = {
+              ...settings,
+              groupMapping: nextGroupMapping,
+              routes: nextRoutes,
+            }
             setSettings(updated)
             await persistSettings(updated)
             toast.success('카테고리 라우팅이 변경되었습니다.')
@@ -939,7 +966,7 @@ function AdvancedSyncSettingsModalInner({
           prompt.oldCalendarKey,
           prompt.newCalendarKey,
           choice === 'move',
-          prompt.nextRoutes
+          prompt.nextRoutes,
         )
         setPriorityOrder(prompt.nextPriorityOrder)
         setSettings(updated)
@@ -967,7 +994,6 @@ function AdvancedSyncSettingsModalInner({
     setPriorityOrder(prompt.nextPriorityOrder)
     setSettings(updated)
 
-    // Google v1
     await persistSettings(updated)
     if (choice === 'move') {
       setIsMigrating(true)
@@ -975,7 +1001,7 @@ function AdvancedSyncSettingsModalInner({
         const res = await migrateActivitiesBetweenCalendarsAction(
           prompt.categoryId,
           prompt.oldCalendarKey,
-          prompt.newCalendarKey
+          prompt.newCalendarKey,
         )
         toast.success(`총 ${res.movedCount}개의 일정을 이동했습니다.`)
       } catch (err) {
@@ -1002,7 +1028,7 @@ function AdvancedSyncSettingsModalInner({
         {
           id: result.id,
           summary: result.summary,
-          backgroundColor: '#6366f1',
+          backgroundColor: DEFAULT_CATEGORY_HEX,
           primary: false,
           isWritable: true,
         },
@@ -1076,7 +1102,7 @@ function AdvancedSyncSettingsModalInner({
         const nextRoutes = buildRoutesArray(
           priorityOrder,
           updatedGroupMapping,
-          settings.privacyMapping || {}
+          settings.privacyMapping || {},
         )
         const updated = { ...settings, groupMapping: updatedGroupMapping, routes: nextRoutes }
         setSettings(updated)
@@ -1095,9 +1121,9 @@ function AdvancedSyncSettingsModalInner({
       buildRoutesArray(
         priorityOrder,
         settings.groupMapping || {},
-        settings.privacyMapping || {}
+        settings.privacyMapping || {},
       ),
-    [priorityOrder, settings.groupMapping, settings.privacyMapping]
+    [priorityOrder, settings.groupMapping, settings.privacyMapping],
   )
 
   if (!isOpen) return null
@@ -1109,139 +1135,135 @@ function AdvancedSyncSettingsModalInner({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+          className="absolute inset-0 bg-[var(--ct-bg-backdrop)] backdrop-blur-sm"
           onClick={onClose}
         />
 
         <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 16 }}
+          initial={{ opacity: 0, scale: 0.97, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 16 }}
-          className="relative w-full max-w-4xl bg-white/95 backdrop-blur-2xl border border-white/20 shadow-2xl rounded-3xl overflow-hidden flex flex-col max-h-[92dvh]"
+          exit={{ opacity: 0, scale: 0.97, y: 12 }}
+          className="relative w-full max-w-4xl ct-modal-surface rounded-[var(--ct-radius-panel)] overflow-hidden flex flex-col max-h-[92dvh]"
         >
           {/* 모달 헤더 + 프로바이더 스위처 */}
-          <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-slate-200/70 bg-white/70 space-y-3 shrink-0">
+          <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] space-y-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 bg-indigo-100 text-indigo-600 rounded-xl flex items-center justify-center shadow-inner">
-                  <Settings2 className="w-5 h-5" />
-                </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-accent)]">
+                  <UiIcon name="sliders" size={15} />
+                </span>
                 <div className="min-w-0">
-                  <h2 className="text-base sm:text-xl font-extrabold text-slate-800 truncate">
+                  <h2 className="text-[15px] font-semibold text-[var(--ct-text-primary)] truncate">
                     전문가 고급 설정
                   </h2>
-                  <p className="text-xs text-slate-500 font-medium truncate">
+                  <p className="text-[12px] text-[var(--ct-text-muted)] truncate">
                     프로바이더별 동기화 방향, 충돌 전략, 라우팅을 제어합니다
                   </p>
                 </div>
               </div>
 
-              {/* 모바일 + 데스크톱 공용 저장/실패 배지 */}
               <div className="flex items-center gap-2 shrink-0">
                 {saveStatus === 'saving' && (
-                  <div className="flex items-center gap-1.5 text-xs text-indigo-700 font-bold bg-indigo-50 px-2.5 py-1 rounded-full">
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>저장 중</span>
-                  </div>
+                  <Badge variant="accent">
+                    <RefreshCw className="size-3 animate-spin" />
+                    저장 중
+                  </Badge>
                 )}
                 {saveStatus === 'saved' && (
-                  <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1 rounded-full">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>저장됨</span>
-                  </div>
+                  <Badge variant="success">
+                    <UiIcon name="checkCircle" size={12} />
+                    저장됨
+                  </Badge>
                 )}
                 {saveStatus === 'error' && (
-                  <div className="flex items-center gap-1.5 text-xs text-rose-700 font-bold bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-full">
-                    <span>저장 실패</span>
+                  <Badge variant="danger">
+                    저장 실패
                     {hasRetryableSave && (
                       <button
                         type="button"
                         onClick={() => void lastFailedSaveRef.current?.()}
-                        className="underline font-extrabold hover:text-rose-900"
+                        className="underline font-bold ml-1"
                       >
                         재시도
                       </button>
                     )}
-                  </div>
+                  </Badge>
                 )}
-                <button
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   onClick={onClose}
-                  className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors"
+                  aria-label="설정 닫기"
                 >
-                  <X className="w-5 h-5 sm:w-6 sm:h-6" />
-                </button>
+                  <UiIcon name="close" size={15} />
+                </Button>
               </div>
             </div>
 
-            {/* 프로바이더 스위처 ([Google] [Naver CalDAV]) */}
+            {/* 프로바이더 스위처 */}
             <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => setActiveProvider('google')}
-                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all disabled:opacity-50 ${
+                className={cn(
+                  'inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ct-radius-control)] text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 disabled:opacity-50',
                   activeProvider === 'google'
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <span className="font-black text-blue-400">G</span>
-                <span>Google</span>
-                {!isGoogleConnected && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
-                    미연결
-                  </span>
+                    ? 'bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)] border-transparent'
+                    : 'bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] border-[var(--ct-border-hairline)] hover:bg-[var(--ct-bg-hover)]',
                 )}
+              >
+                <MacIcon kind="google" size={16} alt="Google" />
+                <span>Google</span>
+                {!isGoogleConnected && <Badge variant="neutral">미연결</Badge>}
               </button>
 
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => setActiveProvider('naver_caldav')}
-                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all disabled:opacity-50 ${
+                className={cn(
+                  'inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ct-radius-control)] text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 disabled:opacity-50',
                   activeProvider === 'naver_caldav'
-                    ? 'bg-[#03C75A] text-white border-[#03C75A] shadow-sm'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <span className="font-black">N</span>
-                <span>Naver CalDAV</span>
-                {!isNaverConnected && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
-                    미연결
-                  </span>
+                    ? 'bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)] border-transparent'
+                    : 'bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] border-[var(--ct-border-hairline)] hover:bg-[var(--ct-bg-hover)]',
                 )}
+              >
+                <MacIcon kind="naver" size={16} alt="Naver" />
+                <span>Naver CalDAV</span>
+                {!isNaverConnected && <Badge variant="neutral">미연결</Badge>}
               </button>
             </div>
           </div>
 
           <div className="flex flex-1 min-h-0 overflow-hidden flex-col sm:flex-row">
             {/* 좌측/상단 탭 네비게이션 */}
-            <div className="w-full sm:w-52 bg-slate-50/60 border-b sm:border-b-0 sm:border-r border-slate-200/60 p-2.5 sm:p-4 shrink-0">
-              <div className="grid grid-cols-2 sm:flex sm:flex-col gap-1.5 sm:gap-2 w-full">
+            <div className="w-full sm:w-48 bg-[var(--ct-bg-sidebar)] border-b sm:border-b-0 sm:border-r border-[var(--ct-border-hairline)] p-2 sm:p-3 shrink-0">
+              <div className="grid grid-cols-2 sm:flex sm:flex-col gap-1 w-full">
                 <TabButton
                   active={activeTab === 'core'}
                   onClick={() => setActiveTab('core')}
-                  icon={<ArrowRightLeft className="w-4 h-4" />}
-                  label="핵심 동작 (Core)"
+                  icon={<ArrowRightLeft className="size-3.5" />}
+                  label="핵심 동작"
                 />
                 <TabButton
                   active={activeTab === 'group'}
                   onClick={() => setActiveTab('group')}
-                  icon={<FolderTree className="w-4 h-4" />}
+                  icon={<UiIcon name="folder" size={14} />}
                   label="그룹 및 라우팅"
                 />
                 <TabButton
                   active={activeTab === 'history'}
                   onClick={() => setActiveTab('history')}
-                  icon={<Clock className="w-4 h-4" />}
+                  icon={<UiIcon name="clock" size={14} />}
                   label="히스토리 관리"
                 />
-                <div className="sm:pt-3 sm:mt-3 sm:border-t border-slate-200/60">
+                <div className="sm:pt-2 sm:mt-2 sm:border-t border-[var(--ct-border-hairline)]">
                   <TabButton
                     active={activeTab === 'danger'}
                     onClick={() => setActiveTab('danger')}
-                    icon={<AlertTriangle className="w-4 h-4" />}
+                    icon={<UiIcon name="alert" size={14} />}
                     label="위험 구역"
                     variant="danger"
                   />
@@ -1249,48 +1271,43 @@ function AdvancedSyncSettingsModalInner({
               </div>
             </div>
 
-            {/* 우측 본문 (history 탭일 때는 내부 단일 스크롤 위해 overflow-hidden p-0) */}
+            {/* 우측 본문 */}
             <div
-              className={
+              className={cn(
+                'flex-1 min-h-0 bg-[var(--ct-bg-canvas)]',
                 activeTab === 'history'
-                  ? 'flex-1 min-h-0 overflow-hidden p-0 flex flex-col bg-white/40'
-                  : 'flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-white/40'
-              }
+                  ? 'overflow-hidden p-0 flex flex-col'
+                  : 'overflow-y-auto p-4 sm:p-5',
+              )}
             >
               {activeTab === 'history' ? (
                 <SyncHistoryTab />
               ) : !isActiveConnected ? (
-                <div className="h-full flex flex-col items-center justify-center text-center py-12 px-4 space-y-4">
-                  <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400">
-                    {activeProvider === 'naver_caldav' ? (
-                      <KeyRound className="w-7 h-7" />
-                    ) : (
-                      <Globe2 className="w-7 h-7" />
-                    )}
-                  </div>
-                  <div className="space-y-1 max-w-sm">
-                    <h3 className="text-base font-extrabold text-slate-900">
-                      {activeProvider === 'naver_caldav'
-                        ? 'Naver CalDAV가 연결되지 않았습니다'
-                        : 'Google 캘린더가 연결되지 않았습니다'}
-                    </h3>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      먼저 연동 허브에서 계정을 연결하면 이 화면에서 동기화 방향, 수신 범위, 카테고리 라우팅을 세부 설정할 수 있습니다.
-                    </p>
-                  </div>
-                  <Button
-                    onClick={() => {
-                      if (onRequestConnect) onRequestConnect(activeProvider)
-                      else onClose()
-                    }}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
-                  >
-                    허브에서 연결하기
-                  </Button>
-                </div>
+                <EmptyState
+                  icon={activeProvider === 'naver_caldav' ? 'key' : 'globe'}
+                  title={
+                    activeProvider === 'naver_caldav'
+                      ? 'Naver CalDAV가 연결되지 않았습니다'
+                      : 'Google 캘린더가 연결되지 않았습니다'
+                  }
+                  description="먼저 연동 허브에서 계정을 연결하면 이 화면에서 동기화 방향, 수신 범위, 카테고리 라우팅을 세부 설정할 수 있습니다."
+                  action={
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        if (onRequestConnect) onRequestConnect(activeProvider)
+                        else onClose()
+                      }}
+                      className="whitespace-nowrap shrink-0"
+                    >
+                      허브에서 연결하기
+                    </Button>
+                  }
+                />
               ) : isLoading ? (
-                <div className="flex items-center justify-center h-48">
-                  <RefreshCw className="w-7 h-7 text-indigo-400 animate-spin" />
+                <div className="flex items-center justify-center h-48 text-[13px] text-[var(--ct-text-muted)] gap-2">
+                  <RefreshCw className="size-4 text-[var(--ct-accent)] animate-spin" />
+                  설정을 불러오는 중…
                 </div>
               ) : (
                 <AnimatePresence mode="wait">
@@ -1298,27 +1315,28 @@ function AdvancedSyncSettingsModalInner({
                   {activeTab === 'core' && (
                     <motion.div
                       key={`core-${activeProvider}`}
-                      initial={{ opacity: 0, x: 8 }}
+                      initial={{ opacity: 0, x: 6 }}
                       animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -8 }}
-                      className="space-y-8"
+                      exit={{ opacity: 0, x: -6 }}
+                      className="space-y-6"
                     >
-                      <section>
-                        <h3 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 mb-3">
-                          <Filter className="w-5 h-5 text-indigo-500" /> 동기화 방향 제어
+                      <section className="space-y-2.5">
+                        <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
+                          <UiIcon name="filter" size={14} className="text-[var(--ct-accent)]" />
+                          동기화 방향 제어
                         </h3>
-                        <div className="grid grid-cols-1 gap-3">
+                        <div className="grid grid-cols-1 gap-2">
                           <RadioOption
                             selected={settings.direction === 'TWO_WAY'}
                             onClick={() => updateSetting('direction', 'TWO_WAY')}
-                            icon={<ArrowRightLeft className="w-5 h-5" />}
+                            icon={<ArrowRightLeft className="size-4" />}
                             title="양방향 동기화"
                             desc="양쪽의 변경 사항을 상호 적용합니다."
                           />
                           <RadioOption
                             selected={settings.direction === 'EXPORT_ONLY'}
                             onClick={() => updateSetting('direction', 'EXPORT_ONLY')}
-                            icon={<ArrowUpFromLine className="w-5 h-5" />}
+                            icon={<ArrowUpFromLine className="size-4" />}
                             title="내보내기 전용"
                             desc={`Calentask의 일정만 ${
                               activeProvider === 'naver_caldav' ? 'Naver' : 'Google'
@@ -1327,7 +1345,7 @@ function AdvancedSyncSettingsModalInner({
                           <RadioOption
                             selected={settings.direction === 'IMPORT_ONLY'}
                             onClick={() => updateSetting('direction', 'IMPORT_ONLY')}
-                            icon={<ArrowDownToLine className="w-5 h-5" />}
+                            icon={<ArrowDownToLine className="size-4" />}
                             title="가져오기 전용"
                             desc={`${
                               activeProvider === 'naver_caldav' ? 'Naver' : 'Google'
@@ -1336,11 +1354,12 @@ function AdvancedSyncSettingsModalInner({
                         </div>
                       </section>
 
-                      <section>
-                        <h3 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 mb-3">
-                          <Shield className="w-5 h-5 text-indigo-500" /> 데이터 충돌 해결 전략
+                      <section className="space-y-2.5">
+                        <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
+                          <UiIcon name="shield" size={14} className="text-[var(--ct-accent)]" />
+                          데이터 충돌 해결 전략
                         </h3>
-                        <div className="grid grid-cols-1 gap-3">
+                        <div className="grid grid-cols-1 gap-2">
                           <RadioOption
                             selected={settings.conflictStrategy === 'LATEST_WINS'}
                             onClick={() => updateSetting('conflictStrategy', 'LATEST_WINS')}
@@ -1364,17 +1383,19 @@ function AdvancedSyncSettingsModalInner({
                         </div>
                       </section>
 
-                      <section>
-                        <h3 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 mb-2">
-                          <ArrowDownToLine className="w-5 h-5 text-indigo-500" /> 외부 캘린더 수신 범위
+                      <section className="space-y-2.5">
+                        <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
+                          <ArrowDownToLine className="size-4 text-[var(--ct-accent)]" />
+                          외부 캘린더 수신 범위
                         </h3>
 
                         {useV2ForActive ? (
                           <>
-                            <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-                              Calentask가 변경 사항을 가져올 외부 캘린더를 선택합니다. 기본 쓰기 캘린더는 자동으로 동기화에 포함됩니다.
+                            <p className="text-[12px] text-[var(--ct-text-muted)] leading-relaxed">
+                              Calentask가 변경 사항을 가져올 외부 캘린더를 선택합니다. 기본 쓰기
+                              캘린더는 자동으로 동기화에 포함됩니다.
                             </p>
-                            <div className="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto pr-1">
+                            <div className="grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto pr-1">
                               {localCalendarList.map((cal) => {
                                 const enabled = cal.syncRole !== 'ignore'
                                 return (
@@ -1383,40 +1404,41 @@ function AdvancedSyncSettingsModalInner({
                                     type="button"
                                     disabled={cal.isDefaultWrite}
                                     onClick={() => handleToggleCalendarSyncRole(cal)}
-                                    className={`flex items-center gap-3 px-4 py-3 rounded-xl border text-left transition-all disabled:opacity-90 ${
+                                    className={cn(
+                                      'flex items-center gap-2.5 px-3 py-2.5 rounded-[var(--ct-radius-card)] border text-left transition-colors disabled:opacity-90',
                                       enabled
-                                        ? 'bg-indigo-50 border-indigo-300'
-                                        : 'bg-white border-slate-200 hover:border-slate-300'
-                                    }`}
+                                        ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)]'
+                                        : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] hover:bg-[var(--ct-bg-hover)]',
+                                    )}
                                   >
                                     <span
-                                      className="w-3 h-3 rounded-full shrink-0 border border-black/10"
-                                      style={{ backgroundColor: cal.backgroundColor || '#94a3b8' }}
+                                      className="size-3 rounded-full shrink-0 border border-[var(--ct-border-strong)]"
+                                      style={{
+                                        backgroundColor: normalizeCategoryColor(
+                                          cal.backgroundColor,
+                                        ),
+                                      }}
                                     />
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="text-sm font-semibold text-slate-800 truncate">
-                                          {cal.summary}
-                                        </span>
-                                        {cal.isDefaultWrite && (
-                                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
-                                            기본 쓰기
-                                          </span>
-                                        )}
-                                        {!cal.isWritable && (
-                                          <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
-                                            읽기 전용
-                                          </span>
-                                        )}
-                                        {cal.mirrorSuspect && (
-                                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
-                                            미러 의심
-                                          </span>
-                                        )}
-                                      </div>
+                                    <div className="min-w-0 flex-1 flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                                        {cal.summary}
+                                      </span>
+                                      {cal.isDefaultWrite && (
+                                        <Badge variant="success">기본 쓰기</Badge>
+                                      )}
+                                      {!cal.isWritable && (
+                                        <Badge variant="neutral">읽기 전용</Badge>
+                                      )}
+                                      {cal.mirrorSuspect && (
+                                        <Badge variant="warning">미러 의심</Badge>
+                                      )}
                                     </div>
                                     {enabled && (
-                                      <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                                      <UiIcon
+                                        name="checkCircle"
+                                        size={15}
+                                        className="text-[var(--ct-accent)] shrink-0"
+                                      />
                                     )}
                                   </button>
                                 )
@@ -1425,9 +1447,11 @@ function AdvancedSyncSettingsModalInner({
                           </>
                         ) : (
                           <>
-                            <p className="text-xs sm:text-sm text-slate-500 mb-4 leading-relaxed">
-                              외부 앱에서 캘린더를 따로 고르지 않고 일정을 만들면 보통 구글 <b>기본 캘린더</b>에 저장됩니다.
-                              여기에서 선택한 캘린더의 변경 사항까지 Calentask가 실시간으로 받아옵니다.
+                            <p className="text-[12px] text-[var(--ct-text-muted)] leading-relaxed">
+                              외부 앱에서 캘린더를 따로 고르지 않고 일정을 만들면 보통 구글{' '}
+                              <strong className="text-[var(--ct-text-primary)]">기본 캘린더</strong>
+                              에 저장됩니다. 여기에서 선택한 캘린더의 변경 사항까지 실시간으로
+                              받아옵니다.
                             </p>
 
                             <button
@@ -1435,31 +1459,33 @@ function AdvancedSyncSettingsModalInner({
                               onClick={() =>
                                 updateSetting(
                                   'includePrimaryInImport',
-                                  !(settings.includePrimaryInImport !== false)
+                                  !(settings.includePrimaryInImport !== false),
                                 )
                               }
-                              className={`w-full flex items-start gap-4 p-4 rounded-2xl border text-left transition-all ${
+                              className={cn(
+                                'w-full flex items-start gap-3 p-3.5 rounded-[var(--ct-radius-card)] border text-left transition-colors',
                                 settings.includePrimaryInImport !== false
-                                  ? 'bg-indigo-50 border-indigo-300 shadow-sm'
-                                  : 'bg-white border-slate-200 hover:border-slate-300'
-                              }`}
+                                  ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)]'
+                                  : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] hover:bg-[var(--ct-bg-hover)]',
+                              )}
                             >
                               <div
-                                className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                                className={cn(
+                                  'mt-0.5 size-4 rounded border flex items-center justify-center shrink-0 transition-colors',
                                   settings.includePrimaryInImport !== false
-                                    ? 'bg-indigo-600 border-indigo-600'
-                                    : 'border-slate-300'
-                                }`}
+                                    ? 'bg-[var(--ct-accent)] border-[var(--ct-accent)] text-[var(--ct-accent-fg)]'
+                                    : 'border-[var(--ct-border-strong)] bg-[var(--ct-bg-canvas)]',
+                                )}
                               >
                                 {settings.includePrimaryInImport !== false && (
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                                  <UiIcon name="check" size={11} />
                                 )}
                               </div>
                               <div>
-                                <div className="font-bold text-slate-800 text-sm sm:text-base">
+                                <div className="font-semibold text-[var(--ct-text-primary)] text-[13px]">
                                   구글 기본 캘린더도 받아오기
                                 </div>
-                                <div className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
+                                <div className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-relaxed">
                                   {effectiveSyncMode === 'google_only'
                                     ? '권장. 끄면 네이버 등 외부 서비스에서 등록한 일정이 Calentask로 들어오지 않습니다.'
                                     : '권장. Google 기본 캘린더에 등록된 외부 일정을 Calentask로 함께 가져옵니다.'}
@@ -1468,48 +1494,54 @@ function AdvancedSyncSettingsModalInner({
                             </button>
 
                             {localCalendarList.length > 0 && (
-                              <div className="mt-4">
-                                <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                              <div className="mt-3 space-y-1.5">
+                                <div className="text-[11px] font-semibold text-[var(--ct-text-muted)]">
                                   추가 수신 캘린더
                                 </div>
-                                <div className="grid grid-cols-1 gap-2 max-h-64 overflow-y-auto pr-1">
+                                <div className="grid grid-cols-1 gap-1.5 max-h-60 overflow-y-auto pr-1">
                                   {localCalendarList.map((cal) => {
-                                    const selected = (settings.importCalendarIds || []).includes(cal.id)
+                                    const selected = (settings.importCalendarIds || []).includes(
+                                      cal.id,
+                                    )
                                     return (
                                       <button
                                         key={cal.id}
                                         type="button"
                                         onClick={() => {
-                                          const current: string[] = settings.importCalendarIds || []
+                                          const current: string[] =
+                                            settings.importCalendarIds || []
                                           updateSetting(
                                             'importCalendarIds',
                                             selected
                                               ? current.filter((id) => id !== cal.id)
-                                              : [...current, cal.id]
+                                              : [...current, cal.id],
                                           )
                                         }}
-                                        className={`flex items-center gap-3 px-4 py-3 rounded-xl border text-left transition-all ${
+                                        className={cn(
+                                          'flex items-center gap-2.5 px-3 py-2.5 rounded-[var(--ct-radius-card)] border text-left transition-colors',
                                           selected
-                                            ? 'bg-indigo-50 border-indigo-300'
-                                            : 'bg-white border-slate-200 hover:border-slate-300'
-                                        }`}
+                                            ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)]'
+                                            : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] hover:bg-[var(--ct-bg-hover)]',
+                                        )}
                                       >
                                         <span
-                                          className="w-3 h-3 rounded-full shrink-0 border border-black/10"
+                                          className="size-3 rounded-full shrink-0 border border-[var(--ct-border-strong)]"
                                           style={{
-                                            backgroundColor: cal.backgroundColor || '#94a3b8',
+                                            backgroundColor: normalizeCategoryColor(
+                                              cal.backgroundColor,
+                                            ),
                                           }}
                                         />
-                                        <span className="text-sm font-semibold text-slate-700 truncate flex-1">
+                                        <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate flex-1">
                                           {cal.summary}
                                         </span>
-                                        {cal.primary && (
-                                          <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md shrink-0">
-                                            기본
-                                          </span>
-                                        )}
+                                        {cal.primary && <Badge variant="success">기본</Badge>}
                                         {selected && (
-                                          <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                                          <UiIcon
+                                            name="checkCircle"
+                                            size={15}
+                                            className="text-[var(--ct-accent)] shrink-0"
+                                          />
                                         )}
                                       </button>
                                     )
@@ -1527,228 +1559,274 @@ function AdvancedSyncSettingsModalInner({
                   {activeTab === 'group' && (
                     <motion.div
                       key={`group-${activeProvider}`}
-                      initial={{ opacity: 0, x: 8 }}
+                      initial={{ opacity: 0, x: 6 }}
                       animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -8 }}
-                      className="space-y-6"
+                      exit={{ opacity: 0, x: -6 }}
+                      className="space-y-4"
                     >
-                      <div className="bg-indigo-50 border border-indigo-100 p-4 rounded-2xl flex items-start gap-3.5">
-                        <FolderTree className="w-6 h-6 text-indigo-500 shrink-0 mt-0.5" />
+                      <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] p-3.5 flex items-start gap-3">
+                        <UiIcon
+                          name="folder"
+                          size={16}
+                          className="text-[var(--ct-accent)] shrink-0 mt-0.5"
+                        />
                         <div className="space-y-1">
-                          <h4 className="font-bold text-indigo-900 text-base">그룹 및 라우팅 관리</h4>
-                          <p className="text-xs text-indigo-800/85 leading-relaxed">
-                            카테고리를 원하는 캘린더 그룹으로 끌어다 놓으세요. 번호(<b>#1, #2...</b>)는 하나의 일정에 카테고리가 여러 개 있을 때 어느 캘린더로 보낼지 정하는 전역 우선순위입니다.
+                          <h4 className="font-semibold text-[var(--ct-text-primary)] text-[13.5px]">
+                            그룹 및 라우팅 관리
+                          </h4>
+                          <p className="text-[12px] text-[var(--ct-text-secondary)] leading-relaxed">
+                            카테고리를 원하는 캘린더 그룹으로 끌어다 놓으세요. 번호(
+                            <strong className="text-[var(--ct-text-primary)]">#1, #2…</strong>)는
+                            하나의 일정에 카테고리가 여러 개 있을 때 어느 캘린더로 보낼지 정하는
+                            전역 우선순위입니다.
                           </p>
-                          <p className="text-[11px] font-semibold text-indigo-900">
-                            🔒 비공개(&lsquo;바쁨&rsquo;) 설정은 현재 선택한 프로바이더({activeProvider === 'naver_caldav' ? 'Naver CalDAV' : 'Google'})에만 적용됩니다.
+                          <p className="text-[11.5px] font-semibold text-[var(--ct-accent)] flex items-center gap-1">
+                            <UiIcon name="lock" size={12} />
+                            비공개(&lsquo;바쁨&rsquo;) 설정은 현재 선택한 프로바이더(
+                            {activeProvider === 'naver_caldav' ? 'Naver CalDAV' : 'Google'})에만
+                            적용됩니다.
                           </p>
                         </div>
                       </div>
 
-                      {/* 다시 보내기 블록 (syncMode 문구 분기) */}
-                      <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl">
-                        <div className="flex items-start gap-3.5">
-                          <ArrowUpFromLine className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                          <div className="flex-1 min-w-0">
-                            <h4 className="font-bold text-emerald-900 text-sm sm:text-base">
-                              {activeProvider === 'naver_caldav'
-                                ? 'Naver 캘린더로 전체 일정 다시 보내기'
-                                : effectiveSyncMode === 'google_only'
-                                  ? '외부 캘린더(네이버 등)로 다시 보내기'
-                                  : 'Google 캘린더로 전체 일정 다시 보내기'}
-                            </h4>
-                            <p className="text-xs text-emerald-800/90 mt-1 leading-relaxed">
-                              {activeProvider === 'naver_caldav'
-                                ? 'Calentask에는 정상인데 네이버 캘린더에 일부 일정이 누락됐을 때 모든 일정을 CalDAV로 강제 재전송합니다.'
-                                : effectiveSyncMode === 'google_only'
-                                  ? '구글에는 정상인데 네이버 등 외부 구독 앱에 일정이 보이지 않을 때, 수정 시각을 갱신해 다시 가져가게 합니다.'
-                                  : '구글 캘린더로 모든 일정을 강제 재전송해 누락된 일정을 복구합니다.'}
+                      {/* 다시 보내기 블록 */}
+                      <SurfaceWell className="p-3.5 flex items-start gap-3">
+                        <ArrowUpFromLine className="size-4 text-[var(--ct-success)] shrink-0 mt-0.5" />
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-semibold text-[var(--ct-text-primary)] text-[13.5px]">
+                            {activeProvider === 'naver_caldav'
+                              ? 'Naver 캘린더로 전체 일정 다시 보내기'
+                              : effectiveSyncMode === 'google_only'
+                                ? '외부 캘린더(네이버 등)로 다시 보내기'
+                                : 'Google 캘린더로 전체 일정 다시 보내기'}
+                          </h4>
+                          <p className="text-[12px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
+                            {activeProvider === 'naver_caldav'
+                              ? 'Calentask에는 정상인데 네이버 캘린더에 일부 일정이 누락됐을 때 모든 일정을 CalDAV로 강제 재전송합니다.'
+                              : effectiveSyncMode === 'google_only'
+                                ? '구글에는 정상인데 네이버 등 외부 구독 앱에 일정이 보이지 않을 때, 수정 시각을 갱신해 다시 가져가게 합니다.'
+                                : '구글 캘린더로 모든 일정을 강제 재전송해 누락된 일정을 복구합니다.'}
+                          </p>
+                          {activeProvider === 'google' && effectiveSyncMode === 'google_only' && (
+                            <p className="text-[11px] text-[var(--ct-text-muted)] mt-1">
+                              네이버 캘린더는 구글 구독 갱신 주기에 따라 10~30분 정도 걸릴 수
+                              있습니다.
                             </p>
-                            {activeProvider === 'google' && effectiveSyncMode === 'google_only' && (
-                              <p className="text-[11px] text-emerald-700/80 mt-1.5 leading-relaxed">
-                                네이버 캘린더는 구글 구독 갱신 주기에 따라 10~30분 정도 걸릴 수 있습니다.
-                              </p>
-                            )}
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                forceResend(
-                                  useV2ForActive && activeConn
-                                    ? { connectionId: activeConn.id }
-                                    : {}
-                                )
-                              }
-                              className="mt-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                            >
-                              <ArrowUpFromLine className="w-4 h-4 mr-1.5" /> 전체 일정 다시 보내기
-                            </Button>
-                          </div>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() =>
+                              forceResend(
+                                useV2ForActive && activeConn
+                                  ? { connectionId: activeConn.id }
+                                  : {},
+                              )
+                            }
+                            className="mt-2.5 whitespace-nowrap shrink-0"
+                          >
+                            <ArrowUpFromLine className="size-3.5" />
+                            전체 일정 다시 보내기
+                          </Button>
                         </div>
-                      </div>
+                      </SurfaceWell>
 
                       {/* 기본 대상 캘린더 */}
                       <div
-                        className={`p-4 rounded-2xl border ${
+                        className={cn(
+                          'p-3.5 rounded-[var(--ct-radius-card)] border',
                           unassignedCount > 0
-                            ? 'bg-amber-50 border-amber-200'
-                            : 'bg-slate-50 border-slate-200'
-                        }`}
+                            ? 'border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)]'
+                            : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)]',
+                        )}
                       >
-                        <div className="flex items-start gap-3.5">
-                          <CalendarDays
-                            className={`w-5 h-5 shrink-0 mt-0.5 ${
-                              unassignedCount > 0 ? 'text-amber-500' : 'text-slate-400'
-                            }`}
+                        <div className="flex items-start gap-3">
+                          <UiIcon
+                            name="calendar"
+                            size={16}
+                            className={cn(
+                              'shrink-0 mt-0.5',
+                              unassignedCount > 0
+                                ? 'text-[var(--ct-warning)]'
+                                : 'text-[var(--ct-text-muted)]',
+                            )}
                           />
-                          <div className="flex-1 min-w-0">
-                            <h4 className="font-bold text-slate-900 text-sm sm:text-base">
-                              기본 대상 캘린더 (is_default_write)
-                            </h4>
-                            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                              아래 그룹에 배정되지 않은 카테고리 일정과 미분류 일정이 여기로 저장됩니다.
-                              {unassignedCount > 0 && (
-                                <b className="text-amber-700">
-                                  {' '}
-                                  현재 미배정 카테고리가 {unassignedCount}개 있습니다.
-                                </b>
-                              )}
-                            </p>
+                          <div className="flex-1 min-w-0 space-y-2">
+                            <div>
+                              <h4 className="font-semibold text-[var(--ct-text-primary)] text-[13.5px]">
+                                기본 대상 캘린더 (is_default_write)
+                              </h4>
+                              <p className="text-[12px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
+                                아래 그룹에 배정되지 않은 카테고리 일정과 미분류 일정이 여기로
+                                저장됩니다.
+                                {unassignedCount > 0 && (
+                                  <strong className="text-[var(--ct-warning)] ct-tnum">
+                                    {' '}
+                                    현재 미배정 카테고리가 {unassignedCount}개 있습니다.
+                                  </strong>
+                                )}
+                              </p>
+                            </div>
 
-                            <select
-                              value={actualDefaultCalendarKey}
-                              onChange={(e) => handleChangeDefaultCalendar(e.target.value)}
+                            <Select
+                              value={actualDefaultCalendarKey || undefined}
+                              onValueChange={(value) => {
+                                if (typeof value === 'string' && value) {
+                                  void handleChangeDefaultCalendar(value)
+                                }
+                              }}
                               disabled={isChangingDefault || writableCalendars.length === 0}
-                              className="mt-3 w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 disabled:opacity-50"
                             >
-                              {writableCalendars.length === 0 && (
-                                <option value="">쓰기 가능한 캘린더가 없습니다</option>
-                              )}
-                              {writableCalendars.map((cal) => (
-                                <option key={cal.id} value={cal.id}>
-                                  {cal.summary}
-                                  {cal.primary ? ' (기본)' : ''}
-                                </option>
-                              ))}
-                            </select>
+                              <SelectTrigger className="w-full">
+                                <SelectValue>{actualDefaultCalendarLabel}</SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                {writableCalendars.map((cal) => (
+                                  <SelectItem key={cal.id} value={cal.id}>
+                                    {cal.summary}
+                                    {cal.primary ? ' (기본)' : ''}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
 
                             {effectiveSyncMode === 'google_only' && (
-                              <p className="text-[11px] text-slate-500 mt-2.5 leading-relaxed">
-                                💡 네이버 앱에서 Google 각 캘린더가 체크되어 있어야 일정이 보입니다.
+                              <p className="text-[11px] text-[var(--ct-text-muted)] flex items-center gap-1">
+                                <UiIcon name="help" size={12} />
+                                네이버 앱에서 Google 각 캘린더가 체크되어 있어야 일정이 보입니다.
                               </p>
                             )}
                           </div>
                         </div>
                       </div>
 
-                      {/* 접이식 다중 카테고리 우선순위(위쪽 우선) 패널 */}
+                      {/* 다중 카테고리 우선순위 패널 */}
                       {assignedRoutesForPriorityList.length > 0 && (
-                        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                        <SurfacePanel className="overflow-hidden">
                           <button
                             type="button"
                             onClick={() => setIsPriorityPanelOpen((v) => !v)}
-                            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition-colors"
+                            className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-[var(--ct-bg-hover)] transition-colors"
                           >
-                            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-800">
-                              <ListOrdered className="w-4 h-4 text-indigo-600" />
-                              다중 카테고리 우선순위 (위쪽 우선 · {assignedRoutesForPriorityList.length}개)
+                            <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+                              <UiIcon
+                                name="sliders"
+                                size={14}
+                                className="text-[var(--ct-accent)]"
+                              />
+                              <span>
+                                다중 카테고리 우선순위 (위쪽 우선 ·{' '}
+                                {assignedRoutesForPriorityList.length}개)
+                              </span>
                             </div>
-                            {isPriorityPanelOpen ? (
-                              <ChevronUp className="w-4 h-4 text-slate-400" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4 text-slate-400" />
-                            )}
+                            <UiIcon
+                              name={isPriorityPanelOpen ? 'chevronUp' : 'chevronDown'}
+                              size={14}
+                              className="text-[var(--ct-text-muted)]"
+                            />
                           </button>
 
                           {isPriorityPanelOpen && (
-                            <div className="px-4 pb-4 pt-1 border-t border-slate-100 space-y-1.5">
-                              <p className="text-[11px] text-slate-500 mb-2">
-                                한 일정에 카테고리가 여러 개 지정됐을 때, 번호가 빠른(#1에 가까운) 카테고리의 캘린더가 목적지가 됩니다.
+                            <div className="px-3.5 pb-3.5 pt-2 border-t border-[var(--ct-border-hairline)] space-y-1.5">
+                              <p className="text-[11px] text-[var(--ct-text-muted)] mb-1.5">
+                                한 일정에 카테고리가 여러 개 지정됐을 때, 번호가 빠른(#1에 가까운)
+                                카테고리의 캘린더가 목적지가 됩니다.
                               </p>
                               {assignedRoutesForPriorityList.map((route, idx) => {
                                 const cat = categories.find((c) => c.id === route.categoryId)
-                                const cal = writableCalendars.find((c) => c.id === route.calendarKey)
+                                const cal = writableCalendars.find(
+                                  (c) => c.id === route.calendarKey,
+                                )
                                 if (!cat) return null
                                 return (
-                                  <div
+                                  <SurfaceWell
                                     key={route.categoryId}
-                                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70"
+                                    className="flex items-center justify-between gap-2 px-2.5 py-2"
                                   >
                                     <div className="flex items-center gap-2 min-w-0">
-                                      <span className="text-[11px] font-black text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded">
-                                        #{idx + 1}
-                                      </span>
+                                      <Badge variant="accent">#{idx + 1}</Badge>
                                       <span
-                                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                                        style={{ backgroundColor: cat.hex_color }}
+                                        className="size-2.5 rounded-full shrink-0"
+                                        style={{
+                                          backgroundColor: normalizeCategoryColor(cat.hex_color),
+                                        }}
                                       />
-                                      <span className="text-xs font-bold text-slate-800 truncate">
+                                      <span className="text-[12px] font-semibold text-[var(--ct-text-primary)] truncate">
                                         {cat.name}
                                       </span>
-                                      <span className="text-[11px] text-slate-400 truncate">
+                                      <span className="text-[11px] text-[var(--ct-text-muted)] truncate">
                                         → {cal?.summary || route.calendarKey}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-1 shrink-0">
-                                      <button
+                                      <Button
                                         type="button"
+                                        variant="outline"
+                                        size="icon-xs"
                                         disabled={idx === 0}
                                         onClick={() => movePriorityItem(route.categoryId, -1)}
-                                        className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                                         title="우선순위 올리기"
+                                        aria-label="우선순위 올리기"
                                       >
-                                        <ChevronUp className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
+                                        <UiIcon name="chevronUp" size={12} />
+                                      </Button>
+                                      <Button
                                         type="button"
+                                        variant="outline"
+                                        size="icon-xs"
                                         disabled={idx === assignedRoutesForPriorityList.length - 1}
                                         onClick={() => movePriorityItem(route.categoryId, 1)}
-                                        className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                                         title="우선순위 내리기"
+                                        aria-label="우선순위 내리기"
                                       >
-                                        <ChevronDown className="w-3.5 h-3.5" />
-                                      </button>
+                                        <UiIcon name="chevronDown" size={12} />
+                                      </Button>
                                     </div>
-                                  </div>
+                                  </SurfaceWell>
                                 )
                               })}
                             </div>
                           )}
-                        </div>
+                        </SurfacePanel>
                       )}
 
-                      {/* Capability 분기: Google 새 캘린더 생성 vs Naver 새로고침 안내 */}
-                      <div className="flex flex-wrap items-center justify-between gap-3">
+                      {/* Capability 분기: Google 새 캘린더 생성 vs Naver 새로고침 */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         {!canCreateCalendar && !canEditCalendarMeta ? (
-                          <div className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                          <SurfaceWell className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 text-[12px] text-[var(--ct-text-secondary)]">
                             <span>
-                              새 캘린더 추가·이름·색상 변경은 네이버 캘린더에서 진행한 뒤 새로고침하세요.
+                              새 캘린더 추가·이름·색상 변경은 네이버 캘린더에서 진행한 뒤
+                              새로고침하세요.
                             </span>
                             <Button
+                              type="button"
                               size="sm"
                               variant="outline"
                               disabled={isRefreshingCalendars}
                               onClick={handleRefreshCalendars}
-                              className="shrink-0 font-semibold"
+                              className="whitespace-nowrap shrink-0"
                             >
                               <RefreshCw
-                                className={`w-3.5 h-3.5 mr-1.5 ${
-                                  isRefreshingCalendars ? 'animate-spin' : ''
-                                }`}
+                                className={cn(
+                                  'size-3.5',
+                                  isRefreshingCalendars && 'animate-spin',
+                                )}
                               />
                               캘린더 목록 새로고침
                             </Button>
-                          </div>
+                          </SurfaceWell>
                         ) : (
                           <div className="flex-1 flex justify-end">
                             <Button
+                              type="button"
                               size="sm"
                               onClick={() => {
                                 setNewCalendarName('')
                                 setIsCreateDialogOpen(true)
                               }}
-                              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm rounded-xl px-4 flex items-center gap-1.5 font-semibold"
+                              className="whitespace-nowrap shrink-0"
                             >
-                              <Plus className="w-4 h-4" />
+                              <UiIcon name="plus" size={14} />
                               새 캘린더 그룹 생성
                             </Button>
                           </div>
@@ -1763,7 +1841,7 @@ function AdvancedSyncSettingsModalInner({
                         onDragOver={handleDragOver}
                         onDragEnd={handleDragEnd}
                       >
-                        <div className="grid grid-cols-1 gap-5 pb-6">
+                        <div className="grid grid-cols-1 gap-3.5 pb-4">
                           {writableCalendars.map((cal, idx) => (
                             <DroppableCalendarGroup
                               key={cal.id}
@@ -1780,20 +1858,20 @@ function AdvancedSyncSettingsModalInner({
                               }
                               onUpdateCalendarMeta={async (
                                 summary?: string,
-                                backgroundColor?: string
+                                backgroundColor?: string,
                               ) => {
                                 if (useV2ForActive && activeConn) {
                                   await updateGoogleCalendarMetaV2Action(
                                     activeConn.id,
                                     cal.id,
                                     summary,
-                                    backgroundColor
+                                    backgroundColor,
                                   )
                                 } else {
                                   await updateGoogleCalendarMetaAction(
                                     cal.id,
                                     summary,
-                                    backgroundColor
+                                    backgroundColor,
                                   )
                                 }
                                 setLocalCalendarList((prev) =>
@@ -1806,8 +1884,8 @@ function AdvancedSyncSettingsModalInner({
                                             ? { backgroundColor }
                                             : {}),
                                         }
-                                      : item
-                                  )
+                                      : item,
+                                  ),
                                 )
                               }}
                               onRequestDelete={() => setDeleteCalendarTarget(cal)}
@@ -1817,7 +1895,7 @@ function AdvancedSyncSettingsModalInner({
                           <DroppableCalendarGroup
                             calendar={{
                               id: 'unassigned',
-                              summary: '🚫 미배정 카테고리 (기본 대상 캘린더로 이동)',
+                              summary: '미배정 카테고리 (기본 대상 캘린더로 이동)',
                               primary: false,
                               isWritable: true,
                             }}
@@ -1835,7 +1913,7 @@ function AdvancedSyncSettingsModalInner({
 
                         <DragOverlay
                           dropAnimation={{
-                            duration: 250,
+                            duration: 220,
                             easing: 'ease',
                             sideEffects: defaultDropAnimationSideEffects({
                               styles: { active: { opacity: '0.4' } },
@@ -1843,13 +1921,21 @@ function AdvancedSyncSettingsModalInner({
                           }}
                         >
                           {activeDragItem ? (
-                            <div className="bg-white border-2 border-indigo-500 shadow-2xl rounded-xl p-3 flex items-center gap-3 w-full sm:w-[300px] scale-105 cursor-grabbing pointer-events-none">
-                              <GripVertical className="w-5 h-5 text-indigo-400" />
-                              <div
-                                className="w-3 h-3 rounded-full"
-                                style={{ backgroundColor: activeDragItem.hex_color }}
+                            <div className="bg-[var(--ct-bg-elevated)] border-2 border-[var(--ct-accent)] shadow-[var(--ct-shadow-modal)] rounded-[var(--ct-radius-card)] p-2.5 flex items-center gap-2.5 w-full sm:w-[280px] cursor-grabbing pointer-events-none">
+                              <UiIcon
+                                name="grip"
+                                size={15}
+                                className="text-[var(--ct-accent)] shrink-0"
                               />
-                              <span className="font-bold text-slate-800 text-sm truncate">
+                              <div
+                                className="size-3 rounded-full shrink-0"
+                                style={{
+                                  backgroundColor: normalizeCategoryColor(
+                                    activeDragItem.hex_color,
+                                  ),
+                                }}
+                              />
+                              <span className="font-semibold text-[var(--ct-text-primary)] text-[13px] truncate">
                                 {activeDragItem.name}
                               </span>
                             </div>
@@ -1857,28 +1943,26 @@ function AdvancedSyncSettingsModalInner({
                         </DragOverlay>
                       </DndContext>
 
-                      {/* 읽기 전용 캘린더 목록 안내 (드롭 불가) */}
                       {readOnlyCalendars.length > 0 && (
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2">
-                          <div className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
-                            <Lock className="w-3.5 h-3.5" />
+                        <SurfaceWell className="p-3.5 space-y-2">
+                          <div className="text-[12px] font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5">
+                            <UiIcon name="lock" size={13} />
                             읽기 전용 구독 캘린더 (내보내기·드롭 제외됨)
                           </div>
-                          <div className="flex flex-wrap gap-2">
+                          <div className="flex flex-wrap gap-1.5">
                             {readOnlyCalendars.map((c) => (
-                              <span
-                                key={c.id}
-                                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600"
-                              >
+                              <Badge key={c.id} variant="neutral">
                                 <span
-                                  className="w-2 h-2 rounded-full"
-                                  style={{ backgroundColor: c.backgroundColor || '#94a3b8' }}
+                                  className="size-2 rounded-full"
+                                  style={{
+                                    backgroundColor: normalizeCategoryColor(c.backgroundColor),
+                                  }}
                                 />
                                 {c.summary}
-                              </span>
+                              </Badge>
                             ))}
                           </div>
-                        </div>
+                        </SurfaceWell>
                       )}
                     </motion.div>
                   )}
@@ -1887,69 +1971,87 @@ function AdvancedSyncSettingsModalInner({
                   {activeTab === 'danger' && (
                     <motion.div
                       key={`danger-${activeProvider}`}
-                      initial={{ opacity: 0, x: 8 }}
+                      initial={{ opacity: 0, x: 6 }}
                       animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -8 }}
-                      className="space-y-6"
+                      exit={{ opacity: 0, x: -6 }}
+                      className="space-y-4"
                     >
                       {activeProvider === 'google' ? (
                         <>
-                          <div className="bg-red-50 border border-red-200 p-5 sm:p-6 rounded-3xl">
-                            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-                              <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center shrink-0">
-                                <Trash2 className="w-6 h-6 text-red-600" />
+                          <div className="rounded-[var(--ct-radius-panel)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-4 sm:p-5">
+                            <div className="flex flex-col sm:flex-row sm:items-start gap-3.5">
+                              <div className="size-10 rounded-[var(--ct-radius-card)] bg-[var(--ct-bg-canvas)] border border-[var(--ct-border-hairline)] flex items-center justify-center shrink-0 text-[var(--ct-danger)]">
+                                <UiIcon name="trash" size={18} />
                               </div>
-                              <div>
-                                <h3 className="text-lg font-bold text-red-900 mb-2">
+                              <div className="space-y-2">
+                                <h3 className="text-[14.5px] font-semibold text-[var(--ct-danger)]">
                                   Google 동기화 데이터 일괄 초기화
                                 </h3>
-                                <p className="text-sm text-red-800 mb-4 leading-relaxed">
-                                  구글 계정 연동은 유지한 상태에서, Calentask를 통해 구글 캘린더로 넘어간 모든 일정 데이터만 삭제합니다.
+                                <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                                  구글 계정 연동은 유지한 상태에서, Calentask를 통해 구글 캘린더로
+                                  넘어간 모든 일정 데이터만 삭제합니다.
                                 </p>
                                 <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
                                   onClick={() => setIsClearConfirmOpen(true)}
                                   disabled={isClearing}
-                                  className="bg-red-600 hover:bg-red-700 text-white w-full sm:w-auto"
+                                  className="whitespace-nowrap shrink-0"
                                 >
-                                  {isClearing ? '초기화 중...' : 'Google 동기화 일정 모두 지우기'}
+                                  {isClearing
+                                    ? '초기화 중…'
+                                    : 'Google 동기화 일정 모두 지우기'}
                                 </Button>
                               </div>
                             </div>
                           </div>
 
-                          <div className="bg-amber-50 border border-amber-200 p-5 rounded-2xl flex items-start gap-4">
-                            <AlertTriangle className="w-6 h-6 text-amber-500 shrink-0 mt-0.5" />
-                            <div className="flex-1 min-w-0">
-                              <h3 className="text-lg font-bold text-amber-900 mb-2">
+                          <div className="rounded-[var(--ct-radius-panel)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-4 sm:p-5 flex items-start gap-3.5">
+                            <div className="size-10 rounded-[var(--ct-radius-card)] bg-[var(--ct-bg-canvas)] border border-[var(--ct-border-hairline)] flex items-center justify-center shrink-0 text-[var(--ct-warning)]">
+                              <UiIcon name="alert" size={18} />
+                            </div>
+                            <div className="flex-1 min-w-0 space-y-2">
+                              <h3 className="text-[14.5px] font-semibold text-[var(--ct-warning)]">
                                 Google 중복 사본 정리
                               </h3>
-                              <p className="text-sm text-amber-800 mb-4 leading-relaxed">
-                                같은 일정이 구글 캘린더에 여러 개 보일 때만 사용하세요. 평소 동기화는 안전을 위해 구글 이벤트를 자동 삭제하지 않습니다.
+                              <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                                같은 일정이 구글 캘린더에 여러 개 보일 때만 사용하세요. 평소
+                                동기화는 안전을 위해 구글 이벤트를 자동 삭제하지 않습니다.
                                 {effectiveSyncMode === 'google_only' && (
-                                  <b> 네이버 등 Google을 구독 중인 외부 앱에서도 이 삭제가 반영됩니다.</b>
+                                  <strong className="text-[var(--ct-text-primary)]">
+                                    {' '}
+                                    네이버 등 Google을 구독 중인 외부 앱에서도 이 삭제가 반영됩니다.
+                                  </strong>
                                 )}
                               </p>
                               <Button
+                                type="button"
                                 onClick={() => setIsReconcileConfirmOpen(true)}
                                 disabled={isReconciling}
                                 variant="outline"
-                                className="border-amber-300 text-amber-800 hover:bg-amber-100 w-full sm:w-auto"
+                                size="sm"
+                                className="whitespace-nowrap shrink-0"
                               >
-                                {isReconciling ? '정리 중...' : '중복 사본 정리하기'}
+                                {isReconciling ? '정리 중…' : '중복 사본 정리하기'}
                               </Button>
                             </div>
                           </div>
                         </>
                       ) : (
-                        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-6 space-y-3">
-                          <h3 className="text-base font-extrabold text-amber-950 flex items-center gap-2">
-                            <AlertTriangle className="w-5 h-5 text-amber-600" />
+                        <div className="rounded-[var(--ct-radius-panel)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-5 space-y-2">
+                          <h3 className="text-[14.5px] font-semibold text-[var(--ct-warning)] flex items-center gap-2">
+                            <UiIcon name="alert" size={16} />
                             Naver CalDAV 연결 및 사본 관리
                           </h3>
-                          <p className="text-xs sm:text-sm text-amber-900 leading-relaxed">
+                          <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
                             네이버 캘린더와의 전체 연결 해지(또는 내보낸 일정 일괄 정리)는{' '}
-                            <b>외부 캘린더 연동 허브 → Naver 카드 → 연결 해제 ▾</b>에서 안전하게 실행할 수 있습니다.
-                            특정 일정만 연결을 끊거나 재전송하려면 <b>히스토리 관리</b> 탭을 이용하세요.
+                            <strong className="text-[var(--ct-text-primary)]">
+                              외부 캘린더 연동 허브 → Naver 카드 → 연결 해제
+                            </strong>
+                            에서 안전하게 실행할 수 있습니다. 특정 일정만 연결을 끊거나 재전송하려면{' '}
+                            <strong className="text-[var(--ct-text-primary)]">히스토리 관리</strong>{' '}
+                            탭을 이용하세요.
                           </p>
                         </div>
                       )}
@@ -1960,26 +2062,31 @@ function AdvancedSyncSettingsModalInner({
             </div>
           </div>
 
-          {/* 하단 액션 바 (whitespace-nowrap 제거, 모바일 줄바꿈 허용) */}
-          <div className="flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 py-3.5 border-t border-slate-200/60 bg-slate-50/85 gap-3 shrink-0">
-            <div className="flex items-center justify-center sm:justify-start gap-2 text-xs text-slate-500 font-medium w-full sm:w-auto text-center sm:text-left">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+          {/* 하단 액션 바 */}
+          <div className="flex flex-col sm:flex-row items-center justify-between px-4 sm:px-5 py-3 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] gap-2.5 shrink-0">
+            <div className="flex items-center justify-center sm:justify-start gap-2 text-[11.5px] text-[var(--ct-text-muted)] font-medium w-full sm:w-auto">
+              <span className="size-2 rounded-full bg-[var(--ct-success)] shrink-0" />
               <span>변경한 모든 설정은 실시간으로 자동 저장됩니다.</span>
             </div>
-            <div className="flex items-center gap-2.5 w-full sm:w-auto">
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
               <Button
+                type="button"
                 variant="outline"
+                size="sm"
                 onClick={onClose}
-                className="flex-1 sm:flex-none border-slate-200 text-slate-600 hover:bg-slate-100"
+                className="flex-1 sm:flex-none whitespace-nowrap shrink-0"
               >
                 닫기
               </Button>
               {onStartSync && isActiveConnected && (
                 <Button
+                  type="button"
+                  size="sm"
                   onClick={onStartSync}
-                  className="flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                  className="flex-1 sm:flex-none whitespace-nowrap shrink-0"
                 >
-                  🚀 지금 동기화 시작하기
+                  <UiIcon name="refresh" size={13} />
+                  지금 동기화 시작하기
                 </Button>
               )}
             </div>
@@ -1992,59 +2099,81 @@ function AdvancedSyncSettingsModalInner({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md"
+                className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-[var(--ct-bg-backdrop)] backdrop-blur-sm"
               >
                 <motion.div
-                  initial={{ scale: 0.94, y: 12 }}
+                  initial={{ scale: 0.96, y: 8 }}
                   animate={{ scale: 1, y: 0 }}
-                  exit={{ scale: 0.94, y: 12 }}
-                  className="bg-white rounded-3xl shadow-2xl p-6 sm:p-7 max-w-md w-full border border-indigo-100 space-y-5"
+                  exit={{ scale: 0.96, y: 8 }}
+                  className="ct-modal-surface rounded-[var(--ct-radius-panel)] p-6 max-w-md w-full space-y-4"
                 >
-                  <div className="w-12 h-12 bg-indigo-100 rounded-2xl flex items-center justify-center mx-auto text-indigo-600">
-                    <ArrowRightLeft className="w-6 h-6" />
+                  <div className="size-11 bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] rounded-[var(--ct-radius-card)] flex items-center justify-center mx-auto text-[var(--ct-accent)]">
+                    <ArrowRightLeft className="size-5" />
                   </div>
-                  <div className="text-center space-y-2">
-                    <h3 className="text-lg font-extrabold text-slate-900">기존 일정 캘린더 이동</h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  <div className="text-center space-y-1.5">
+                    <h3 className="text-[15.5px] font-semibold text-[var(--ct-text-primary)]">
+                      기존 일정 캘린더 이동
+                    </h3>
+                    <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
                       {migrationPrompt.count !== null ? (
                         <>
-                          기존 일정 <b>{migrationPrompt.count}건</b>이{' '}
-                          <b>[{migrationPrompt.oldName}]</b> → <b>[{migrationPrompt.newName}]</b>{' '}
+                          기존 일정{' '}
+                          <strong className="ct-tnum text-[var(--ct-text-primary)]">
+                            {migrationPrompt.count}건
+                          </strong>
+                          이{' '}
+                          <strong className="text-[var(--ct-text-primary)]">
+                            [{migrationPrompt.oldName}]
+                          </strong>{' '}
+                          →{' '}
+                          <strong className="text-[var(--ct-text-primary)]">
+                            [{migrationPrompt.newName}]
+                          </strong>{' '}
                           캘린더로 이동 대상입니다. 어떻게 반영할까요?
                         </>
                       ) : (
                         <>
-                          <b>[{migrationPrompt.oldName}]</b>에서 <b>[{migrationPrompt.newName}]</b>
-                          (으)로 라우팅이 바뀌었습니다. 기존에 동기화된 일정도 새 캘린더로 옮길까요?
+                          <strong className="text-[var(--ct-text-primary)]">
+                            [{migrationPrompt.oldName}]
+                          </strong>
+                          에서{' '}
+                          <strong className="text-[var(--ct-text-primary)]">
+                            [{migrationPrompt.newName}]
+                          </strong>
+                          (으)로 라우팅이 바뀌었습니다. 기존에 동기화된 일정도 새 캘린더로
+                          옮길까요?
                         </>
                       )}
                     </p>
                   </div>
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-2">
                     <Button
+                      type="button"
                       onClick={() => handleMigrationChoice('move')}
                       disabled={isMigrating}
-                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white h-11 rounded-xl font-bold"
+                      className="w-full whitespace-nowrap shrink-0"
                     >
                       {isMigrating
-                        ? '이동 준비 중...'
+                        ? '이동 준비 중…'
                         : migrationPrompt.count !== null
                           ? `네, 기존 ${migrationPrompt.count}건도 이동`
                           : '네, 기존 일정도 이동'}
                     </Button>
                     <Button
+                      type="button"
                       variant="outline"
                       disabled={isMigrating}
                       onClick={() => handleMigrationChoice('future_only')}
-                      className="w-full h-11 rounded-xl font-semibold border-slate-200 text-slate-700"
+                      className="w-full whitespace-nowrap shrink-0"
                     >
                       아니오, 새 일정부터 적용
                     </Button>
                     <Button
+                      type="button"
                       variant="ghost"
                       disabled={isMigrating}
                       onClick={() => handleMigrationChoice('cancel')}
-                      className="w-full h-10 rounded-xl font-semibold text-slate-500"
+                      className="w-full whitespace-nowrap shrink-0"
                     >
                       취소 (원래 위치로)
                     </Button>
@@ -2056,12 +2185,12 @@ function AdvancedSyncSettingsModalInner({
         </motion.div>
       </div>
 
-      {/* Google 새 캘린더 생성 Dialog (prompt 대체) */}
+      {/* Google 새 캘린더 생성 Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>새 Google 캘린더 생성</DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription>
               Google 계정에 새 서브 캘린더를 추가합니다.
             </DialogDescription>
           </DialogHeader>
@@ -2076,135 +2205,88 @@ function AdvancedSyncSettingsModalInner({
               }
             }}
           />
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsCreateDialogOpen(false)}
+              className="whitespace-nowrap shrink-0"
+            >
               취소
             </Button>
             <Button
+              type="button"
               disabled={isCreatingCalendar || !newCalendarName.trim()}
               onClick={handleCreateCalendarSubmit}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+              className="whitespace-nowrap shrink-0"
             >
-              {isCreatingCalendar ? '생성 중...' : '생성'}
+              {isCreatingCalendar ? '생성 중…' : '생성'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* mirror_suspect 활성화 경고 Dialog */}
-      <Dialog
+      {/* mirror_suspect 활성화 경고 */}
+      <ConfirmAlertDialog
         open={mirrorConfirmCal !== null}
         onOpenChange={(open) => {
           if (!open) setMirrorConfirmCal(null)
         }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-amber-900">
-              <AlertTriangle className="w-5 h-5 text-amber-500" />
-              외부 구독(미러) 캘린더 확인
-            </DialogTitle>
-            <DialogDescription className="text-xs sm:text-sm pt-1 leading-relaxed">
-              <b>{mirrorConfirmCal?.summary}</b> 캘린더는 다른 외부 캘린더(Google 등)를 구독 중인 캘린더로 보입니다.
-              동기화를 켜면 이미 연결된 일정이 중복으로 유입될 수 있습니다. 그래도 활성화할까요?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setMirrorConfirmCal(null)}>
-              취소
-            </Button>
-            <Button
-              className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
-              onClick={async () => {
-                const target = mirrorConfirmCal
-                setMirrorConfirmCal(null)
-                if (target) await handleToggleCalendarSyncRole(target, true)
-              }}
-            >
-              감수하고 활성화
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title="외부 구독(미러) 캘린더 확인"
+        description={
+          mirrorConfirmCal
+            ? `'${mirrorConfirmCal.summary}' 캘린더는 다른 외부 캘린더(Google 등)를 구독 중인 캘린더로 보입니다. 동기화를 켜면 이미 연결된 일정이 중복으로 유입될 수 있습니다. 그래도 활성화할까요?`
+            : undefined
+        }
+        confirmLabel="감수하고 활성화"
+        onConfirm={async () => {
+          const target = mirrorConfirmCal
+          setMirrorConfirmCal(null)
+          if (target) await handleToggleCalendarSyncRole(target, true)
+        }}
+      />
 
-      {/* Google 캘린더 삭제 확인 Dialog */}
-      <Dialog
+      {/* Google 캘린더 삭제 확인 */}
+      <ConfirmAlertDialog
         open={deleteCalendarTarget !== null}
         onOpenChange={(open) => {
           if (!open) setDeleteCalendarTarget(null)
         }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>캘린더 영구 삭제</DialogTitle>
-            <DialogDescription className="text-xs sm:text-sm pt-1 leading-relaxed">
-              &lsquo;{deleteCalendarTarget?.summary}&rsquo; 캘린더를 Google에서 영구 삭제합니다.
-              배정된 카테고리는 미배정 상태로 전환됩니다.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setDeleteCalendarTarget(null)}>
-              취소
-            </Button>
-            <Button
-              onClick={handleDeleteCalendarGroupConfirm}
-              className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
-            >
-              영구 삭제
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title="캘린더 영구 삭제"
+        description={
+          deleteCalendarTarget
+            ? `'${deleteCalendarTarget.summary}' 캘린더를 Google에서 영구 삭제합니다. 배정된 카테고리는 미배정 상태로 전환됩니다.`
+            : undefined
+        }
+        confirmLabel="영구 삭제"
+        destructive
+        onConfirm={handleDeleteCalendarGroupConfirm}
+      />
 
-      {/* Google 전체 데이터 초기화 확인 Dialog */}
-      <Dialog open={isClearConfirmOpen} onOpenChange={setIsClearConfirmOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-rose-900">Google 동기화 일정 일괄 삭제</DialogTitle>
-            <DialogDescription className="text-xs sm:text-sm pt-1 leading-relaxed">
-              Google 캘린더로 동기화된 모든 Calentask 일정을 삭제합니다. 이 작업은 되돌릴 수 없습니다.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setIsClearConfirmOpen(false)}>
-              취소
-            </Button>
-            <Button
-              disabled={isClearing}
-              onClick={handleClearDataConfirm}
-              className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
-            >
-              {isClearing ? '삭제 중...' : '모두 삭제'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Google 전체 데이터 초기화 확인 */}
+      <ConfirmAlertDialog
+        open={isClearConfirmOpen}
+        onOpenChange={setIsClearConfirmOpen}
+        title="Google 동기화 일정 일괄 삭제"
+        description="Google 캘린더로 동기화된 모든 Calentask 일정을 삭제합니다. 이 작업은 되돌릴 수 없습니다."
+        confirmLabel={isClearing ? '삭제 중…' : '모두 삭제'}
+        destructive
+        onConfirm={handleClearDataConfirm}
+      />
 
-      {/* Google 중복 사본 정리 확인 Dialog */}
-      <Dialog open={isReconcileConfirmOpen} onOpenChange={setIsReconcileConfirmOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Google 중복 사본 정리</DialogTitle>
-            <DialogDescription className="text-xs sm:text-sm pt-1 leading-relaxed">
-              구글 캘린더에 남아 있는 중복 사본 1회 최대 20건을 정리합니다.
-              {effectiveSyncMode === 'google_only' &&
-                ' 네이버 등 Google을 구독 중인 외부 캘린더에도 이 삭제가 그대로 반영됩니다.'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setIsReconcileConfirmOpen(false)}>
-              취소
-            </Button>
-            <Button
-              disabled={isReconciling}
-              onClick={handleReconcileDuplicatesConfirm}
-              className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
-            >
-              {isReconciling ? '정리 중...' : '정리 실행'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Google 중복 사본 정리 확인 */}
+      <ConfirmAlertDialog
+        open={isReconcileConfirmOpen}
+        onOpenChange={setIsReconcileConfirmOpen}
+        title="Google 중복 사본 정리"
+        description={`구글 캘린더에 남아 있는 중복 사본 1회 최대 20건을 정리합니다.${
+          effectiveSyncMode === 'google_only'
+            ? ' 네이버 등 Google을 구독 중인 외부 캘린더에도 이 삭제가 그대로 반영됩니다.'
+            : ''
+        }`}
+        confirmLabel={isReconciling ? '정리 중…' : '정리 실행'}
+        onConfirm={handleReconcileDuplicatesConfirm}
+      />
     </AnimatePresence>
   )
 }
@@ -2259,37 +2341,37 @@ function DroppableCalendarGroup({
   return (
     <div
       ref={setNodeRef}
-      className={`relative rounded-3xl border-2 transition-all duration-300 flex flex-col ${
-        isOver ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-200/60 bg-slate-50/30'
-      }`}
+      className={cn(
+        'relative rounded-[var(--ct-radius-panel)] border transition-colors flex flex-col overflow-hidden',
+        isOver
+          ? 'border-[var(--ct-accent)] bg-[var(--ct-accent-soft)]'
+          : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)]',
+      )}
     >
-      <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 border-b border-slate-200/50 bg-white/75 rounded-t-[1.3rem] gap-2">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-slate-100">
+      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="size-7 rounded-[var(--ct-radius-control)] flex items-center justify-center shrink-0 bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)]">
             {isUnassigned ? (
-              <FolderTree className="w-4 h-4 text-slate-400" />
+              <UiIcon name="folder" size={14} className="text-[var(--ct-text-muted)]" />
             ) : (
               <div
-                className="w-4 h-4 rounded-full shadow-sm"
-                style={{ backgroundColor: calendar.backgroundColor || '#6366f1' }}
+                className="size-3.5 rounded-full border border-[var(--ct-border-strong)]"
+                style={{ backgroundColor: normalizeCategoryColor(calendar.backgroundColor) }}
               />
             )}
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span
-                className={`font-extrabold text-sm sm:text-base truncate ${
-                  isUnassigned ? 'text-slate-500' : 'text-slate-800'
-                }`}
-              >
-                {calendar.summary}
-              </span>
-              {calendar.isDefaultWrite && !isUnassigned && (
-                <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded shrink-0">
-                  기본 쓰기
-                </span>
+          <div className="min-w-0 flex items-center gap-2">
+            <span
+              className={cn(
+                'font-semibold text-[13.5px] truncate',
+                isUnassigned ? 'text-[var(--ct-text-muted)]' : 'text-[var(--ct-text-primary)]',
               )}
-            </div>
+            >
+              {calendar.summary}
+            </span>
+            {calendar.isDefaultWrite && !isUnassigned && (
+              <Badge variant="success">기본 쓰기</Badge>
+            )}
           </div>
         </div>
 
@@ -2297,24 +2379,28 @@ function DroppableCalendarGroup({
           <div className="flex items-center gap-1 shrink-0">
             {onMoveCalendar && (
               <>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   disabled={!canMoveUp}
                   onClick={() => onMoveCalendar(-1)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30"
                   title="캘린더 우선순위 위로"
+                  aria-label="캘린더 우선순위 위로"
                 >
-                  <ChevronUp className="w-4 h-4" />
-                </button>
-                <button
+                  <UiIcon name="chevronUp" size={14} />
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   disabled={!canMoveDown}
                   onClick={() => onMoveCalendar(1)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30"
                   title="캘린더 우선순위 아래로"
+                  aria-label="캘린더 우선순위 아래로"
                 >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
+                  <UiIcon name="chevronDown" size={14} />
+                </Button>
               </>
             )}
 
@@ -2328,27 +2414,29 @@ function DroppableCalendarGroup({
               >
                 <PopoverTrigger
                   render={
-                    <button
+                    <Button
                       type="button"
-                      className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                      variant="ghost"
+                      size="icon-xs"
                       title="캘린더 이름·색상 변경"
+                      aria-label="캘린더 이름 및 색상 변경"
                     />
                   }
                 >
-                  <Settings2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <UiIcon name="settings" size={14} />
                 </PopoverTrigger>
-                <PopoverContent align="end" className="w-64 p-4 space-y-3">
+                <PopoverContent align="end" className="w-64 p-3.5 space-y-3">
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+                    <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
                       <span>캘린더 이름</span>
                       {updateStatus === 'syncing' && (
-                        <span className="text-indigo-500 flex items-center gap-1">
-                          <RefreshCw className="w-3 h-3 animate-spin" /> 저장 중
+                        <span className="text-[var(--ct-accent)] flex items-center gap-1">
+                          <RefreshCw className="size-3 animate-spin" /> 저장 중
                         </span>
                       )}
                       {updateStatus === 'success' && (
-                        <span className="text-emerald-600 flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" /> 저장됨
+                        <span className="text-[var(--ct-success)] flex items-center gap-1">
+                          <UiIcon name="checkCircle" size={12} /> 저장됨
                         </span>
                       )}
                     </div>
@@ -2356,47 +2444,56 @@ function DroppableCalendarGroup({
                       <Input
                         value={editSummary}
                         onChange={(e) => setEditSummary(e.target.value)}
-                        className="h-8 text-xs"
+                        className="h-7 text-[12px]"
                       />
                       <Button
-                        size="sm"
-                        className="h-8 text-xs"
+                        type="button"
+                        size="xs"
                         onClick={() => handleSaveMeta()}
                         disabled={updateStatus === 'syncing'}
+                        className="whitespace-nowrap shrink-0"
                       >
                         저장
                       </Button>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    {GOOGLE_COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className={`w-6 h-6 rounded-full border border-black/10 transition-all ${
-                          calendar.backgroundColor === c.hex ||
-                          (!calendar.backgroundColor && c.hex === '#6366f1')
-                            ? 'ring-2 ring-offset-2 ring-indigo-500 scale-110'
-                            : 'hover:scale-110 opacity-75 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: c.hex }}
-                        onClick={() => handleSaveMeta(c.hex)}
-                      />
-                    ))}
+                  <div className="flex flex-wrap gap-1.5">
+                    {GOOGLE_COLORS.map((c) => {
+                      const active =
+                        calendar.backgroundColor === c.hex ||
+                        (!calendar.backgroundColor && c.hex === DEFAULT_CATEGORY_HEX)
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-label={c.name}
+                          className={cn(
+                            'size-5 rounded-full border border-[var(--ct-border-strong)] transition-transform',
+                            active
+                              ? 'ring-2 ring-offset-2 ring-[var(--ct-accent)] ring-offset-[var(--ct-bg-elevated)] scale-110'
+                              : 'hover:scale-110 opacity-80 hover:opacity-100',
+                          )}
+                          style={{ backgroundColor: c.hex }}
+                          onClick={() => handleSaveMeta(c.hex)}
+                        />
+                      )
+                    })}
                   </div>
 
                   {!calendar.primary && onRequestDelete && (
                     <Button
-                      variant="ghost"
+                      type="button"
+                      variant="destructive"
                       size="sm"
-                      className="w-full text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                      className="w-full whitespace-nowrap shrink-0"
                       onClick={() => {
                         setIsOpenPopover(false)
                         onRequestDelete()
                       }}
                     >
-                      <Trash2 className="w-4 h-4 mr-1.5" /> 캘린더 삭제
+                      <UiIcon name="trash" size={13} />
+                      캘린더 삭제
                     </Button>
                   )}
                 </PopoverContent>
@@ -2406,13 +2503,13 @@ function DroppableCalendarGroup({
         )}
       </div>
 
-      <div className="p-2.5 sm:p-4 min-h-[76px] flex flex-col gap-2">
+      <div className="p-2.5 min-h-[72px] flex flex-col gap-1.5">
         <SortableContext
           items={categories.map((c) => `cat_${c.id}`)}
           strategy={verticalListSortingStrategy}
         >
           {categories.length === 0 ? (
-            <div className="text-center text-slate-400 text-xs sm:text-sm py-6 border-2 border-dashed border-slate-200 rounded-2xl">
+            <div className="text-center text-[var(--ct-text-muted)] text-[12px] py-5 border border-dashed border-[var(--ct-border-strong)] rounded-[var(--ct-radius-card)]">
               여기로 카테고리를 드래그해 배치하세요
             </div>
           ) : (
@@ -2449,36 +2546,33 @@ function SortableCategory({
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.4 : 1,
+    opacity: isDragging ? 0.45 : 1,
   }
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center justify-between gap-2 p-2.5 sm:p-3 bg-white border rounded-xl min-w-0 relative z-10 ${
+      className={cn(
+        'flex items-center justify-between gap-2 p-2.5 bg-[var(--ct-bg-canvas)] border rounded-[var(--ct-radius-control)] min-w-0 relative z-10',
         isDragging
-          ? 'shadow-inner border-dashed bg-slate-50/80 z-20'
-          : 'shadow-sm hover:border-indigo-200 hover:shadow-md transition-shadow'
-      }`}
+          ? 'border-dashed border-[var(--ct-accent)] bg-[var(--ct-bg-well)] z-20'
+          : 'border-[var(--ct-border-hairline)] hover:border-[var(--ct-border-strong)] transition-colors',
+      )}
     >
-      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
         <div
           {...listeners}
           {...attributes}
-          className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-indigo-400 transition-colors touch-none shrink-0 p-1"
+          className="cursor-grab active:cursor-grabbing text-[var(--ct-text-muted)] hover:text-[var(--ct-accent)] transition-colors touch-none shrink-0 p-0.5"
         >
-          <GripVertical className="w-4 h-4 sm:w-5 sm:h-5" />
+          <UiIcon name="grip" size={15} />
         </div>
-        {typeof priorityRank === 'number' && (
-          <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
-            #{priorityRank}
-          </span>
-        )}
+        {typeof priorityRank === 'number' && <Badge variant="accent">#{priorityRank}</Badge>}
         <div
-          className="w-3 h-3 rounded-full shrink-0"
-          style={{ backgroundColor: category.hex_color }}
+          className="size-3 rounded-full shrink-0 border border-[var(--ct-border-strong)]"
+          style={{ backgroundColor: normalizeCategoryColor(category.hex_color) }}
         />
-        <span className="font-bold text-xs sm:text-sm text-slate-700 truncate">
+        <span className="font-semibold text-[12.5px] text-[var(--ct-text-primary)] truncate">
           {category.name}
         </span>
       </div>
@@ -2491,20 +2585,21 @@ function SortableCategory({
             ? "외부 캘린더에 제목·메모를 숨기고 '바쁨(Private)'으로만 전송합니다"
             : '제목과 메모를 그대로 외부 캘린더에 공개 전송합니다'
         }
-        className={`inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[44px] px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors shrink-0 ${
+        className={cn(
+          'inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-[var(--ct-radius-control)] text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0',
           isPrivate
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-        }`}
+            ? 'bg-[var(--ct-success-soft)] border-[var(--ct-border-hairline)] text-[var(--ct-success)]'
+            : 'bg-[var(--ct-bg-well)] border-[var(--ct-border-hairline)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
+        )}
       >
         {isPrivate ? (
           <>
-            <Lock className="w-3.5 h-3.5" />
+            <UiIcon name="lock" size={12} />
             <span>바쁨으로 숨김</span>
           </>
         ) : (
           <>
-            <Unlock className="w-3.5 h-3.5" />
+            <Unlock className="size-3" />
             <span>공개</span>
           </>
         )}
@@ -2528,21 +2623,24 @@ function TabButton({
 }) {
   const activeClasses =
     variant === 'danger'
-      ? 'bg-red-100 text-red-700 border-red-200 shadow-sm'
-      : 'bg-white text-indigo-700 font-bold border-slate-200 shadow-sm'
+      ? 'bg-[var(--ct-danger-soft)] text-[var(--ct-danger)] border-[var(--ct-border-hairline)]'
+      : 'bg-[var(--ct-bg-elevated)] text-[var(--ct-text-primary)] border-[var(--ct-border-hairline)] shadow-[var(--ct-shadow-xs)]'
   const inactiveClasses =
     variant === 'danger'
-      ? 'text-red-500 hover:bg-red-50 border-transparent'
-      : 'text-slate-500 hover:bg-slate-100 border-transparent'
+      ? 'text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] border-transparent'
+      : 'text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] border-transparent'
+
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`w-full flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2.5 px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border transition-all text-xs sm:text-sm ${
-        active ? activeClasses : inactiveClasses
-      }`}
+      className={cn(
+        'w-full flex items-center justify-center sm:justify-start gap-2 px-2.5 py-2 rounded-[var(--ct-radius-control)] border transition-colors text-[12.5px]',
+        active ? activeClasses : inactiveClasses,
+      )}
     >
       <span className="shrink-0">{icon}</span>
-      <span className={`truncate ${active ? 'font-bold' : 'font-medium'}`}>{label}</span>
+      <span className={cn('truncate', active ? 'font-semibold' : 'font-medium')}>{label}</span>
     </button>
   )
 }
@@ -2561,29 +2659,38 @@ function RadioOption({
   desc: string
 }) {
   return (
-    <div
+    <button
+      type="button"
       onClick={onClick}
-      className={`flex items-start gap-3.5 p-3.5 sm:p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+      className={cn(
+        'w-full flex items-start gap-3 p-3.5 rounded-[var(--ct-radius-card)] border text-left transition-colors',
         selected
-          ? 'border-indigo-500 bg-indigo-50/50 shadow-[0_0_15px_-3px_rgba(99,102,241,0.2)]'
-          : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
-      }`}
+          ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)]'
+          : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] hover:bg-[var(--ct-bg-hover)]',
+      )}
     >
       <div
-        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-          selected ? 'border-indigo-600' : 'border-slate-300'
-        }`}
+        className={cn(
+          'size-4 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 transition-colors',
+          selected ? 'border-[var(--ct-accent)]' : 'border-[var(--ct-border-strong)]',
+        )}
       >
-        {selected && <div className="w-2.5 h-2.5 bg-indigo-600 rounded-full" />}
+        {selected && <div className="size-2 bg-[var(--ct-accent)] rounded-full" />}
       </div>
       <div className="flex-1 min-w-0">
-        <h4 className={`font-bold text-sm sm:text-base flex items-center gap-2 ${selected ? 'text-indigo-900' : 'text-slate-700'}`}>
-          {icon} {title}
+        <h4
+          className={cn(
+            'font-semibold text-[13.5px] flex items-center gap-1.5',
+            selected ? 'text-[var(--ct-accent)]' : 'text-[var(--ct-text-primary)]',
+          )}
+        >
+          {icon}
+          <span>{title}</span>
         </h4>
-        <p className={`text-xs sm:text-sm mt-1 leading-relaxed ${selected ? 'text-indigo-700/80' : 'text-slate-500'}`}>
+        <p className="text-[12px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
           {desc}
         </p>
       </div>
-    </div>
+    </button>
   )
 }

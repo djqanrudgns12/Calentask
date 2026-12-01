@@ -1,75 +1,103 @@
-import { useState } from 'react';
-import { useUpcomingAnniversary } from '@/hooks/useUpcomingAnniversary';
-import { Heart, Calendar, Gift, Star, Banknote } from 'lucide-react';
-import { AnniversarySummaryModal } from './AnniversarySummaryModal';
+'use client'
 
-export function UpcomingAnniversaryWidget() {
-  const { data, isLoading } = useUpcomingAnniversary();
-  const [isModalOpen, setIsModalOpen] = useState(false);
+import { useState } from 'react'
+import { useUpcomingAnniversary } from '@/hooks/useUpcomingAnniversary'
+import { Heart, Calendar, Gift, Star, Banknote } from 'lucide-react'
+import { DEFAULT_CATEGORY_HEX } from '@/config/palette'
+import { getCategoryBadgeStyle, normalizeCategoryColor } from '@/lib/colorTokens'
+import { AnniversarySummaryModal } from './AnniversarySummaryModal'
 
-  if (isLoading || !data) return null;
+export interface UpcomingAnniversaryWidgetProps {
+  compact?: boolean
+}
 
-  const { event, daysLeft, isToday } = data;
-  const themeColor = event.hex_color || '#4338ca';
+export function UpcomingAnniversaryWidget({ compact = false }: UpcomingAnniversaryWidgetProps) {
+  const { data, isLoading } = useUpcomingAnniversary()
+  const [isModalOpen, setIsModalOpen] = useState(false)
+
+  if (isLoading || !data) return null
+
+  const { event, daysLeft, isToday } = data
+  const themeColor = normalizeCategoryColor(event.hex_color || DEFAULT_CATEGORY_HEX)
+  const badgeStyle = getCategoryBadgeStyle(themeColor)
 
   // D-Day 텍스트 포맷팅
-  const dDayText = isToday ? 'D-Day' : `D-${daysLeft}`;
+  const dDayText = isToday ? 'D-Day' : `D-${daysLeft}`
 
-  // 프리셋에 따른 아이콘 (간단한 휴리스틱 매핑)
-  let Icon = Calendar;
-  if (themeColor === '#9f1239') Icon = Heart; // COUPLE
-  else if (themeColor === '#b45309') Icon = Gift; // BIRTHDAY
-  else if (themeColor === '#047857') Icon = Banknote; // PAYDAY
-  else if (themeColor === '#0369a1') Icon = Star; // EXAM
+  // 프리셋에 따른 아이콘 매핑
+  let Icon = Calendar
+  if (themeColor.toLowerCase() === '#9f1239' || themeColor.toLowerCase() === '#c94a5a') Icon = Heart
+  else if (themeColor.toLowerCase() === '#b45309' || themeColor.toLowerCase() === '#c97a2b') Icon = Gift
+  else if (themeColor.toLowerCase() === '#047857' || themeColor.toLowerCase() === '#2e8b6e') Icon = Banknote
+  else if (themeColor.toLowerCase() === '#0369a1' || themeColor.toLowerCase() === '#1d7a8c') Icon = Star
+
+  const todayBadgeStyle = {
+    backgroundColor: themeColor,
+    color: 'var(--ct-accent-fg)',
+    borderColor: 'transparent',
+  }
 
   return (
     <>
-      <div 
-        onClick={() => setIsModalOpen(true)}
-        className="mx-4 mt-6 mb-2 relative group cursor-pointer overflow-hidden rounded-3xl shadow-[0_2px_10px_-4px_rgba(0,0,0,0.1)] transition-all hover:shadow-[0_8px_20px_-6px_rgba(0,0,0,0.15)] hover:-translate-y-0.5 border border-transparent/40 ring-1 ring-black/5"
-        title={event.title}
-      >
-        {/* 배경 그라데이션 및 투명도 (Glassmorphism) */}
-        <div 
-          className="absolute inset-0 opacity-10 transition-opacity duration-300 group-hover:opacity-15"
-          style={{ backgroundColor: themeColor }}
-        />
-        <div 
-          className="absolute inset-0 bg-gradient-to-br from-white/90 to-white/50 backdrop-blur-xl"
-        />
-        
-        {/* 콘텐츠 */}
-        <div className="relative p-4 flex items-center justify-between gap-3 min-w-0">
-          <div className="flex items-center space-x-3 min-w-0 flex-1">
-            <div 
-              className="w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center shadow-inner border border-transparent/50"
-              style={{ backgroundColor: `${themeColor}15`, color: themeColor }}
+      {compact ? (
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          title={`${event.title} · ${dDayText}`}
+          className="flex w-full items-center justify-between gap-2 min-w-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--ct-bg-hover)] cursor-pointer"
+        >
+          <span className="flex items-center gap-2 min-w-0 flex-1">
+            <span
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border"
+              style={badgeStyle}
             >
-              <Icon className="w-5 h-5" />
-            </div>
-            <div className="flex flex-col min-w-0 flex-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest opacity-60" style={{ color: themeColor }}>
-                Upcoming
-              </span>
-              <span className="text-[13px] font-extrabold text-foreground line-clamp-2 leading-tight">
-                {event.title}
-              </span>
-            </div>
-          </div>
-
-          {/* D-Day 뱃지 */}
-          <div 
-            className="px-3 py-1.5 shrink-0 rounded-full font-black text-xs whitespace-nowrap shadow-sm border"
-            style={{ 
-              backgroundColor: isToday ? themeColor : 'white', 
-              color: isToday ? 'white' : themeColor,
-              borderColor: isToday ? 'transparent' : `${themeColor}30`
-            }}
+              <Icon className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--ct-text-primary)]">
+              {event.title}
+            </span>
+          </span>
+          <span
+            className="shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11px] font-semibold ct-tnum leading-none"
+            style={isToday ? todayBadgeStyle : badgeStyle}
           >
             {dDayText}
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="mx-4 mt-4 mb-2 w-[calc(100%-2rem)] text-left relative group cursor-pointer overflow-hidden rounded-[var(--ct-radius-panel)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] shadow-[var(--ct-shadow-xs)] transition-all duration-150 hover:border-[var(--ct-border-strong)] hover:bg-[var(--ct-bg-hover)]"
+          title={event.title}
+        >
+          <div className="p-3.5 flex items-center justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div
+                className="w-10 h-10 shrink-0 rounded-[var(--ct-radius-card)] flex items-center justify-center border"
+                style={badgeStyle}
+              >
+                <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <div className="flex flex-col min-w-0 flex-1">
+                <span className="text-[11px] font-medium text-[var(--ct-text-muted)] truncate">
+                  다가오는 기념일
+                </span>
+                <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate leading-snug">
+                  {event.title}
+                </span>
+              </div>
+            </div>
+
+            <div
+              className="px-2.5 py-1 shrink-0 rounded-full font-semibold text-[11px] whitespace-nowrap ct-tnum border"
+              style={isToday ? todayBadgeStyle : badgeStyle}
+            >
+              {dDayText}
+            </div>
           </div>
-        </div>
-      </div>
+        </button>
+      )}
 
       <AnniversarySummaryModal
         open={isModalOpen}
