@@ -1,5 +1,5 @@
-import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
-import type { SpecialDayItem, SpecialDaysMap } from '@/types/calendarMonth'
+import { queryOptions, useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
+import type { SpecialDay, SpecialDaysMap } from '@/types/calendarMonth'
 
 const SPECIAL_DAYS_STALE_TIME = 1000 * 60 * 60 * 24 // 24 hours (data rarely changes)
 
@@ -33,7 +33,7 @@ function mergeSpecialDaysMaps(maps: Array<SpecialDaysMap | undefined>): SpecialD
         merged[dateKey] = items
         continue
       }
-      const next: SpecialDayItem[] = [...existing]
+      const next: SpecialDay[] = [...existing]
       for (const item of items) {
         if (!next.some(d => d.name === item.name)) {
           next.push(item)
@@ -43,6 +43,16 @@ function mergeSpecialDaysMaps(maps: Array<SpecialDaysMap | undefined>): SpecialD
     }
   }
   return merged
+}
+
+function combineSpecialDaysResults(
+  results: Array<UseQueryResult<SpecialDaysMap, Error>>,
+) {
+  return {
+    data: mergeSpecialDaysMaps(results.map(r => r.data)),
+    isLoading: results.some(r => r.isLoading),
+    isError: results.some(r => r.isError),
+  }
 }
 
 /**
@@ -56,10 +66,6 @@ export function useSpecialDaysForYears(years: number[]) {
 
   return useQueries({
     queries: normalizedYears.map(year => specialDaysQueryOptions(year)),
-    combine: (results) => ({
-      data: mergeSpecialDaysMaps(results.map(r => r.data)),
-      isLoading: results.some(r => r.isLoading),
-      isError: results.some(r => r.isError),
-    }),
+    combine: combineSpecialDaysResults,
   })
 }
