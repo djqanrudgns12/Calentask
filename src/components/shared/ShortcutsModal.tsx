@@ -1,6 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import {
   Dialog,
   DialogContent,
@@ -13,7 +14,12 @@ import { useGlobalUIStore } from '@/store/useGlobalUIStore'
 const subscribeNoop = () => () => {}
 
 export function ShortcutsModal() {
-  const { isShortcutsModalOpen, closeShortcutsModal } = useGlobalUIStore()
+  const { isShortcutsModalOpen, closeShortcutsModal } = useGlobalUIStore(
+    useShallow((s) => ({
+      isShortcutsModalOpen: s.isShortcutsModalOpen,
+      closeShortcutsModal: s.closeShortcutsModal,
+    })),
+  )
   const isMac = useSyncExternalStore(
     subscribeNoop,
     () => navigator.platform.toUpperCase().includes('MAC'),

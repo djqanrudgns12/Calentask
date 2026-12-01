@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useCallback, useRef } from 'react'
 import { format, parseISO, isValid } from 'date-fns'
+import { useShallow } from 'zustand/react/shallow'
 import { useAgendaStore } from '@/store/useAgendaStore'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useCategories } from '@/hooks/useCalendarQueries'
@@ -36,7 +37,18 @@ export const SmartAgenda = React.memo(function SmartAgenda() {
     addSubtask,
     updateSubtask,
     deleteSubtask,
-  } = useAgendaStore()
+  } = useAgendaStore(
+    useShallow((s) => ({
+      tasks: s.tasks,
+      addTask: s.addTask,
+      setTaskStatus: s.setTaskStatus,
+      updateTask: s.updateTask,
+      deleteTask: s.deleteTask,
+      addSubtask: s.addSubtask,
+      updateSubtask: s.updateSubtask,
+      deleteSubtask: s.deleteSubtask,
+    })),
+  )
   const setViewMode = useCalendarStore((s) => s.setViewMode)
   const { data: categories = [] } = useCategories()
 
@@ -47,30 +59,38 @@ export const SmartAgenda = React.memo(function SmartAgenda() {
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [isAdding, setIsAdding] = useState(false)
 
-  // 활성 할 일 (완료/삭제 제외) → 기한별 정렬
+  // 활성 할 일 (완료/삭제 제외) → 기한별 정렬(루프 밖에서 오늘 자정·기한 ms를 1회 계산)
   const activeTasks = useMemo(() => {
-    return tasks
+    const todayStart = new Date()
+    todayStart.setHours(0, 0, 0, 0)
+    const todayStartMs = todayStart.getTime()
+
+    const ranked = tasks
       .filter((t) => t.status !== 'trash' && t.status !== 'done')
-      .sort((a, b) => {
-        const getScore = (t: typeof a) => {
-          if (!t.deadline) return 4
-          const d = new Date(t.deadline)
-          const now = new Date()
-          now.setHours(0, 0, 0, 0)
-          const target = new Date(d)
-          target.setHours(0, 0, 0, 0)
-          if (target < now) return 1
-          if (target.getTime() === now.getTime()) return 2
-          return 3
+      .map((task) => {
+        if (!task.deadline) {
+          return { task, score: 4, deadlineMs: 0 }
         }
-        const scoreA = getScore(a)
-        const scoreB = getScore(b)
-        if (scoreA !== scoreB) return scoreA - scoreB
-        if (a.deadline && b.deadline) {
-          return new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
+        const deadlineMs = Date.parse(task.deadline)
+        if (!Number.isFinite(deadlineMs)) {
+          return { task, score: 4, deadlineMs: 0 }
         }
-        return 0
+        const target = new Date(deadlineMs)
+        target.setHours(0, 0, 0, 0)
+        const targetMs = target.getTime()
+        const score = targetMs < todayStartMs ? 1 : targetMs === todayStartMs ? 2 : 3
+        return { task, score, deadlineMs }
       })
+
+    ranked.sort((a, b) => {
+      if (a.score !== b.score) return a.score - b.score
+      if (a.task.deadline && b.task.deadline) {
+        return a.deadlineMs - b.deadlineMs
+      }
+      return 0
+    })
+
+    return ranked.map((entry) => entry.task)
   }, [tasks])
 
   const displayedTasks = isExpanded ? activeTasks : activeTasks.slice(0, INITIAL_DISPLAY_COUNT)

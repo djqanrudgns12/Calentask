@@ -2,7 +2,9 @@
 
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import dynamic from 'next/dynamic';
+import { useShallow } from 'zustand/react/shallow';
 import { useArchiveStore, type BoardItem } from '@/store/useArchiveStore';
+import { buildGraphCrosslinks } from '@/lib/graphCrosslinks';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { EmptyState, MacIcon, UiIcon } from '@/components/system';
@@ -170,7 +172,13 @@ function CatalogGroup({
 }
 
 export function GraphBoard({ onClose }: { onClose?: () => void }) {
-  const { items, tabs, setActiveTabId } = useArchiveStore();
+  const { items, tabs, setActiveTabId } = useArchiveStore(
+    useShallow((s) => ({
+      items: s.items,
+      tabs: s.tabs,
+      setActiveTabId: s.setActiveTabId,
+    })),
+  );
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -250,24 +258,8 @@ export function GraphBoard({ onClose }: { onClose?: () => void }) {
     });
 
     const satellites = Array.from(satelliteMap.values());
-    for (let i = 0; i < satellites.length; i++) {
-      for (let j = i + 1; j < satellites.length; j++) {
-        const satA = satellites[i];
-        const satB = satellites[j];
-        if (satA.boardId === satB.boardId) continue;
-
-        const commonKeywords = satA.keywords.filter((k) => satB.keywords.includes(k));
-        if (commonKeywords.length > 0) {
-          links.push({
-            source: satA.id,
-            target: satB.id,
-            value: 0.1,
-            type: 'crosslink',
-            commonWords: commonKeywords,
-          });
-        }
-      }
-    }
+    const crosslinks = buildGraphCrosslinks(satellites);
+    links.push(...crosslinks);
 
     return { nodes, links, satellites };
   }, [items, tabs]);

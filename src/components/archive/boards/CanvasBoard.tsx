@@ -35,6 +35,7 @@ import {
   GripVertical,
   RotateCcw,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useArchiveStore, type BoardItem } from '@/store/useArchiveStore';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -354,7 +355,18 @@ export function CanvasBoard() {
     boardConfigs,
     setBoardConfig,
     flushPendingUpdates,
-  } = useArchiveStore();
+  } = useArchiveStore(
+    useShallow((s) => ({
+      activeTabId: s.activeTabId,
+      items: s.items,
+      updateItem: s.updateItem,
+      addItem: s.addItem,
+      deleteItem: s.deleteItem,
+      boardConfigs: s.boardConfigs,
+      setBoardConfig: s.setBoardConfig,
+      flushPendingUpdates: s.flushPendingUpdates,
+    })),
+  );
   const items = activeTabId ? storeItems[activeTabId] || EMPTY_ARRAY : EMPTY_ARRAY;
   const config = activeTabId ? boardConfigs[activeTabId] : null;
 
@@ -378,14 +390,15 @@ export function CanvasBoard() {
     }
 
     setNodes((prevNodes) => {
-      const prevPositionMap = new Map(prevNodes.map((n) => [n.id, n.position]));
+      const prevNodeMap = new Map(prevNodes.map((n) => [n.id, n]));
+      const prevItemMap = new Map(prevItemsRef.current.map((i) => [i.id, i]));
 
       const newNodes: Node<CanvasNodeData>[] = items.map((item) => {
         const storePos = { x: Number(item.data?.x) || 0, y: Number(item.data?.y) || 0 };
-        const prevNode = prevNodes.find((n) => n.id === item.id);
-        const prevPos = prevPositionMap.get(item.id);
+        const prevNode = prevNodeMap.get(item.id);
+        const prevPos = prevNode?.position;
 
-        const prevItem = prevItemsRef.current.find((i) => i.id === item.id);
+        const prevItem = prevItemMap.get(item.id);
         const prevStorePos = prevItem
           ? { x: Number(prevItem.data?.x) || 0, y: Number(prevItem.data?.y) || 0 }
           : null;
@@ -456,20 +469,6 @@ export function CanvasBoard() {
   const onNodeDragStart = useCallback(() => {
     isDraggingRef.current = true;
   }, []);
-
-  const onNodeDrag = useCallback(
-    (_: React.MouseEvent, node: Node) => {
-      if (activeTabId) {
-        const item = items.find((i) => i.id === node.id);
-        if (item) {
-          void updateItem(activeTabId, item.id, {
-            data: { ...item.data, x: node.position.x, y: node.position.y },
-          });
-        }
-      }
-    },
-    [activeTabId, items, updateItem],
-  );
 
   const onNodeDragStop = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -607,7 +606,6 @@ export function CanvasBoard() {
         onNodesChange={onNodesChangeWrapper}
         onEdgesChange={onEdgesChangeWrapper}
         onNodeDragStart={onNodeDragStart}
-        onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onConnect={onConnect}
         onEdgeDoubleClick={onEdgeDoubleClick}

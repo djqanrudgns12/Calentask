@@ -6,6 +6,7 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
 import type { DateSelectArg, EventClickArg, EventDropArg } from '@fullcalendar/core';
+import { useShallow } from 'zustand/react/shallow';
 import { useArchiveStore, type BoardItem } from '@/store/useArchiveStore';
 import { ConfirmAlertDialog, MacIcon } from '@/components/system';
 import {
@@ -23,7 +24,15 @@ import { Label } from '@/components/ui/label';
 const EMPTY_ARRAY: BoardItem[] = [];
 
 export function CalendarBoard() {
-  const { activeTabId, items: storeItems, updateItem, addItem, deleteItem } = useArchiveStore();
+  const { activeTabId, items: storeItems, updateItem, addItem, deleteItem } = useArchiveStore(
+    useShallow((s) => ({
+      activeTabId: s.activeTabId,
+      items: s.items,
+      updateItem: s.updateItem,
+      addItem: s.addItem,
+      deleteItem: s.deleteItem,
+    })),
+  );
   const items = activeTabId ? storeItems[activeTabId] || EMPTY_ARRAY : EMPTY_ARRAY;
 
   const [pendingSelection, setPendingSelection] = useState<{

@@ -1,17 +1,21 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { 
-  useDeletedActivities, useRestoreActivity, useHardDeleteActivity, useEmptyTrash 
+import {
+  useDeletedActivities, useRestoreActivity, useHardDeleteActivity, useEmptyTrash
 } from '@/hooks/useCalendarQueries'
-import { 
-  getDeletedArchiveTabs, restoreArchiveTab, hardDeleteArchiveTab, emptyArchiveTrash 
+import {
+  restoreArchiveTab, hardDeleteArchiveTab, emptyArchiveTrash
 } from '@/app/actions/archive'
-import { 
-  getDeletedActivities, restoreActivity, hardDeleteActivity, emptyTrash
-} from '@/app/actions/calendar'
 import { createClient } from '@/lib/supabase/client'
 import type { Activity } from '@/app/actions/calendar'
 import type { AgendaTask } from '@/app/actions/agenda'
+
+async function getBrowserAuthedUserId(supabase: ReturnType<typeof createClient>): Promise<string | null> {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (session?.user?.id) return session.user.id
+  const { data: { user } } = await supabase.auth.getUser()
+  return user?.id ?? null
+}
 
 // ─── 통합 휴지통 항목 타입 ───
 
@@ -35,17 +39,17 @@ function useDeletedAgendaTasks() {
   return useQuery({
     queryKey: ['deleted_agenda_tasks'],
     queryFn: async () => {
-      const { data: userData } = await supabase.auth.getUser()
-      if (!userData.user) return []
-      
+      const userId = await getBrowserAuthedUserId(supabase)
+      if (!userId) return []
+
       const { data, error } = await supabase
         .from('agenda_tasks')
         .select('*')
-        .eq('user_id', userData.user.id)
+        .eq('user_id', userId)
         .eq('status', 'trash')
         .not('deleted_at', 'is', null)
         .order('deleted_at', { ascending: false })
-      
+
       if (error) return []
       return data as AgendaTask[]
     }
@@ -53,9 +57,23 @@ function useDeletedAgendaTasks() {
 }
 
 function useDeletedArchiveTabs() {
+  const supabase = createClient()
   return useQuery({
     queryKey: ['deleted_archive_tabs'],
-    queryFn: () => getDeletedArchiveTabs(),
+    queryFn: async () => {
+      const userId = await getBrowserAuthedUserId(supabase)
+      if (!userId) throw new Error('Not authenticated')
+
+      const { data, error } = await supabase
+        .from('archive_tabs')
+        .select('*')
+        .eq('user_id', userId)
+        .not('deleted_at', 'is', null)
+        .order('deleted_at', { ascending: false })
+
+      if (error) throw error
+      return data
+    },
   })
 }
 
@@ -64,16 +82,16 @@ function useDeletedAnniversaries() {
   return useQuery({
     queryKey: ['deleted_anniversaries'],
     queryFn: async () => {
-      const { data: userData } = await supabase.auth.getUser()
-      if (!userData.user) return []
-      
+      const userId = await getBrowserAuthedUserId(supabase)
+      if (!userId) return []
+
       const { data, error } = await supabase
         .from('anniversaries')
         .select('*')
-        .eq('user_id', userData.user.id)
+        .eq('user_id', userId)
         .not('deleted_at', 'is', null)
         .order('deleted_at', { ascending: false })
-      
+
       if (error) return []
       return data || []
     }

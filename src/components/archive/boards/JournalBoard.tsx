@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Clock, Cloud, Sun, CloudRain, Smile, Meh, Frown, Coffee, Zap, Moon, PenTool, Trash2 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useArchiveStore, type BoardItem } from '@/store/useArchiveStore';
 import { ConfirmAlertDialog, EmptyState, MacIcon, SurfacePanel } from '@/components/system';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,14 @@ const WEATHER = [
 const EMPTY_ARRAY: BoardItem[] = [];
 
 export function JournalBoard() {
-  const { activeTabId, items: storeItems, addItem, deleteItem } = useArchiveStore();
+  const { activeTabId, items: storeItems, addItem, deleteItem } = useArchiveStore(
+    useShallow((s) => ({
+      activeTabId: s.activeTabId,
+      items: s.items,
+      addItem: s.addItem,
+      deleteItem: s.deleteItem,
+    })),
+  );
   const items = activeTabId ? storeItems[activeTabId] || EMPTY_ARRAY : EMPTY_ARRAY;
 
   const [isComposing, setIsComposing] = useState(false);

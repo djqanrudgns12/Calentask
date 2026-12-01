@@ -49,6 +49,7 @@ import {
   X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useShallow } from 'zustand/react/shallow';
 import { useArchiveStore, type BoardItem, type EditorViewMode } from '@/store/useArchiveStore';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useEditor, EditorContent, type Editor, type JSONContent } from '@tiptap/react';
@@ -149,7 +150,21 @@ export function DocumentBoard() {
     setTabViewMode,
     focusModeTabId,
     setFocusMode,
-  } = useArchiveStore();
+  } = useArchiveStore(
+    useShallow((s) => ({
+      activeTabId: s.activeTabId,
+      tabs: s.tabs,
+      items: s.items,
+      updateItem: s.updateItem,
+      addItem: s.addItem,
+      updateTab: s.updateTab,
+      deleteTab: s.deleteTab,
+      tabViewModes: s.tabViewModes,
+      setTabViewMode: s.setTabViewMode,
+      focusModeTabId: s.focusModeTabId,
+      setFocusMode: s.setFocusMode,
+    })),
+  );
 
   const currentTab = tabs.find((t) => t.id === activeTabId);
   const items = activeTabId ? storeItems[activeTabId] || EMPTY_ARRAY : EMPTY_ARRAY;

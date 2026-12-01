@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { parseNLPDate } from '@/lib/nlp'
 import { DateTimePickerPopover } from '@/components/shared/DateTimePickerPopover'
+import { useShallow } from 'zustand/react/shallow'
 import {
   useAgendaStore,
   type AgendaSubtask,
@@ -550,7 +551,23 @@ export function ArchiveAgendaView() {
     viewMode,
     setViewMode,
     openAddDialog,
-  } = useAgendaStore()
+  } = useAgendaStore(
+    useShallow((s) => ({
+      tasks: s.tasks,
+      fetchTasks: s.fetchTasks,
+      isInitialized: s.isInitialized,
+      addTask: s.addTask,
+      updateTask: s.updateTask,
+      setTaskStatus: s.setTaskStatus,
+      addSubtask: s.addSubtask,
+      updateSubtask: s.updateSubtask,
+      deleteSubtask: s.deleteSubtask,
+      deleteTask: s.deleteTask,
+      viewMode: s.viewMode,
+      setViewMode: s.setViewMode,
+      openAddDialog: s.openAddDialog,
+    })),
+  )
   const { data: categories = [] } = useCategories()
   const openAddEventWithPrefill = useCalendarStore((s) => s.openAddEventWithPrefill)
 

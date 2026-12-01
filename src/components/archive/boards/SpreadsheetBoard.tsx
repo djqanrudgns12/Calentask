@@ -4,6 +4,7 @@ import React, { useRef, useEffect, useState, useCallback, useMemo, useSyncExtern
 import { Workbook } from '@fortune-sheet/react';
 import '@fortune-sheet/react/dist/index.css';
 import './SpreadsheetBoard.css';
+import { useShallow } from 'zustand/react/shallow';
 import { useArchiveStore } from '@/store/useArchiveStore';
 import { Download, Upload, ZoomIn, ZoomOut } from 'lucide-react';
 import LuckyExcel from 'luckyexcel';
@@ -78,7 +79,15 @@ const SHEET_SAVE_DELAY_MS = 1500;
 const noopSubscribe = () => () => {};
 
 export function SpreadsheetBoard() {
-  const { activeTabId, tabs, spreadsheetData, updateSpreadsheetData, updateTab } = useArchiveStore();
+  const { activeTabId, tabs, spreadsheetData, updateSpreadsheetData, updateTab } = useArchiveStore(
+    useShallow((s) => ({
+      activeTabId: s.activeTabId,
+      tabs: s.tabs,
+      spreadsheetData: s.spreadsheetData,
+      updateSpreadsheetData: s.updateSpreadsheetData,
+      updateTab: s.updateTab,
+    })),
+  );
   const workbookRef = useRef<WorkbookHandle | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 

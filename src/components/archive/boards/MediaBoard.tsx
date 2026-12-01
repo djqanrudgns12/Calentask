@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Plus,
   Play,
@@ -12,6 +12,7 @@ import {
   Link as LinkIcon,
   Edit2,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useArchiveStore, type BoardItem } from '@/store/useArchiveStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FastAverageColor } from 'fast-average-color';
@@ -78,7 +79,15 @@ function YouTubePlayer({ url }: { url: string }) {
 const EMPTY_ARRAY: BoardItem[] = [];
 
 export function MediaBoard() {
-  const { activeTabId, items: storeItems, updateItem, addItem, deleteItem } = useArchiveStore();
+  const { activeTabId, items: storeItems, updateItem, addItem, deleteItem } = useArchiveStore(
+    useShallow((s) => ({
+      activeTabId: s.activeTabId,
+      items: s.items,
+      updateItem: s.updateItem,
+      addItem: s.addItem,
+      deleteItem: s.deleteItem,
+    })),
+  );
   const items = activeTabId ? storeItems[activeTabId] || EMPTY_ARRAY : EMPTY_ARRAY;
 
   const [viewMode, setViewMode] = useState<'masonry' | 'list'>('masonry');
@@ -90,64 +99,78 @@ export function MediaBoard() {
   const [editTitle, setEditTitle] = useState('');
   const [editUrl, setEditUrl] = useState('');
 
-  const handleAddMedia = async (e: React.FormEvent) => {
+  const enrichDominantColor = useCallback(
+    async (tabId: string, itemId: string, thumbnail: string, expectedUrl: string) => {
+      try {
+        const fac = new FastAverageColor();
+        const color = await fac.getColorAsync(thumbnail, { crossOrigin: 'anonymous' });
+        const latest = useArchiveStore.getState().items[tabId]?.find((i) => i.id === itemId);
+        if (!latest || latest.data?.url !== expectedUrl) return;
+        await updateItem(tabId, itemId, {
+          data: { ...latest.data, color: color.hex },
+        });
+      } catch {
+        // CORS 제한 시 기본 중립 색상 유지
+      }
+    },
+    [updateItem],
+  );
+
+  const handleAddMedia = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeTabId || !newUrl.trim()) return;
 
     const { thumbnail, url } = extractMediaMetadata(newUrl);
-    let dominantColor = '#18191c';
+    const tabId = activeTabId;
+    const itemId = crypto.randomUUID();
 
-    if (thumbnail) {
-      try {
-        const fac = new FastAverageColor();
-        const color = await fac.getColorAsync(thumbnail, { crossOrigin: 'anonymous' });
-        dominantColor = color.hex;
-      } catch {
-        // CORS 제한 시 기본 중립 색상 유지
-      }
-    }
-
-    void addItem(activeTabId, {
+    void addItem(tabId, {
+      id: itemId,
       title: newTitle.trim() || '새로운 미디어/링크',
       data: {
         url,
         thumbnail,
-        color: dominantColor,
+        color: '#18191c',
       },
     });
 
     setNewUrl('');
     setNewTitle('');
     setIsAdding(false);
+
+    if (thumbnail) {
+      void enrichDominantColor(tabId, itemId, thumbnail, url);
+    }
   };
 
-  const handleEditMedia = async (e: React.FormEvent) => {
+  const handleEditMedia = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeTabId || !editingCardId || !editUrl.trim()) return;
 
     const { thumbnail, url } = extractMediaMetadata(editUrl);
-    let dominantColor = '#18191c';
+    const tabId = activeTabId;
+    const itemId = editingCardId;
+    const existingItem = items.find((i) => i.id === itemId);
+    const initialColor =
+      existingItem?.data?.url === url && typeof existingItem.data?.color === 'string'
+        ? existingItem.data.color
+        : '#18191c';
 
-    if (thumbnail) {
-      try {
-        const fac = new FastAverageColor();
-        const color = await fac.getColorAsync(thumbnail, { crossOrigin: 'anonymous' });
-        dominantColor = color.hex;
-      } catch {
-        // CORS 제한 시 기본 중립 색상 유지
-      }
-    }
-
-    void updateItem(activeTabId, editingCardId, {
+    void updateItem(tabId, itemId, {
       title: editTitle.trim() || '새로운 미디어/링크',
       data: {
+        ...existingItem?.data,
         url,
         thumbnail,
-        color: dominantColor,
+        color: initialColor,
       },
     });
 
     setEditingCardId(null);
+
+    if (thumbnail && (existingItem?.data?.thumbnail !== thumbnail || initialColor === '#18191c')) {
+      void enrichDominantColor(tabId, itemId, thumbnail, url);
+    }
   };
 
   const activeMedia = items.find((i) => i.id === activeMediaId);

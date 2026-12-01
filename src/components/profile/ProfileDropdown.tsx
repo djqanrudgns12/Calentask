@@ -17,7 +17,7 @@ export function ProfileDropdown({ onOpenSettings }: { onOpenSettings: () => void
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null)
   const { data: profile, isLoading } = useUserProfile()
   const resetStore = useCalendarStore(s => s.resetStore)
-  const { openShortcutsModal } = useGlobalUIStore()
+  const openShortcutsModal = useGlobalUIStore((s) => s.openShortcutsModal)
   const queryClient = useQueryClient()
   const { onInstallClick, GuideModals, isStandalone } = useInstallAction()
 
