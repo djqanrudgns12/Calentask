@@ -296,19 +296,36 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
     ),
   )
 
-  if (outOfWindowMasterIds.length > 0) {
-    const extraExdatesRes = await supabase
-      .from('activity_exdates')
-      .select('activity_id, original_start_time')
-      .eq('user_id', userId)
-      .in('activity_id', outOfWindowMasterIds)
-    if (!extraExdatesRes.error && extraExdatesRes.data) {
-      const seen = new Set(exdateRows.map((r) => `${r.activity_id}:${r.original_start_time}`))
-      for (const row of extraExdatesRes.data as ActivityExdateRow[]) {
-        const key = `${row.activity_id}:${row.original_start_time}`
-        if (!seen.has(key)) {
-          seen.add(key)
-          exdateRows.push(row)
+  if (outOfWindowMasterIds.length > 0 && !exdatesRes.error) {
+    const EXDATE_CHUNK_SIZE = 100
+    const chunks: string[][] = []
+    for (let i = 0; i < outOfWindowMasterIds.length; i += EXDATE_CHUNK_SIZE) {
+      chunks.push(outOfWindowMasterIds.slice(i, i + EXDATE_CHUNK_SIZE))
+    }
+    const extraResults = await Promise.all(
+      chunks.map((chunk) =>
+        supabase
+          .from('activity_exdates')
+          .select('activity_id, original_start_time')
+          .eq('user_id', userId)
+          .in('activity_id', chunk),
+      ),
+    )
+    const seen = new Set(exdateRows.map((r) => `${r.activity_id}:${r.original_start_time}`))
+    for (const res of extraResults) {
+      if (res.error) {
+        if (!isMissingRelationError(res.error)) {
+          console.warn('[getCalendarMonthSnapshot] extra activity_exdates query error:', res.error.message)
+        }
+        continue
+      }
+      if (res.data) {
+        for (const row of res.data as ActivityExdateRow[]) {
+          const key = `${row.activity_id}:${row.original_start_time}`
+          if (!seen.has(key)) {
+            seen.add(key)
+            exdateRows.push(row)
+          }
         }
       }
     }

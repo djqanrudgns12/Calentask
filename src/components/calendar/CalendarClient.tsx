@@ -466,7 +466,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
 
   // 인접 월(이전/다음 달) 프리패치 로직 (전략 4)
   useEffect(() => {
-    if (viewMode !== 'monthly' || !monthlyQuery.data) return
+    if (viewMode !== 'monthly' || !monthlyQuery.data || monthlyQuery.isPlaceholderData) return
 
     const prefetchAdjacent = () => {
       ;([-1, 1] as const).forEach(delta => {
@@ -481,7 +481,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
     }
     const timer = globalThis.setTimeout(prefetchAdjacent, 250)
     return () => globalThis.clearTimeout(timer)
-  }, [monthKey, monthlyQuery.data, queryClient, viewMode])
+  }, [monthKey, monthlyQuery.data, monthlyQuery.isPlaceholderData, queryClient, viewMode])
 
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-[var(--ct-bg-canvas)]">
@@ -822,7 +822,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                   currentDate={currentDate}
                   events={monthlyEvents}
                   specialDays={monthlyQuery.data?.specialDays ?? EMPTY_SPECIAL_DAYS}
-                  isLoading={monthlyQuery.isFetching && !monthlyQuery.data}
+                  isLoading={monthlyQuery.isFetching && (!monthlyQuery.data || monthlyQuery.isPlaceholderData)}
                   onEventOpen={handleMonthlyEventOpen}
                 />
               )}

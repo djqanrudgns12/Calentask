@@ -300,14 +300,14 @@ export function expandOccurrencesKst(
   if (!Number.isFinite(startMs) || !Number.isFinite(rangeStartMs) || !Number.isFinite(rangeEndMs)) {
     return []
   }
-  if (rangeStartMs > rangeEndMs || startMs > rangeEndMs) {
+  const alignedFakeDtstartMs = Math.floor((startMs + SEOUL_OFFSET_MS) / 1000) * 1000
+  const fakeRangeStartMs = rangeStartMs + SEOUL_OFFSET_MS
+  const fakeRangeEndMs = rangeEndMs + SEOUL_OFFSET_MS
+  if (rangeStartMs > rangeEndMs || alignedFakeDtstartMs > fakeRangeEndMs) {
     return []
   }
 
-  const alignedFakeDtstartMs = Math.floor((startMs + SEOUL_OFFSET_MS) / 1000) * 1000
   const fakeDtstart = new Date(alignedFakeDtstartMs)
-  const fakeRangeStartMs = rangeStartMs + SEOUL_OFFSET_MS
-  const fakeRangeEndMs = rangeEndMs + SEOUL_OFFSET_MS
   const adjustedRRule = toFloatingKstRRule(rruleBody)
 
   const fastResult = tryExpandSimpleDailyWeeklyKst(

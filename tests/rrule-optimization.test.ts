@@ -207,3 +207,37 @@ test('복합 RRULE은 LRU 캐시(상한 256)를 통해 원본 rrulestr과 동일
   assert.equal(getRRuleParseCacheSizeForTest(), 256)
   clearRRuleParseCacheForTest()
 })
+
+test('dtstart에 밀리초가 있고 rangeEnd와 같은 초 안이면 rrulestr과 동일하게 1건을 반환한다', () => {
+  clearRRuleParseCacheForTest()
+
+  const dtstart = '2026-03-01T00:00:00.500Z'
+  const start = new Date('2026-03-01T00:00:00.000Z')
+  const end = new Date('2026-03-01T00:00:00.200Z')
+
+  // 1) 단순 DAILY 고속 경로
+  const fastActual = expandOccurrencesKst(dtstart, 'FREQ=DAILY', start, end).map((d) =>
+    d.toISOString(),
+  )
+  const fastExpected = expandReferenceWithRruler(dtstart, 'FREQ=DAILY', start, end)
+  assert.deepEqual(fastActual, fastExpected)
+  assert.equal(fastActual.length, 1)
+
+  // 2) 복합 RRULE 경로
+  const complexActual = expandOccurrencesKst(
+    dtstart,
+    'FREQ=MONTHLY;BYMONTHDAY=1',
+    start,
+    end,
+  ).map((d) => d.toISOString())
+  const complexExpected = expandReferenceWithRruler(
+    dtstart,
+    'FREQ=MONTHLY;BYMONTHDAY=1',
+    start,
+    end,
+  )
+  assert.deepEqual(complexActual, complexExpected)
+  assert.equal(complexActual.length, 1)
+
+  clearRRuleParseCacheForTest()
+})

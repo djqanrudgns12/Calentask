@@ -274,7 +274,7 @@ export async function updateCategory(id: string, name: string, hexColor: string)
       // hex_color가 이미 null인 일정은 이미 카테고리 색을 따르므로 추가 작업 불필요
     }
 
-    // 4. 연관 템플릿의 색상도 동기화 (template_category_map + 레거시 category_id 모두 포함)
+    // 4. 연관 템플릿의 색상도 동기화 (첫 번째 매핑 카테고리 또는 매핑이 없는 레거시 category_id가 일치할 때만 초기화)
     const [{ data: mappedTemplates }, { data: legacyTemplates }] = await Promise.all([
       supabase
         .from('template_category_map')
@@ -287,20 +287,41 @@ export async function updateCategory(id: string, name: string, hexColor: string)
         .eq('category_id', id),
     ])
 
-    const templateIds = Array.from(
+    const candidateIds = Array.from(
       new Set([
         ...(mappedTemplates ?? []).map((t) => t.template_id),
         ...(legacyTemplates ?? []).map((t) => t.id),
       ]),
     )
 
-    if (templateIds.length > 0) {
-      await supabase
-        .from('activity_templates')
-        .update({ hex_color: null })
-        .in('id', templateIds)
-        .eq('user_id', userId)
-        .eq('hex_color', oldColor)
+    if (candidateIds.length > 0) {
+      const { data: allMaps } = await supabase
+        .from('template_category_map')
+        .select('template_id, category_id')
+        .in('template_id', candidateIds)
+
+      const firstCategoryByTemplate = new Map<string, string>()
+      for (const m of allMaps ?? []) {
+        if (!firstCategoryByTemplate.has(m.template_id)) {
+          firstCategoryByTemplate.set(m.template_id, m.category_id)
+        }
+      }
+
+      const legacyIdSet = new Set((legacyTemplates ?? []).map((t) => t.id))
+      const primaryTemplateIds = candidateIds.filter((tid) => {
+        const primaryCatId = firstCategoryByTemplate.get(tid)
+        if (primaryCatId !== undefined) return primaryCatId === id
+        return legacyIdSet.has(tid)
+      })
+
+      if (primaryTemplateIds.length > 0) {
+        await supabase
+          .from('activity_templates')
+          .update({ hex_color: null })
+          .in('id', primaryTemplateIds)
+          .eq('user_id', userId)
+          .eq('hex_color', oldColor)
+      }
     }
   }
 
@@ -374,8 +395,10 @@ export async function getActivities(startDate: string, endDate: string) {
   }
 
   const EXDATE_BUFFER_MS = 24 * 60 * 60 * 1000
-  const paddedStartMs = Date.parse(startDate) - EXDATE_BUFFER_MS
-  const paddedEndMs = Date.parse(endDate) + EXDATE_BUFFER_MS
+  const rangeStartMs = Date.parse(startDate)
+  const rangeEndMs = Date.parse(endDate)
+  const paddedStartMs = rangeStartMs - EXDATE_BUFFER_MS
+  const paddedEndMs = rangeEndMs + EXDATE_BUFFER_MS
   const paddedStartIso = new Date(paddedStartMs).toISOString()
   const paddedEndIso = new Date(paddedEndMs).toISOString()
 
@@ -454,6 +477,11 @@ export async function getActivities(startDate: string, endDate: string) {
       (data || [])
         .filter((row: any) => {
           if (!row.parent_activity_id || !row.original_start_time) return false
+          const exStartMs = Date.parse(row.start_time)
+          const exEndMs = Date.parse(row.end_time)
+          if (Number.isFinite(exStartMs) && Number.isFinite(exEndMs)) {
+            if (exStartMs > rangeEndMs || exEndMs < rangeStartMs) return false
+          }
           const origMs = Date.parse(row.original_start_time)
           return !Number.isFinite(origMs) || origMs < paddedStartMs || origMs > paddedEndMs
         })
@@ -462,14 +490,31 @@ export async function getActivities(startDate: string, endDate: string) {
   )
 
   if (outOfWindowMasterIds.length > 0 && !exRes.error) {
-    const extraExRes = await supabase
-      .from('activity_exdates')
-      .select('activity_id, original_start_time')
-      .eq('user_id', userId)
-      .in('activity_id', outOfWindowMasterIds)
-    if (!extraExRes.error && extraExRes.data) {
-      for (const row of extraExRes.data as Array<{ activity_id: string; original_start_time: string }>) {
-        pushExdateRow(row)
+    const EXDATE_CHUNK_SIZE = 100
+    const chunks: string[][] = []
+    for (let i = 0; i < outOfWindowMasterIds.length; i += EXDATE_CHUNK_SIZE) {
+      chunks.push(outOfWindowMasterIds.slice(i, i + EXDATE_CHUNK_SIZE))
+    }
+    const extraResults = await Promise.all(
+      chunks.map((chunk) =>
+        supabase
+          .from('activity_exdates')
+          .select('activity_id, original_start_time')
+          .eq('user_id', userId)
+          .in('activity_id', chunk),
+      ),
+    )
+    for (const res of extraResults) {
+      if (res.error) {
+        if (!isMissingRelationError(res.error)) {
+          console.warn('[getActivities] extra activity_exdates query error:', res.error.message)
+        }
+        continue
+      }
+      if (res.data) {
+        for (const row of res.data as Array<{ activity_id: string; original_start_time: string }>) {
+          pushExdateRow(row)
+        }
       }
     }
   }

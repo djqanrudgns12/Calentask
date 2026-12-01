@@ -230,14 +230,14 @@ export async function fetchActivityTemplatesDirect(): Promise<ActivityTemplate[]
     return {
       id: t.id,
       title: t.title,
-      category_id: categoryIds[0] || t.category_id || '',
+      category_id: categoryIds[0] || t.category_id,
       category_ids: categoryIds,
       duration_minutes: t.duration_minutes,
       hex_color: t.hex_color || firstCatColor,
-      memo: t.memo ?? undefined,
+      memo: t.memo,
       default_start_time: t.default_start_time ? t.default_start_time.substring(0, 5) : undefined,
       custom_unit_enabled: t.custom_unit_enabled || false,
       custom_unit_minutes: t.custom_unit_minutes || 60,
     }
-  })
+  }) as ActivityTemplate[]
 }

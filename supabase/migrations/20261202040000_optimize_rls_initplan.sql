@@ -119,9 +119,25 @@ ALTER POLICY "Users can delete their own upload history" ON public.upload_histor
 ALTER POLICY "Users can insert their own upload history" ON public.upload_history
   WITH CHECK ((select auth.uid()) = user_id);
 
-ALTER POLICY "Users can update their own upload history" ON public.upload_history
-  USING ((select auth.uid()) = user_id)
-  WITH CHECK ((select auth.uid()) = user_id);
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'upload_history'
+      AND policyname = 'Users can update their own upload history'
+  ) THEN
+    CREATE POLICY "Users can update their own upload history" ON public.upload_history
+      FOR UPDATE
+      USING ((select auth.uid()) = user_id)
+      WITH CHECK ((select auth.uid()) = user_id);
+  ELSE
+    ALTER POLICY "Users can update their own upload history" ON public.upload_history
+      USING ((select auth.uid()) = user_id)
+      WITH CHECK ((select auth.uid()) = user_id);
+  END IF;
+END $$;
 
 ALTER POLICY "Users can view their own upload history" ON public.upload_history
   USING ((select auth.uid()) = user_id);
