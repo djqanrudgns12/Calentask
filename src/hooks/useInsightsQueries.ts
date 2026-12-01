@@ -4,13 +4,14 @@ import { loadViewData } from '@/lib/loadViewData'
 import { invalidateQueryRoots } from '@/lib/queryDependencies'
 import { overviewDashboardQueryOptions, templatesSummaryQueryOptions } from '@/lib/insightsQueryOptions'
 import type { PeriodDates, PeriodPreset } from '@/store/useSharedPeriodStore'
-import { getActivityTemplates, createActivityTemplate, updateActivityTemplate, deleteActivityTemplate, createActivityFromTemplate, getSubjectDetails, getTemplateFullAnalytics, getCategoryMonthlyTrend, getOverviewKPI, getTemplateLinkedActivities, linkActivityToTemplate, unlinkActivityFromTemplate, searchActivitiesForLinking, getAnnualGoalProgress } from '@/app/actions/insights'
+import { fetchActivityTemplatesDirect } from '@/lib/calendarQueries'
+import { createActivityTemplate, updateActivityTemplate, deleteActivityTemplate, createActivityFromTemplate, getSubjectDetails, getTemplateFullAnalytics, getCategoryMonthlyTrend, getOverviewKPI, getTemplateLinkedActivities, linkActivityToTemplate, unlinkActivityFromTemplate, searchActivitiesForLinking, getAnnualGoalProgress } from '@/app/actions/insights'
 import type { ActivityTemplate } from '@/app/actions/insights'
 
 export function useActivityTemplates() {
   return useQuery({
     queryKey: ['activityTemplates'],
-    queryFn: () => getActivityTemplates(),
+    queryFn: () => fetchActivityTemplatesDirect(),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   })

@@ -19,6 +19,12 @@ test('조회 입력은 허용된 화면·시간대 포함 날짜·정상 기간�
   assert.equal(isViewDataRequest({ kind: 'time', startDate: '2026-09-01T00:00:00Z', endDate: '2026-08-01T00:00:00Z' }), false)
   assert.equal(isViewDataRequest({ kind: 'time', startDate: '2000-01-01T00:00:00Z', endDate: '2100-12-31T23:59:59Z' }), true)
   assert.equal(isViewDataRequest({ kind: 'time', startDate: '1900-01-01T00:00:00Z', endDate: '2199-12-31T23:59:59Z' }), false)
+  assert.equal(isViewDataRequest({ kind: 'activities', startDate: '2026-09-01T00:00:00Z', endDate: '2026-09-30T23:59:59Z' }), true)
+  assert.equal(isViewDataRequest({ kind: 'activities', startDate: '2026-09-01', endDate: '2026-09-30' }), false)
+  assert.equal(isViewDataRequest({ kind: 'activities', startDate: '2026-09-30T00:00:00Z', endDate: '2026-09-01T00:00:00Z' }), false)
+  assert.equal(isViewDataRequest({ kind: 'pending' }), true)
+  assert.equal(isViewDataRequest({ kind: 'profile' }), true)
+  assert.equal(isViewDataRequest({ kind: 'syncConnections' }), true)
 })
 
 test('한국 시간대의 모든 기간 프리셋이 종합 현황·템플릿 조회 검증을 통과한다', () => {

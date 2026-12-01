@@ -1,6 +1,6 @@
 'use client'
 
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { loadViewData } from '@/lib/loadViewData'
 import type { CalendarMonthKey } from '@/types/calendarMonth'
 
@@ -19,6 +19,7 @@ export function useCalendarMonth(monthKey: CalendarMonthKey, enabled = true) {
   return useQuery({
     ...calendarMonthQueryOptions(monthKey),
     enabled,
+    placeholderData: keepPreviousData,
   })
 }
 

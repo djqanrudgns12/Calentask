@@ -1,7 +1,17 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import { getActivities, getCategories, createActivity, updateActivity, updateRecurringActivity, deleteRecurringActivity, deleteActivity, createCategory, updateCategory, deleteCategory, getDeletedActivities, restoreActivity, hardDeleteActivity, emptyTrash, searchActivities, getCategoryPresets, createCategoryPreset, updateCategoryPreset, deleteCategoryPreset, type Activity, type Category } from '@/app/actions/calendar'
-import { getUserProfile, updateUserProfile } from '@/app/actions/profile'
-import { getIntegrationsHubStateAction, getActivitySyncLinksAction } from '@/app/actions/syncIntegrations'
+import { createActivity, updateActivity, updateRecurringActivity, deleteRecurringActivity, deleteActivity, createCategory, updateCategory, deleteCategory, restoreActivity, hardDeleteActivity, emptyTrash, searchActivities, createCategoryPreset, updateCategoryPreset, deleteCategoryPreset, assignCategoryToPendingActivity, type Activity, type Category } from '@/app/actions/calendar'
+import { updateUserProfile } from '@/app/actions/profile'
+import { getActivitySyncLinksAction } from '@/app/actions/syncIntegrations'
+import {
+  fetchCategoriesDirect,
+  fetchCategoryPresetsDirect,
+  fetchDeletedActivitiesDirect,
+  fetchAcademicSourcesDirect,
+  fetchAcademicEventsDirect,
+  fetchExclusionRulesDirect,
+  searchAcademicEventsDirect,
+} from '@/lib/calendarQueries'
+import { loadViewData } from '@/lib/loadViewData'
 import { parseMasterActivityId } from '@/lib/sync/rrule'
 import type { CalendarMonthSnapshot } from '@/types/calendarMonth'
 
@@ -17,7 +27,7 @@ export function useCategories() {
   return useQuery({
     queryKey: ['categories'],
     queryFn: async () => {
-      const data = await getCategories()
+      const data = await fetchCategoriesDirect()
       return [...data, SYS_ANNIVERSARY_CATEGORY]
     },
     // 참조 데이터: realtime 구독·mutation invalidation이 갱신을 보장
@@ -116,7 +126,7 @@ export function useDeleteCategory() {
 export function useCategoryPresets() {
   return useQuery({
     queryKey: ['category_presets'],
-    queryFn: () => getCategoryPresets(),
+    queryFn: () => fetchCategoryPresetsDirect(),
     staleTime: 1000 * 60 * 5,
   })
 }
@@ -154,8 +164,8 @@ export function useDeleteCategoryPreset() {
 export function useActivities(startDate: string, endDate: string, enabled = true) {
   return useQuery({
     queryKey: ['activities', startDate, endDate],
-    queryFn: async () => {
-      const activities = await getActivities(startDate, endDate)
+    queryFn: async ({ signal }) => {
+      const activities = await loadViewData('activities', { startDate, endDate }, signal)
       const { expandActivities } = await import('@/lib/expandActivities')
       return expandActivities(activities, startDate, endDate)
     },
@@ -329,7 +339,7 @@ export function useDeleteActivity() {
 export function useDeletedActivities() {
   return useQuery({
     queryKey: ['deleted_activities'],
-    queryFn: () => getDeletedActivities(),
+    queryFn: () => fetchDeletedActivitiesDirect(),
   })
 }
 
@@ -414,7 +424,7 @@ export function useDeleteRecurringActivity() {
 export function useSyncConnections(enabled = true) {
   return useQuery({
     queryKey: ['syncConnections'],
-    queryFn: () => getIntegrationsHubStateAction(),
+    queryFn: ({ signal }) => loadViewData('syncConnections', {}, signal),
     enabled,
     staleTime: 30_000,
   })
@@ -433,7 +443,7 @@ export function useActivitySyncLinks(rawActivityId: string | null | undefined, e
 export function useUserProfile() {
   return useQuery({
     queryKey: ['userProfile'],
-    queryFn: () => getUserProfile(),
+    queryFn: ({ signal }) => loadViewData('profile', {}, signal),
     staleTime: 1000 * 60 * 5,
   })
 }
@@ -465,10 +475,6 @@ export function useSearchActivities(query: string) {
 }
 
 import {
-  getAcademicSources,
-  getAcademicEvents,
-  searchAcademicEvents,
-  getExclusionRules,
   registerAcademicSource,
   applyResyncAcademicSource,
   updateAcademicSource,
@@ -491,14 +497,14 @@ function invalidateAcademic(queryClient: ReturnType<typeof useQueryClient>) {
 export function useAcademicSources() {
   return useQuery({
     queryKey: ['academic_sources'],
-    queryFn: () => getAcademicSources(),
+    queryFn: () => fetchAcademicSourcesDirect(),
   })
 }
 
 export function useAcademicEvents(startDate: string, endDate: string) {
   return useQuery({
     queryKey: ['academic_events', startDate, endDate],
-    queryFn: () => getAcademicEvents(startDate, endDate),
+    queryFn: () => fetchAcademicEventsDirect(startDate, endDate),
     enabled: !!startDate && !!endDate,
     placeholderData: keepPreviousData,
   })
@@ -507,14 +513,14 @@ export function useAcademicEvents(startDate: string, endDate: string) {
 export function useExclusionRules() {
   return useQuery({
     queryKey: ['exclusion_rules'],
-    queryFn: () => getExclusionRules(),
+    queryFn: () => fetchExclusionRulesDirect(),
   })
 }
 
 export function useSearchAcademicEvents(params: { query?: string; sourceId?: string; from?: string; to?: string }) {
   return useQuery({
     queryKey: ['academic_search', params],
-    queryFn: () => searchAcademicEvents(params),
+    queryFn: () => searchAcademicEventsDirect(params),
   })
 }
 
@@ -583,12 +589,10 @@ export function useDeleteExclusionRule() {
   })
 }
 
-import { getPendingActivities, assignCategoryToPendingActivity } from '@/app/actions/calendar'
-
 export function usePendingActivities() {
   return useQuery({
     queryKey: ['pendingActivities'],
-    queryFn: () => getPendingActivities(),
+    queryFn: ({ signal }) => loadViewData('pending', {}, signal),
     staleTime: 30_000,
   })
 }
