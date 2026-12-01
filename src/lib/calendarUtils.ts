@@ -1,4 +1,14 @@
-import { startOfDay, endOfDay, isSameDay } from 'date-fns'
+import {
+  addMonths,
+  eachDayOfInterval,
+  endOfDay,
+  endOfMonth,
+  endOfWeek,
+  isSameDay,
+  startOfDay,
+  startOfMonth,
+  startOfWeek,
+} from 'date-fns'
 import { Activity } from '@/app/actions/calendar'
 
 /**
@@ -89,4 +99,56 @@ export const isMultiDayEvent = (event: Activity) => {
   
   // 종료 시간에서 1ms를 빼서 자정(00:00) 롤오버 방지
   return !isSameDay(start, new Date(end.getTime() - 1))
+}
+
+export interface SemesterMonthGrid {
+  monthDate: Date
+  days: Date[]
+}
+
+export interface SemesterGridRange {
+  months: SemesterMonthGrid[]
+  rangeStart: Date
+  rangeEnd: Date
+  years: number[]
+}
+
+/**
+ * 학기 보기(6개월)의 월별 그리드 날짜, 전체 [rangeStart, rangeEnd] 범위,
+ * 그리고 그리드 경계에 걸치는 모든 연도(예: 2학기 익년 1~2월) 목록을 계산한다.
+ */
+export function getSemesterGridRange(
+  semesterYear: number,
+  semesterTerm: 1 | 2,
+  weekStartsOn: 0 | 1,
+): SemesterGridRange {
+  const semesterStartDate = new Date(semesterYear, semesterTerm === 1 ? 2 : 8, 1)
+  const yearSet = new Set<number>()
+  const months: SemesterMonthGrid[] = []
+
+  let rangeStart = semesterStartDate
+  let rangeEnd = semesterStartDate
+
+  for (let i = 0; i < 6; i++) {
+    const monthDate = addMonths(semesterStartDate, i)
+    const gridStart = startOfWeek(startOfMonth(monthDate), { weekStartsOn })
+    const gridEnd = endOfWeek(endOfMonth(monthDate), { weekStartsOn })
+    const days = eachDayOfInterval({ start: gridStart, end: gridEnd })
+
+    if (i === 0) rangeStart = gridStart
+    if (i === 5) rangeEnd = gridEnd
+
+    yearSet.add(gridStart.getFullYear())
+    yearSet.add(monthDate.getFullYear())
+    yearSet.add(gridEnd.getFullYear())
+
+    months.push({ monthDate, days })
+  }
+
+  return {
+    months,
+    rangeStart,
+    rangeEnd,
+    years: Array.from(yearSet).sort((a, b) => a - b),
+  }
 }

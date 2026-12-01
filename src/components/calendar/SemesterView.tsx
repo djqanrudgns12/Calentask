@@ -1,23 +1,17 @@
 'use client'
 
-import React from 'react'
-import {
-  format,
-  startOfMonth,
-  endOfMonth,
-  startOfWeek,
-  endOfWeek,
-  eachDayOfInterval,
-  isSameMonth,
-  isSameDay,
-  addMonths,
-} from 'date-fns'
+import React, { useMemo } from 'react'
+import { format, isSameMonth } from 'date-fns'
 import type { Activity } from '@/app/actions/calendar'
-import { isEventOnDay } from '@/lib/calendarUtils'
+import {
+  fastDateKey,
+  getSemesterGridRange,
+  indexEventsByDay,
+} from '@/lib/calendarUtils'
 import { getEventPrimaryColor, getEventBarGradient } from '@/lib/eventColor'
 import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
 import { useCalendarStore } from '@/store/useCalendarStore'
-import { useSpecialDays } from '@/hooks/useSpecialDays'
+import { useSpecialDaysForYears } from '@/hooks/useSpecialDays'
 import { getCalendarFontClasses, getWeekdayHeaders } from '@/lib/calendarFontSize'
 import { SurfacePanel, UiIcon } from '@/components/system'
 import { Badge } from '@/components/ui/badge'
@@ -26,6 +20,8 @@ interface SemesterViewProps {
   currentDate: Date
   events: Activity[]
 }
+
+const EMPTY_DAY_EVENTS: Activity[] = []
 
 export const SemesterView = React.memo(function SemesterView({ events }: SemesterViewProps) {
   const semesterYear = useCalendarStore((s) => s.semesterYear)
@@ -46,22 +42,25 @@ export const SemesterView = React.memo(function SemesterView({ events }: Semeste
   const weekdayHeaders = getWeekdayHeaders(weekStartsOn)
   const fontClasses = getCalendarFontClasses(calendarFontSize)
 
-  const { data: specialDaysMap = {} } = useSpecialDays(semesterYear)
+  const semesterGrid = useMemo(
+    () => getSemesterGridRange(semesterYear, semesterTerm === 2 ? 2 : 1, weekStartsOn),
+    [semesterYear, semesterTerm, weekStartsOn],
+  )
 
-  const semesterStartDate = new Date(semesterYear, semesterTerm === 1 ? 2 : 8, 1)
-  const months = Array.from({ length: 6 }, (_, i) => addMonths(semesterStartDate, i))
+  const { data: specialDaysMap = {} } = useSpecialDaysForYears(semesterGrid.years)
+
+  const eventsByDay = useMemo(
+    () => indexEventsByDay(events, semesterGrid.rangeStart, semesterGrid.rangeEnd),
+    [events, semesterGrid.rangeStart, semesterGrid.rangeEnd],
+  )
+
+  const todayKey = fastDateKey(new Date())
 
   return (
     <div className="flex-1 overflow-y-auto bg-[var(--ct-bg-canvas)] p-2 md:p-4 no-scrollbar pb-24 md:pb-6">
       <div className="max-w-[1400px] mx-auto w-full">
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 pb-10">
-          {months.map((monthDate, monthIdx) => {
-            const mStart = startOfMonth(monthDate)
-            const mEnd = endOfMonth(monthDate)
-            const gridStart = startOfWeek(mStart, { weekStartsOn })
-            const gridEnd = endOfWeek(mEnd, { weekStartsOn })
-            const days = eachDayOfInterval({ start: gridStart, end: gridEnd })
-
+          {semesterGrid.months.map(({ monthDate, days }, monthIdx) => {
             return (
               <SurfacePanel
                 key={monthIdx}
@@ -99,10 +98,9 @@ export const SemesterView = React.memo(function SemesterView({ events }: Semeste
                 <div className="grid grid-cols-7 auto-rows-fr flex-1 bg-[var(--ct-bg-canvas)]">
                   {days.map((day, dayIdx) => {
                     const isCurrentMonth = isSameMonth(day, monthDate)
-                    const isToday = isSameDay(day, new Date())
-                    const dayEvents = events.filter((e) => isEventOnDay(e, day))
-
-                    const dateStr = format(day, 'yyyy-MM-dd')
+                    const dateStr = fastDateKey(day)
+                    const isToday = dateStr === todayKey
+                    const dayEvents = eventsByDay.get(dateStr) ?? EMPTY_DAY_EVENTS
                     const specialDays = specialDaysMap[dateStr] || []
 
                     const holidays = specialDays.filter((d) => d.type === 'holiday')
@@ -160,7 +158,7 @@ export const SemesterView = React.memo(function SemesterView({ events }: Semeste
                                     : 'text-[var(--ct-text-primary)]'
                             }`}
                           >
-                            {format(day, 'd')}
+                            {day.getDate()}
                           </span>
                         </div>
 

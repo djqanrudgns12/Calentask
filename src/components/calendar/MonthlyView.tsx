@@ -1,15 +1,17 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import type {
   DayCellContentArg,
+  DayHeaderContentArg,
   EventContentArg,
   EventDropArg,
   EventInput,
   MoreLinkArg,
+  MoreLinkContentArg,
 } from '@fullcalendar/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { format, isSameDay } from 'date-fns'
@@ -17,6 +19,7 @@ import { ko } from 'date-fns/locale'
 import { toast } from 'sonner'
 import { moveCalendarEvent } from '@/app/actions/calendarMonth'
 import { useCalendarStore } from '@/store/useCalendarStore'
+import { createHoverTooltipStore, type HoverTooltipStore } from '@/lib/hoverTooltipStore'
 import {
   formatCalendarDateKey,
   isCalendarEventOnDate,
@@ -140,6 +143,36 @@ function createLockSvgElement(): SVGSVGElement {
   return svg
 }
 
+type ActiveTooltip = {
+  summary: CalendarEventSummary
+  anchor: HTMLElement
+}
+
+type FullCalendarProps = React.ComponentProps<typeof FullCalendar>
+
+const MonthlyHoverTooltip = React.memo(function MonthlyHoverTooltip({
+  store,
+}: {
+  store: HoverTooltipStore<ActiveTooltip>
+}) {
+  const activeTooltip = useSyncExternalStore(store.subscribe, store.getSnapshot, () => null)
+
+  return (
+    <Tooltip
+      open={Boolean(activeTooltip)}
+      onOpenChange={(open) => {
+        if (!open) store.clear()
+      }}
+    >
+      {activeTooltip && (
+        <TooltipContent anchor={activeTooltip.anchor}>
+          {activeTooltip.summary.title}
+        </TooltipContent>
+      )}
+    </Tooltip>
+  )
+})
+
 function formatInspectorTime(summary: CalendarEventSummary): string {
   if (summary.allDay) return '종일'
   const start = new Date(summary.start)
@@ -158,10 +191,7 @@ export const MonthlyView = React.memo(function MonthlyView({
   const calendarRef = useRef<FullCalendar>(null)
   const gridWrapperRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
-  const [activeTooltip, setActiveTooltip] = useState<{
-    summary: CalendarEventSummary
-    anchor: HTMLElement
-  } | null>(null)
+  const [tooltipStore] = useState(() => createHoverTooltipStore<ActiveTooltip>())
   const openDaySummary = useCalendarStore((state) => state.openDaySummary)
   const closeDaySummary = useCalendarStore((state) => state.closeDaySummary)
   const openAddEvent = useCalendarStore((state) => state.openAddEvent)
@@ -515,6 +545,179 @@ export const MonthlyView = React.memo(function MonthlyView({
     [showHolidaysAsTags, showSaturdayBlue, visibleSpecialDays]
   )
 
+  useEffect(() => () => tooltipStore.clear(), [tooltipStore])
+
+  const handlersRef = useRef({
+    handleDaySelect,
+    handleEventOpen,
+    setSelectedDate,
+    openAddEvent,
+    eventCountByDate,
+  })
+
+  useEffect(() => {
+    handlersRef.current = {
+      handleDaySelect,
+      handleEventOpen,
+      setSelectedDate,
+      openAddEvent,
+      eventCountByDate,
+    }
+  }, [handleDaySelect, handleEventOpen, setSelectedDate, openAddEvent, eventCountByDate])
+
+  // 이벤트 핸들러 콜백(C12): ref + useCallback으로 참조를 고정해 FullCalendar 불필요 재바인딩을 방지한다.
+  const handleDateClick = useCallback<NonNullable<FullCalendarProps['dateClick']>>((arg) => {
+    handlersRef.current.handleDaySelect(arg.date)
+  }, [])
+
+  const handleEventClick = useCallback<NonNullable<FullCalendarProps['eventClick']>>((arg) => {
+    const summary = arg.event.extendedProps.summary as CalendarEventSummary | undefined
+    if (summary) {
+      handlersRef.current.setSelectedDate(new Date(summary.start))
+      handlersRef.current.handleEventOpen(summary)
+    } else {
+      handlersRef.current.handleDaySelect(arg.event.start ?? new Date())
+    }
+  }, [])
+
+  const handleMoreLinkClick = useCallback((arg: MoreLinkArg) => {
+    handlersRef.current.handleDaySelect(arg.date)
+    return 'none'
+  }, [])
+
+  const handleEventAllow = useCallback<NonNullable<FullCalendarProps['eventAllow']>>(
+    (_dropInfo, draggedEvent) =>
+      Boolean(
+        (draggedEvent?.extendedProps.summary as CalendarEventSummary | undefined)?.editable
+      ),
+    []
+  )
+
+  const handleDayCellDidMount = useCallback<NonNullable<FullCalendarProps['dayCellDidMount']>>(
+    (arg) => {
+      const dateKey = formatCalendarDateKey(arg.date)
+      const count = handlersRef.current.eventCountByDate.get(dateKey) ?? 0
+      const isSelected = dateKey === selectedDateKeyRef.current
+      arg.el.tabIndex = 0
+      arg.el.setAttribute('role', 'button')
+      arg.el.setAttribute('aria-selected', isSelected ? 'true' : 'false')
+      arg.el.setAttribute(
+        'aria-label',
+        `${arg.date.toLocaleDateString('ko-KR', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          weekday: 'long',
+        })}, 일정 ${count}개`
+      )
+      arg.el.onkeydown = (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          handlersRef.current.handleDaySelect(arg.date)
+        }
+      }
+      arg.el.ondblclick = (event) => {
+        const target = event.target as HTMLElement | null
+        if (target?.closest('.fc-event, .fc-more-link')) return
+        handlersRef.current.openAddEvent(arg.date)
+      }
+    },
+    []
+  )
+
+  const handleEventDidMount = useCallback<NonNullable<FullCalendarProps['eventDidMount']>>(
+    (arg) => {
+      const summary = arg.event.extendedProps.summary as CalendarEventSummary | undefined
+      if (!summary) return
+      arg.el.tabIndex = 0
+      arg.el.setAttribute('role', 'button')
+      arg.el.setAttribute('aria-label', eventAriaLabel(summary))
+      const showTooltip = () => tooltipStore.show({ summary, anchor: arg.el })
+      const hideTooltip = () => tooltipStore.hideIf((current) => current.anchor === arg.el)
+      arg.el.onmouseenter = showTooltip
+      arg.el.onmouseleave = hideTooltip
+      arg.el.onfocus = showTooltip
+      arg.el.onblur = hideTooltip
+      arg.el.onkeydown = (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          event.stopPropagation()
+          handlersRef.current.handleEventOpen(summary)
+        }
+      }
+    },
+    [tooltipStore]
+  )
+
+  const handleEventWillUnmount = useCallback<NonNullable<FullCalendarProps['eventWillUnmount']>>(
+    (arg) => {
+      tooltipStore.hideIf((current) => current.anchor === arg.el)
+    },
+    [tooltipStore]
+  )
+
+  const handleDatesSet = useCallback(() => {
+    if (process.env.NEXT_PUBLIC_CALENDAR_PERF_MARKS === '1') {
+      performance.mark('calendar:grid-ready')
+    }
+  }, [])
+
+  const handleDayHeaderContent = useCallback(
+    (arg: DayHeaderContentArg) => <span>{DAY_LABELS[arg.date.getDay()]}</span>,
+    []
+  )
+
+  const handleEventClassNames = useCallback((arg: EventContentArg) => {
+    const classes = ['cal-month-segment']
+    if (arg.event.extendedProps.holiday) classes.push('is-holiday-tag')
+    if (arg.isStart) classes.push('is-start')
+    if (arg.isEnd) classes.push('is-end')
+    return classes
+  }, [])
+
+  // 렌더 콜백 4종(dayHeaderClassNames, dayCellContent, dayCellClassNames, eventContent)과 moreLinkContent는
+  // 설정 토글/글꼴 크기 변경에 즉시 반응하도록 ref로 고정하지 않는다(C12 규칙).
+  const handleDayHeaderClassNames = useCallback(
+    (arg: DayHeaderContentArg) => [
+      arg.date.getDay() === 0
+        ? 'is-sunday'
+        : arg.date.getDay() === 6 && showSaturdayBlue
+          ? 'is-saturday'
+          : '',
+    ],
+    [showSaturdayBlue]
+  )
+
+  const handleDayCellClassNames = useCallback(
+    (arg: DayCellContentArg) => [
+      arg.isOther ? 'is-other-month' : '',
+      visibleSpecialDays(arg.date).some((day) => day.isHoliday) ? 'is-holiday' : '',
+      formatCalendarDateKey(arg.date) === selectedDateKeyRef.current ? 'is-selected' : '',
+    ],
+    [visibleSpecialDays]
+  )
+
+  const handleMoreLinkContent = useCallback(
+    (arg: MoreLinkContentArg) => (
+      <span
+        className={`ct-tnum ${fontClasses.moreButton}`}
+        aria-label={`${arg.num}개의 숨은 일정`}
+      >
+        +{arg.num}
+      </span>
+    ),
+    [fontClasses.moreButton]
+  )
+
+  const handleCancelPendingDrop = useCallback(() => {
+    if (pendingDrop) pendingDrop.revert()
+    setPendingDrop(null)
+  }, [pendingDrop])
+
+  const handleConfirmPendingDrop = useCallback(() => {
+    if (pendingDrop) void applyMove(pendingDrop, moveScope)
+  }, [applyMove, moveScope, pendingDrop])
+
   const isSelectedToday = isSameDay(selectedDate, new Date())
 
   return (
@@ -551,113 +754,22 @@ export const MonthlyView = React.memo(function MonthlyView({
             eventOrder="orderPriority,start,-duration,title"
             eventOrderStrict
             events={calendarEvents}
-            dayHeaderContent={(arg) => <span>{DAY_LABELS[arg.date.getDay()]}</span>}
-            dayHeaderClassNames={(arg) => [
-              arg.date.getDay() === 0
-                ? 'is-sunday'
-                : arg.date.getDay() === 6 && showSaturdayBlue
-                  ? 'is-saturday'
-                  : '',
-            ]}
+            dayHeaderContent={handleDayHeaderContent}
+            dayHeaderClassNames={handleDayHeaderClassNames}
             dayCellContent={renderDayCell}
-            dayCellClassNames={(arg) => [
-              arg.isOther ? 'is-other-month' : '',
-              visibleSpecialDays(arg.date).some((day) => day.isHoliday) ? 'is-holiday' : '',
-              formatCalendarDateKey(arg.date) === selectedDateKeyRef.current ? 'is-selected' : '',
-            ]}
-            dayCellDidMount={(arg) => {
-              const dateKey = formatCalendarDateKey(arg.date)
-              const count = eventCountByDate.get(dateKey) ?? 0
-              const isSelected = dateKey === selectedDateKeyRef.current
-              arg.el.tabIndex = 0
-              arg.el.setAttribute('role', 'button')
-              arg.el.setAttribute('aria-selected', isSelected ? 'true' : 'false')
-              arg.el.setAttribute(
-                'aria-label',
-                `${arg.date.toLocaleDateString('ko-KR', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                  weekday: 'long',
-                })}, 일정 ${count}개`
-              )
-              arg.el.onkeydown = (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  handleDaySelect(arg.date)
-                }
-              }
-              arg.el.ondblclick = (event) => {
-                const target = event.target as HTMLElement | null
-                if (target?.closest('.fc-event, .fc-more-link')) return
-                openAddEvent(arg.date)
-              }
-            }}
-            dateClick={(arg) => handleDaySelect(arg.date)}
-            eventClick={(arg) => {
-              const summary = arg.event.extendedProps.summary as CalendarEventSummary | undefined
-              if (summary) {
-                setSelectedDate(new Date(summary.start))
-                handleEventOpen(summary)
-              } else {
-                handleDaySelect(arg.event.start ?? new Date())
-              }
-            }}
+            dayCellClassNames={handleDayCellClassNames}
+            dayCellDidMount={handleDayCellDidMount}
+            dateClick={handleDateClick}
+            eventClick={handleEventClick}
             eventDrop={handleEventDrop}
             eventContent={renderEvent}
-            eventClassNames={(arg) => {
-              const classes = ['cal-month-segment']
-              if (arg.event.extendedProps.holiday) classes.push('is-holiday-tag')
-              if (arg.isStart) classes.push('is-start')
-              if (arg.isEnd) classes.push('is-end')
-              return classes
-            }}
-            eventDidMount={(arg) => {
-              const summary = arg.event.extendedProps.summary as CalendarEventSummary | undefined
-              if (!summary) return
-              arg.el.tabIndex = 0
-              arg.el.setAttribute('role', 'button')
-              arg.el.setAttribute('aria-label', eventAriaLabel(summary))
-              const showTooltip = () => setActiveTooltip({ summary, anchor: arg.el })
-              const hideTooltip = () =>
-                setActiveTooltip((current) => (current?.anchor === arg.el ? null : current))
-              arg.el.onmouseenter = showTooltip
-              arg.el.onmouseleave = hideTooltip
-              arg.el.onfocus = showTooltip
-              arg.el.onblur = hideTooltip
-              arg.el.onkeydown = (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  handleEventOpen(summary)
-                }
-              }
-            }}
-            eventWillUnmount={(arg) => {
-              setActiveTooltip((current) => (current?.anchor === arg.el ? null : current))
-            }}
-            eventAllow={(_dropInfo, draggedEvent) =>
-              Boolean(
-                (draggedEvent?.extendedProps.summary as CalendarEventSummary | undefined)?.editable
-              )
-            }
-            moreLinkContent={(arg) => (
-              <span
-                className={`ct-tnum ${fontClasses.moreButton}`}
-                aria-label={`${arg.num}개의 숨은 일정`}
-              >
-                +{arg.num}
-              </span>
-            )}
-            moreLinkClick={(arg: MoreLinkArg) => {
-              handleDaySelect(arg.date)
-              return 'none'
-            }}
-            datesSet={() => {
-              if (process.env.NEXT_PUBLIC_CALENDAR_PERF_MARKS === '1') {
-                performance.mark('calendar:grid-ready')
-              }
-            }}
+            eventClassNames={handleEventClassNames}
+            eventDidMount={handleEventDidMount}
+            eventWillUnmount={handleEventWillUnmount}
+            eventAllow={handleEventAllow}
+            moreLinkContent={handleMoreLinkContent}
+            moreLinkClick={handleMoreLinkClick}
+            datesSet={handleDatesSet}
           />
         </div>
 
@@ -677,31 +789,15 @@ export const MonthlyView = React.memo(function MonthlyView({
           </div>
         )}
 
-        <Tooltip
-          open={Boolean(activeTooltip)}
-          onOpenChange={(open) => {
-            if (!open) setActiveTooltip(null)
-          }}
-        >
-          {activeTooltip && (
-            <TooltipContent anchor={activeTooltip.anchor}>
-              {activeTooltip.summary.title}
-            </TooltipContent>
-          )}
-        </Tooltip>
+        <MonthlyHoverTooltip store={tooltipStore} />
 
         <RecurringMoveScopeDialog
           open={Boolean(pendingDrop)}
           scope={moveScope}
           onScopeChange={setMoveScope}
           isMoving={isMoving}
-          onCancel={() => {
-            pendingDrop?.revert()
-            setPendingDrop(null)
-          }}
-          onConfirm={() => {
-            if (pendingDrop) void applyMove(pendingDrop, moveScope)
-          }}
+          onCancel={handleCancelPendingDrop}
+          onConfirm={handleConfirmPendingDrop}
         />
       </section>
 
