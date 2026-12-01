@@ -3,7 +3,9 @@
 import { useState } from 'react'
 import { findUsername, resetUserPassword } from '@/app/actions/recovery'
 import { Button } from '@/components/ui/button'
+import Image from 'next/image'
 import Link from 'next/link'
+import { APP_ICON_URL, APP_VERSION_LABEL } from '@/lib/appVersion'
 
 export default function RecoveryPage() {
   const [activeTab, setActiveTab] = useState<'id' | 'password'>('id')
@@ -52,7 +54,15 @@ export default function RecoveryPage() {
     <div className="flex min-h-screen w-full items-center justify-center bg-muted p-6">
       <div className="w-full max-w-[420px] rounded-3xl bg-card p-10 shadow-apple-float border border-border">
         <div className="text-center space-y-3 mb-8">
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
+          <h2 className="flex items-center justify-center gap-2 text-3xl font-bold tracking-tight text-foreground">
+            <Image
+              src={APP_ICON_URL}
+              alt="Calentask 로고"
+              width={32}
+              height={32}
+              unoptimized
+              className="w-8 h-8 object-contain drop-shadow-[0_1px_2px_rgba(15,23,42,0.14)]"
+            />
             계정 복구
           </h2>
           <p className="text-sm text-muted-foreground font-medium">
@@ -242,10 +252,13 @@ export default function RecoveryPage() {
           </form>
         )}
         
-        <div className="text-center mt-6 pt-6 border-t border-border">
+        <div className="text-center mt-6 pt-6 border-t border-border space-y-2">
           <Link href="/login" className="text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors">
             로그인 화면으로 돌아가기
           </Link>
+          <p className="text-[11px] font-mono tracking-tight text-muted-foreground/70">
+            Calentask {APP_VERSION_LABEL}
+          </p>
         </div>
       </div>
     </div>

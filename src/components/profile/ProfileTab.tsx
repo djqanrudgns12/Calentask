@@ -20,6 +20,7 @@ import { signOutAllDevices } from '@/app/actions/sessions'
 import { useInstallAction } from '@/components/pwa/useInstallAction'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
+import { APP_ICON_URL } from '@/lib/appVersion'
 
 export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?: () => void } = {}) {
   const { data: profile } = useUserProfile()
@@ -39,7 +40,7 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
 
   const displayGoogleName = profile?.google_name || googleIdentity?.identity_data?.full_name || googleIdentity?.identity_data?.name || 'Google 연동 사용자'
   const displayGoogleEmail = profile?.google_email || googleIdentity?.identity_data?.email
-  const displayGoogleAvatar = profile?.google_avatar_url || googleIdentity?.identity_data?.avatar_url || googleIdentity?.identity_data?.picture || '/icon-192x192.png'
+  const displayGoogleAvatar = profile?.google_avatar_url || googleIdentity?.identity_data?.avatar_url || googleIdentity?.identity_data?.picture || APP_ICON_URL
 
   let linkedDate = ''
   if (googleIdentity?.created_at) {

@@ -48,6 +48,7 @@ import {
   type SyncMode,
 } from '@/app/actions/syncIntegrations'
 import type { ProviderId, SyncRole } from '@/lib/sync/types'
+import { APP_ICON_URL } from '@/lib/appVersion'
 import { useSyncJobControls } from '@/hooks/useSyncJob'
 import { useSyncJobStore, isJobInFlight } from '@/store/useSyncJobStore'
 import { Button } from '@/components/ui/button'
@@ -350,7 +351,7 @@ export function GoogleSyncTab() {
     profile?.google_avatar_url ||
     googleIdentity?.identity_data?.avatar_url ||
     googleIdentity?.identity_data?.picture ||
-    '/icon.png'
+    APP_ICON_URL
   const isGoogleVerified = googleIdentity?.identity_data?.email_verified === true
 
   const googleDefaultCalendarName =

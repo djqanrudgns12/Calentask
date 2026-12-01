@@ -6,6 +6,7 @@ import { Toaster } from "sonner";
 import { GlobalShortcutsProvider } from "@/providers/GlobalShortcutsProvider";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
+import { APP_VERSION } from "@/lib/appVersion";
 
 const customFont = localFont({
   src: "./fonts/RIDIBatang.otf",
@@ -25,14 +26,13 @@ export const metadata: Metadata = {
   title: "Calentask",
   description: "통합 캘린더 애플리케이션",
   manifest: "/manifest.json",
-  icons: {
-    icon: "/icon-192x192.png",
-    apple: "/icon-192x192.png",
-  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
     title: "Calentask",
+  },
+  other: {
+    "app-version": APP_VERSION,
   },
 };
 

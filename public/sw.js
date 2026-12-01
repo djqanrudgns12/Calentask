@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'calentask-pwa-cache-';
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v0.6.0`;
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 

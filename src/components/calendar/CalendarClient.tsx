@@ -31,6 +31,7 @@ import { tidyStatsWarmup } from '@/components/tidy-stats/useTidyStats'
 import { shookshokStatsWarmup } from '@/components/shookshok-stats/useShookshokStats'
 import { useViewWarmup } from '@/hooks/useViewWarmup'
 import { invalidateQueryRoots } from '@/lib/queryDependencies'
+import { APP_ICON_URL, APP_VERSION_LABEL } from '@/lib/appVersion'
 import type { SpecialDaysMap } from '@/types/calendarMonth'
 
 const viewLoading = () => <CalentaskViewLoading />
@@ -485,7 +486,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
       <aside className="hidden md:flex flex-col w-64 bg-sidebar border-r border-sidebar-border h-full shrink-0 relative shadow-sm">
         <div className="p-6 pb-2 flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <Image src="/icon-192x192.png" alt="Calentask 로고" width={32} height={32} priority className="h-8 w-8 rounded-xl object-cover shadow-sm" />
+            <Image src={APP_ICON_URL} alt="Calentask 로고" width={32} height={32} priority unoptimized className="h-8 w-8 object-contain drop-shadow-[0_1px_2px_rgba(15,23,42,0.14)]" />
             <span className="text-xl font-extrabold tracking-tight text-foreground">Calentask</span>
           </div>
           <button 
@@ -815,6 +816,9 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
               <Settings className="w-4 h-4 mr-2" />
               환경설정
             </Button>
+            <div className="pt-2 text-center text-[11px] font-mono tracking-tight text-muted-foreground/70 select-none">
+              Calentask {APP_VERSION_LABEL}
+            </div>
           </div>
         </div>
       </aside>

@@ -8,6 +8,7 @@ import { CalendarSettingsTab } from './CalendarSettingsTab'
 import { DisplayTab } from './DisplayTab'
 import { PinPadOverlay } from '@/components/archive/PinPadOverlay'
 import { useCalendarStore } from '@/store/useCalendarStore'
+import { APP_VERSION_LABEL } from '@/lib/appVersion'
 
 interface SettingsModalProps {
   open: boolean
@@ -40,7 +41,12 @@ export function SettingsModal({ open, onOpenChange, initialTab = 'profile' }: Se
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[95vw] sm:max-w-[900px] md:max-w-[1000px] h-[90vh] max-h-[800px] p-0 overflow-hidden bg-background border-none shadow-2xl rounded-2xl flex flex-col">
         <DialogHeader className="px-4 py-3 md:px-6 md:py-4 border-b border-border bg-card flex flex-row items-center justify-between z-10 shadow-sm relative">
-          <DialogTitle className="text-lg md:text-xl font-bold text-foreground tracking-tight">환경설정</DialogTitle>
+          <div className="flex items-center gap-2.5">
+            <DialogTitle className="text-lg md:text-xl font-bold text-foreground tracking-tight">환경설정</DialogTitle>
+            <span className="text-[11px] font-mono font-medium text-muted-foreground px-2 py-0.5 rounded-md bg-muted border border-border">
+              {APP_VERSION_LABEL}
+            </span>
+          </div>
           <DialogDescription className="sr-only">사용자 프로필, 디스플레이, 카테고리, 데이터를 설정하는 모달입니다.</DialogDescription>
           <button onClick={() => onOpenChange(false)} className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-full hover:bg-muted">
             <X className="w-5 h-5" />

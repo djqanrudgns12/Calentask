@@ -16,6 +16,7 @@ import { logout } from '@/app/actions/auth'
 import { useQueryClient } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { useInstallAction } from '@/components/pwa/useInstallAction'
+import { APP_ICON_URL, APP_VERSION_LABEL } from '@/lib/appVersion'
 import { tidyStatsWarmup } from '@/components/tidy-stats/useTidyStats'
 import { shookshokStatsWarmup } from '@/components/shookshok-stats/useShookshokStats'
 
@@ -226,9 +227,9 @@ export function MobileSidebar({ open, onOpenChange, onOpenSettings, canViewTidyS
         <SheetHeader className="px-5 pt-5 pb-3 shrink-0">
           <SheetTitle className="flex items-center gap-3">
             <img
-              src="/icon-192x192.png"
+              src={APP_ICON_URL}
               alt="Calentask"
-              className="w-8 h-8 rounded-xl object-cover shadow-sm shrink-0"
+              className="w-8 h-8 object-contain drop-shadow-[0_1px_2px_rgba(15,23,42,0.14)] shrink-0"
             />
             <span className="text-lg font-extrabold tracking-tight text-foreground truncate whitespace-nowrap">
               Calentask
@@ -453,6 +454,9 @@ export function MobileSidebar({ open, onOpenChange, onOpenSettings, canViewTidyS
             <LogOut className="w-4 h-4 shrink-0" />
             <span className="truncate">로그아웃</span>
           </button>
+          <div className="pt-1 text-center text-[11px] font-mono tracking-tight text-muted-foreground/70 select-none">
+            Calentask {APP_VERSION_LABEL}
+          </div>
         </div>
       </SheetContent>
       {GuideModals}

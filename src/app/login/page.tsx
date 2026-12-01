@@ -2,6 +2,7 @@ import { login } from '@/app/actions/auth'
 import { AuthSubmitButton } from '@/components/auth/AuthSubmitButton'
 /* eslint-disable @next/next/no-img-element */
 import Link from 'next/link'
+import { APP_ICON_URL, APP_VERSION_LABEL } from '@/lib/appVersion'
 
 export default async function LoginPage(
   props: {
@@ -13,8 +14,8 @@ export default async function LoginPage(
     <div className="flex min-h-screen w-full items-center justify-center bg-muted p-6">
       <div className="w-full max-w-[420px] rounded-3xl bg-card p-10 shadow-apple-float border border-border">
         <div className="text-center space-y-3 mb-10">
-          <h2 className="flex items-center justify-center gap-2 text-3xl font-bold tracking-tight text-foreground">
-            <img src="/icon.png" alt="Logo" className="w-8 h-8 rounded-xl object-cover shadow-sm" />
+          <h2 className="flex items-center justify-center gap-2.5 text-3xl font-bold tracking-tight text-foreground">
+            <img src={APP_ICON_URL} alt="Logo" className="w-9 h-9 object-contain drop-shadow-[0_2px_4px_rgba(15,23,42,0.14)]" />
             Calentask
           </h2>
           <p className="text-sm text-muted-foreground font-medium">
@@ -93,6 +94,9 @@ export default async function LoginPage(
               <Link href="/recovery" className="font-semibold text-blue-600 hover:text-blue-700 transition-colors">
                 아이디 / 비밀번호 찾기
               </Link>
+            </p>
+            <p className="pt-2 text-[11px] font-mono tracking-tight text-muted-foreground/70">
+              Calentask {APP_VERSION_LABEL}
             </p>
           </div>
       </div>
