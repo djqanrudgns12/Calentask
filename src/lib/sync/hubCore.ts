@@ -16,6 +16,7 @@ import {
   type ProjectionOptions,
 } from './projection'
 import {
+  canonicalizeCalDavHref,
   normalizeKstAllDayMidnight,
   occKeyToUtcIso,
   toOccKey,
@@ -33,6 +34,7 @@ import {
 export interface LocalCategoryInfo {
   id: string
   name: string
+  hexColor?: string | null
 }
 
 export interface RichLocalSeries extends LocalSeries {
@@ -43,6 +45,8 @@ export interface RichLocalSeries extends LocalSeries {
     string,
     {
       baseSnapshot: ProjectedSeries | null
+      baseHash?: string | null
+      presentationHash?: string | null
       etag: string | null
       remoteUpdatedAt: string | null
       legacySyncedAt: string | null
@@ -116,10 +120,10 @@ export function reverseMapCategoryIds(
     return [matchingRoutes[0].categoryId]
   }
   if (matchingRoutes.length > 1) {
-    const titleLower = (series.master.title || '').toLowerCase()
+    const haystack = `${series.master.title || ''}\n${series.master.description || ''}`.toLowerCase()
     const matchedByName = matchingRoutes.filter((r) => {
       const cat = categories.find((c) => c.id === r.categoryId)
-      return cat && cat.name && titleLower.includes(cat.name.toLowerCase())
+      return cat && cat.name && haystack.includes(cat.name.toLowerCase())
     })
     if (matchedByName.length === 1) {
       return [matchedByName[0].categoryId]
@@ -153,6 +157,7 @@ export interface HubMergePlanResult {
     sync_token?: string
     ctag?: string
     complete: boolean
+    removed?: boolean
   }>
   needFullConnectionPull: boolean
   changedActivityIds: string[]
@@ -163,6 +168,8 @@ export function buildSyncApplyPlan(params: {
   provider: ProviderId
   settings: ConnectionSettings
   includeReminders: boolean
+  includeLocation?: boolean
+  preferLocalNonEmptyRemindersOnEmptyBase?: boolean
   batch: PullBatch
   pulledAllActiveCalendars: boolean
   localSeriesMap: Map<string, RichLocalSeries>
@@ -177,6 +184,8 @@ export function buildSyncApplyPlan(params: {
     provider,
     settings,
     includeReminders,
+    includeLocation = false,
+    preferLocalNonEmptyRemindersOnEmptyBase = false,
     batch,
     pulledAllActiveCalendars,
     localSeriesMap,
@@ -186,6 +195,7 @@ export function buildSyncApplyPlan(params: {
   } = params
   const nowMs = params.nowMs ?? Date.now()
   const newId = params.newActivityIdFactory ?? (() => crypto.randomUUID())
+  const reminderMethodPolicy = provider === 'naver_caldav' ? 'caldav_display' : 'preserve'
 
   if (batch.tombstoneSeen && !pulledAllActiveCalendars) {
     return {
@@ -213,374 +223,187 @@ export function buildSyncApplyPlan(params: {
   const upsertedActivityIds = new Set<string>()
   const movedRemoteIdsWithTombstone = new Set<string>()
 
-  // 먼저 삭제된(tombstone) 원격 ID 추적
-  for (const cal of batch.calendars) {
-    for (const ch of cal.changes) {
-      if (ch.kind === 'delete' && ch.evidence === 'tombstone') {
-        movedRemoteIdsWithTombstone.add(ch.remoteEventId)
-      }
-    }
-  }
-
   const ops: SyncApplyOp[] = []
   const historyEntries: SyncHistoryEntryInput[] = []
   const changedActivityIds = new Set<string>()
   const deleteCandidates: Array<{ calendarKey: string; remoteEventId: string; activityId: string; local: RichLocalSeries }> = []
+  const upsertItems: Array<{
+    calendarKey: string
+    cal: PullBatch['calendars'][number]
+    series: CanonicalSeries
+  }> = []
 
+  // 먼저 모든 삭제 후보 & tombstone 추적, upsert 항목 수집
   for (const cal of batch.calendars) {
     for (const ch of cal.changes) {
       if (ch.kind === 'delete') {
-        const directLink = indexes.currentLinkByRemoteId.get(ch.remoteEventId)
+        const normRemoteId =
+          provider === 'naver_caldav'
+            ? canonicalizeCalDavHref(ch.remoteEventId)
+            : ch.remoteEventId
+        if (ch.evidence === 'tombstone') {
+          movedRemoteIdsWithTombstone.add(normRemoteId)
+        }
+        const directLink = indexes.currentLinkByRemoteId.get(normRemoteId)
         if (!directLink) continue
         const local = localSeriesMap.get(directLink.activityId)
         if (!local) continue
         deleteCandidates.push({
           calendarKey: cal.calendarKey,
-          remoteEventId: ch.remoteEventId,
+          remoteEventId: normRemoteId,
           activityId: directLink.activityId,
           local,
         })
         continue
       }
+      upsertItems.push({ calendarKey: cal.calendarKey, cal, series: ch.series })
+    }
+  }
 
-      const series = ch.series
-      const match = matchRemoteSeries(series, indexes, {
-        connectionId,
-        provider,
-        movedRemoteIdsWithTombstone,
+  // 쓰기 가능 캘린더(!series.readOnly)를 읽기 전용 사본보다 먼저 처리 (BUG-05)
+  upsertItems.sort((a, b) => Number(a.series.readOnly) - Number(b.series.readOnly))
+
+  const registerDynamicLink = (
+    actId: string,
+    series: CanonicalSeries,
+    isOrigin: boolean
+  ) => {
+    const normRemoteId =
+      provider === 'naver_caldav'
+        ? canonicalizeCalDavHref(series.remoteEventId)
+        : series.remoteEventId
+    const dynLink: MatchableLink = {
+      id: `dyn-${actId}`,
+      connectionId,
+      provider,
+      activityId: actId,
+      remoteCalendarKey: series.remoteCalendarKey,
+      remoteEventId: normRemoteId,
+      icalUid: series.uid || null,
+      isOrigin,
+      readOnly: series.readOnly,
+      syncState: 'synced',
+      writableCalendar: !series.readOnly,
+    }
+    if (!indexes.activityById.has(actId)) {
+      indexes.activityById.set(actId, {
+        id: actId,
+        title: series.master.title,
+        startTime: series.master.startTime,
+        deletedAt: null,
+        contentUpdatedAt: new Date(nowMs).toISOString(),
       })
-
-      if (match.kind === 'duplicate') {
-        historyEntries.push({
-          action: 'CONFLICT',
-          status: 'SKIPPED',
-          activityId: match.activityId,
-          activityTitle: series.master.title,
-          calendarId: cal.calendarKey,
-          errorMessage:
-            match.reason === 'already_linked_uid'
-              ? '동일 UID 일정이 이미 연결되어 중복 수입을 차단했습니다.'
-              : '공유/구독 사본 중복이 감지되어 기존 링크를 유지했습니다.',
-          metadata: { reason: match.reason },
-        })
-        continue
+    }
+    if (!indexes.currentLinkByRemoteId.has(normRemoteId)) {
+      indexes.currentLinkByRemoteId.set(normRemoteId, dynLink)
+    }
+    if (!indexes.currentLinkByActivityId.has(actId)) {
+      indexes.currentLinkByActivityId.set(actId, dynLink)
+    }
+    if (series.uid) {
+      const list = indexes.linksByUid.get(series.uid) ?? []
+      if (!list.some((l) => l.connectionId === connectionId && l.activityId === actId)) {
+        list.push(dynLink)
+        indexes.linksByUid.set(series.uid, list)
       }
+    }
+  }
 
-      if (match.kind === 'unmatched') {
-        if (importPolicy === 'none') continue
-        if (
-          cal.fullResync &&
-          importPolicy === 'from_now' &&
-          !series.master.rrule &&
-          importWindowSinceIso &&
-          series.master.endTime < importWindowSinceIso
-        ) {
-          continue
-        }
+  for (const { cal, series } of upsertItems) {
+    const match = matchRemoteSeries(series, indexes, {
+      connectionId,
+      provider,
+      movedRemoteIdsWithTombstone,
+    })
 
-        const targetCatIds = reverseMapCategoryIds(series, settings.routes || [], categories)
-        const isPrivate = isRoutePrivateForCategories(targetCatIds, settings)
-        const projOpts: ProjectionOptions = { includeReminders, isPrivate }
-        const remoteProj = projectRemoteSeries(series, projOpts)
-        const actId = newId()
-        upsertedActivityIds.add(actId)
-        changedActivityIds.add(actId)
+    if (match.kind === 'duplicate') {
+      historyEntries.push({
+        action: 'CONFLICT',
+        status: 'SKIPPED',
+        activityId: match.activityId,
+        activityTitle: series.master.title,
+        calendarId: cal.calendarKey,
+        errorMessage:
+          match.reason === 'already_linked_uid'
+            ? '동일 UID 일정이 이미 연결되어 중복 수입을 차단했습니다.'
+            : '공유/구독 사본 중복이 감지되어 기존 링크를 유지했습니다.',
+        metadata: { reason: match.reason },
+      })
+      continue
+    }
 
-        const compHashes: Record<string, { hash: string }> = {}
-        for (const [ok, ov] of Object.entries(series.overrides)) {
-          if (ov !== 'cancelled') {
-            compHashes[ok] = { hash: hashComponentProjection(ov, projOpts) }
-          }
-        }
-
-        ops.push({
-          kind: 'upsert_series',
-          activity: {
-            mode: 'create',
-            activity_id: actId,
-            category_ids: targetCatIds,
-            fields: {
-              title: series.master.title || '제목 없음',
-              memo: series.master.description || '',
-              start_time: series.master.startTime,
-              end_time: series.master.endTime,
-              is_all_day: series.master.isAllDay,
-              recurrence_rule: series.master.rrule,
-              reminders: includeReminders ? series.master.reminders : [],
-            },
-          },
-          overrides: Object.entries(series.overrides)
-            .filter(([, v]) => v !== 'cancelled')
-            .map(([ok, v]) => {
-              const comp = v as Exclude<typeof v, 'cancelled'>
-              return {
-                mode: 'upsert',
-                original_start_time: occKeyToUtcIso(ok, series.master.isAllDay),
-                fields: {
-                  title: comp.title || '제목 없음',
-                  memo: comp.description || '',
-                  start_time: comp.startTime,
-                  end_time: comp.endTime,
-                  is_all_day: comp.isAllDay,
-                  reminders: includeReminders ? comp.reminders : [],
-                },
-              }
-            }),
-          exdates: {
-            insert: series.exdates.map((ok) => occKeyToUtcIso(ok, series.master.isAllDay)),
-            delete: [],
-          },
-          link: {
-            remote_calendar_key: series.remoteCalendarKey,
-            remote_event_id: series.remoteEventId,
-            ical_uid: series.uid,
-            etag: series.etag ?? null,
-            remote_updated_at: series.remoteUpdatedAt ?? null,
-            base_snapshot: remoteProj,
-            base_hash: hashProjection(remoteProj),
-            component_hashes: compHashes,
-            raw_payload: series.rawPayload ?? null,
-            preserved_recurrence: series.preservedRecurrence,
-            is_origin: true,
-            read_only: series.readOnly,
-            sync_state: series.unsupportedRangeFuture ? 'conflict' : 'synced',
-            last_error: series.unsupportedRangeFuture
-              ? 'RANGE=THISANDFUTURE 반복 수정은 보호 모드로 유지됩니다.'
-              : null,
-          },
-          pushBack: false,
-        })
-
-        historyEntries.push({
-          action: 'CREATED',
-          status: 'SUCCESS',
-          activityId: actId,
-          activityTitle: series.master.title,
-          activityStartTime: series.master.startTime,
-          calendarId: cal.calendarKey,
-        })
-        continue
-      }
-
-      // Matched existing activity
-      const local = localSeriesMap.get(match.activityId)
-      if (!local) continue
-      upsertedActivityIds.add(local.activityId)
-
-      const existingLink = local.linksByConn?.[connectionId]
-      const isPrivate = isRoutePrivateForCategories(local.categoryIds, settings)
-      const projOpts: ProjectionOptions = { includeReminders, isPrivate }
-
-      // Google 에코 빠른 경로 (Naver는 ETag 신뢰 미확정으로 N7에 따라 생략 금지)
+    if (match.kind === 'unmatched') {
+      if (importPolicy === 'none') continue
       if (
-        provider === 'google' &&
-        existingLink?.etag &&
-        series.etag &&
-        existingLink.etag === series.etag &&
-        existingLink.remoteCalendarKey === series.remoteCalendarKey &&
-        !local.deletedAt
+        cal.fullResync &&
+        importPolicy === 'from_now' &&
+        !series.master.rrule &&
+        importWindowSinceIso &&
+        series.master.endTime < importWindowSinceIso
       ) {
         continue
       }
 
-      if (series.unsupportedRangeFuture) {
-        ops.push({
-          kind: 'record_diagnostic',
-          activity_id: local.activityId,
-          sync_state: 'conflict',
-          last_error: '원격 RANGE=THISANDFUTURE 반복은 덮어쓰기 방지를 위해 보호됩니다.',
-        })
-        continue
-      }
-
-      const localProj = projectLocalSeries(local, projOpts)
-      const rawRemoteProj = projectRemoteSeries(series, projOpts)
-      const isIncrementalRecurrence = Boolean(
-        series.incrementalDelta && series.master.rrule && existingLink?.baseSnapshot
-      )
-      const effectiveRemoteProj: ProjectedSeries = (() => {
-        if (!isIncrementalRecurrence) return rawRemoteProj
-        const prevBase = existingLink!.baseSnapshot!
-        const deltaExSet = new Set(rawRemoteProj.exdates)
-        const mergedExSet = new Set(prevBase.exdates)
-        for (const ok of Object.keys(rawRemoteProj.overrides)) {
-          if (!deltaExSet.has(ok)) mergedExSet.delete(ok)
-        }
-        for (const ok of deltaExSet) {
-          mergedExSet.add(ok)
-        }
-        const mergedOverrides: ProjectedSeries['overrides'] = { ...prevBase.overrides }
-        for (const [ok, ov] of Object.entries(rawRemoteProj.overrides)) {
-          mergedOverrides[ok] = ov
-        }
-        for (const ok of mergedExSet) {
-          delete mergedOverrides[ok]
-        }
-        return {
-          master: rawRemoteProj.master,
-          exdates: [...mergedExSet].sort(),
-          overrides: mergedOverrides,
-        }
-      })()
-
-      // 휴지통 항목에 원격 변경이 온 경우: R-2 복구 여부 판단
-      if (local.deletedAt) {
-        const dr = resolveDeleteOrRestore({
-          localExists: true,
-          localDeleted: true,
-          remoteDeleted: false,
-          localProjected: localProj,
-          remoteProjected: effectiveRemoteProj,
-          baseSnapshot: existingLink?.baseSnapshot ?? null,
-        })
-        if (dr.action !== 'restore_from_remote') {
-          continue
-        }
-      }
-
-      // 진동 차단기 체크
-      const prevCount = existingLink ? (local.remoteApplyCountByConn?.[connectionId] ?? 0) : 0
-      const prevWin = existingLink ? local.remoteApplyWindowAtByConn?.[connectionId] : null
-      const breaker = evaluateOscillationBreaker(prevCount, prevWin, nowMs)
-      if (breaker.tripped) {
-        ops.push({
-          kind: 'record_diagnostic',
-          activity_id: local.activityId,
-          sync_state: 'conflict',
-          last_error: '10분 내 반복 변경이 5회를 초과하여 진동 차단기로 일시 동결했습니다.',
-          remote_apply_count: breaker.nextCount,
-          remote_apply_window_at: breaker.nextWindowAtIso,
-        })
-        historyEntries.push({
-          action: 'CONFLICT',
-          status: 'SKIPPED',
-          activityId: local.activityId,
-          activityTitle: local.master.title,
-          calendarId: cal.calendarKey,
-          errorMessage: '진동 차단기 발동(10분 5회 초과)',
-        })
-        continue
-      }
-
-      const mergeOut = mergeFieldLevel3Way({
-        base: existingLink?.baseSnapshot ?? null,
-        local: localProj,
-        remote: effectiveRemoteProj,
-        strategy,
-        localUpdatedAt: local.contentUpdatedAt,
-        remoteUpdatedAt: series.remoteUpdatedAt ?? null,
-        legacySyncedAt: existingLink?.legacySyncedAt ?? null,
-        provider,
+      const targetCatIds = reverseMapCategoryIds(series, settings.routes || [], categories)
+      const isPrivate = isRoutePrivateForCategories(targetCatIds, settings)
+      const projOpts: ProjectionOptions = {
+        includeReminders,
         isPrivate,
-      })
-
-      const patchFields: Record<string, unknown> = {}
-      const wf = mergeOut.writeLocalFields
-
-      if (wf.has('title')) patchFields.title = series.master.title || '제목 없음'
-      if (wf.has('description')) patchFields.memo = series.master.description || ''
-      if (wf.has('timing')) {
-        patchFields.start_time = series.master.startTime
-        patchFields.end_time = series.master.endTime
-        patchFields.is_all_day = series.master.isAllDay
+        provider,
+        reminderMethodPolicy,
+        includeLocation,
       }
-      if (wf.has('rrule')) patchFields.recurrence_rule = series.master.rrule
-      if (wf.has('reminders') && includeReminders) patchFields.reminders = series.master.reminders
+      const remoteProj = projectRemoteSeries(series, projOpts)
+      const actId = newId()
+      upsertedActivityIds.add(actId)
+      changedActivityIds.add(actId)
+      registerDynamicLink(actId, series, true)
 
-      const overridesOps: Array<Record<string, unknown>> = []
-      const exInsert: string[] = []
-      const exDelete: string[] = []
-
-      if (wf.has('exdates')) {
-        const localExSet = new Set(local.exdates.map((e) => toOccKey(e.occKey, local.master.isAllDay)))
-        const remoteExSet = new Set(effectiveRemoteProj.exdates)
-        for (const ok of remoteExSet) {
-          if (!localExSet.has(ok)) {
-            exInsert.push(occKeyToUtcIso(ok, series.master.isAllDay))
-          }
-        }
-        for (const ok of localExSet) {
-          if (!remoteExSet.has(ok)) {
-            exDelete.push(occKeyToUtcIso(ok, series.master.isAllDay))
-          }
-        }
-      }
-
-      if (wf.has('overrides')) {
-        const localOvByKey = new Map(local.overrides.map((ov) => [ov.occKey, ov]))
-        for (const [ok, val] of Object.entries(series.overrides)) {
-          if (val === 'cancelled') continue
-          overridesOps.push({
-            mode: 'upsert',
-            original_start_time: occKeyToUtcIso(ok, series.master.isAllDay),
-            fields: {
-              ...(isPrivate
-                ? {}
-                : { title: val.title || '제목 없음', memo: val.description || '' }),
-              start_time: val.startTime,
-              end_time: val.endTime,
-              is_all_day: val.isAllDay,
-              reminders: includeReminders ? val.reminders : [],
-            },
-          })
-        }
-        const effectiveExSet = new Set(effectiveRemoteProj.exdates)
-        for (const [ok] of localOvByKey.entries()) {
-          if (!effectiveRemoteProj.overrides[ok] && !effectiveExSet.has(ok)) {
-            overridesOps.push({
-              mode: 'soft_delete',
-              original_start_time: occKeyToUtcIso(ok, local.master.isAllDay),
-            })
-          } else if (effectiveExSet.has(ok)) {
-            overridesOps.push({
-              mode: 'soft_delete',
-              original_start_time: occKeyToUtcIso(ok, local.master.isAllDay),
-            })
-          }
-        }
-      }
-
-      const hasLocalWrite =
-        Boolean(local.deletedAt) ||
-        Object.keys(patchFields).length > 0 ||
-        overridesOps.length > 0 ||
-        exInsert.length > 0 ||
-        exDelete.length > 0
-
-      if (hasLocalWrite) {
-        changedActivityIds.add(local.activityId)
-      }
-
-      const actMode = local.deletedAt ? 'restore' : hasLocalWrite ? 'patch' : 'none'
-
-      const compHashes: Record<string, { hash: string; googleInstanceId?: string }> = {}
-      if (isIncrementalRecurrence && existingLink?.componentHashes) {
-        for (const [ok, prevMeta] of Object.entries(existingLink.componentHashes)) {
-          if (effectiveRemoteProj.overrides[ok]) {
-            compHashes[ok] = { ...prevMeta }
-          }
-        }
-      }
+      const compHashes: Record<string, { hash: string }> = {}
       for (const [ok, ov] of Object.entries(series.overrides)) {
         if (ov !== 'cancelled') {
-          compHashes[ok] = {
-            hash: hashComponentProjection(ov, projOpts),
-            googleInstanceId: existingLink?.componentHashes?.[ok]?.googleInstanceId,
-          }
+          compHashes[ok] = { hash: hashComponentProjection(ov, projOpts) }
         }
       }
 
       ops.push({
         kind: 'upsert_series',
         activity: {
-          mode: actMode,
-          activity_id: local.activityId,
-          fields: patchFields,
+          mode: 'create',
+          activity_id: actId,
+          category_ids: targetCatIds,
+          fields: {
+            title: series.master.title || '제목 없음',
+            memo: series.master.description || '',
+            ...(includeLocation ? { location: series.master.location ?? null } : {}),
+            start_time: series.master.startTime,
+            end_time: series.master.endTime,
+            is_all_day: series.master.isAllDay,
+            recurrence_rule: series.master.rrule,
+            reminders: includeReminders ? remoteProj.master.reminders : [],
+          },
         },
-        overrides: overridesOps,
+        overrides: Object.entries(series.overrides)
+          .filter(([, v]) => v !== 'cancelled')
+          .map(([ok, v]) => {
+            const comp = v as Exclude<typeof v, 'cancelled'>
+            return {
+              mode: 'upsert',
+              original_start_time: occKeyToUtcIso(ok, series.master.isAllDay),
+              fields: {
+                title: comp.title || '제목 없음',
+                memo: comp.description || '',
+                ...(includeLocation ? { location: comp.location ?? null } : {}),
+                start_time: comp.startTime,
+                end_time: comp.endTime,
+                is_all_day: comp.isAllDay,
+                reminders: includeReminders ? comp.reminders : [],
+              },
+            }
+          }),
         exdates: {
-          insert: exInsert,
-          delete: exDelete,
+          insert: series.exdates.map((ok) => occKeyToUtcIso(ok, series.master.isAllDay)),
+          delete: [],
         },
         link: {
           remote_calendar_key: series.remoteCalendarKey,
@@ -588,40 +411,318 @@ export function buildSyncApplyPlan(params: {
           ical_uid: series.uid,
           etag: series.etag ?? null,
           remote_updated_at: series.remoteUpdatedAt ?? null,
-          base_snapshot: mergeOut.nextBase,
-          base_hash: hashProjection(mergeOut.nextBase),
+          base_snapshot: remoteProj,
+          base_hash: hashProjection(remoteProj),
           component_hashes: compHashes,
           raw_payload: series.rawPayload ?? null,
           preserved_recurrence: series.preservedRecurrence,
-          is_origin: existingLink?.isOrigin ?? false,
+          is_origin: true,
           read_only: series.readOnly,
-          sync_state: 'synced',
-          last_error: null,
-          remote_apply_count: hasLocalWrite ? breaker.nextCount : prevCount,
-          remote_apply_window_at: hasLocalWrite ? breaker.nextWindowAtIso : (prevWin ?? null),
+          sync_state: series.unsupportedRangeFuture ? 'conflict' : 'synced',
+          last_error: series.unsupportedRangeFuture
+            ? 'RANGE=THISANDFUTURE 반복 수정은 보호 모드로 유지됩니다.'
+            : null,
         },
-        pushBack: mergeOut.pushBackToRemote,
+        pushBack: false,
       })
 
-      if (mergeOut.conflictDetected) {
-        historyEntries.push({
-          action: 'CONFLICT',
-          status: 'SUCCESS',
-          activityId: local.activityId,
-          activityTitle: local.master.title,
-          calendarId: cal.calendarKey,
-          errorMessage: `충돌 정책(${strategy})으로 병합되었습니다.`,
-        })
-      } else if (hasLocalWrite) {
-        historyEntries.push({
-          action: 'UPDATED',
-          status: 'SUCCESS',
-          activityId: local.activityId,
-          activityTitle: series.master.title || local.master.title,
-          activityStartTime: series.master.startTime,
-          calendarId: cal.calendarKey,
+      historyEntries.push({
+        action: 'CREATED',
+        status: 'SUCCESS',
+        activityId: actId,
+        activityTitle: series.master.title,
+        activityStartTime: series.master.startTime,
+        calendarId: cal.calendarKey,
+      })
+      continue
+    }
+
+    // Matched existing activity
+    const local = localSeriesMap.get(match.activityId)
+    if (!local) continue
+    upsertedActivityIds.add(local.activityId)
+
+    const existingLink = local.linksByConn?.[connectionId]
+    if (!existingLink) {
+      registerDynamicLink(local.activityId, series, false)
+    }
+
+    const isPrivate = isRoutePrivateForCategories(local.categoryIds, settings)
+    const projOpts: ProjectionOptions = {
+      includeReminders,
+      isPrivate,
+      provider,
+      reminderMethodPolicy,
+      includeLocation,
+    }
+
+    // Google 에코 빠른 경로 (Naver는 ETag 신뢰 미확정으로 N7에 따라 생략 금지)
+    if (
+      provider === 'google' &&
+      existingLink?.etag &&
+      series.etag &&
+      existingLink.etag === series.etag &&
+      existingLink.remoteCalendarKey === series.remoteCalendarKey &&
+      !local.deletedAt
+    ) {
+      continue
+    }
+
+    if (series.unsupportedRangeFuture) {
+      ops.push({
+        kind: 'record_diagnostic',
+        activity_id: local.activityId,
+        sync_state: 'conflict',
+        last_error: '원격 RANGE=THISANDFUTURE 반복은 덮어쓰기 방지를 위해 보호됩니다.',
+      })
+      continue
+    }
+
+    const localProj = projectLocalSeries(local, projOpts)
+    const rawRemoteProj = projectRemoteSeries(series, projOpts)
+    const isIncrementalRecurrence = Boolean(
+      series.incrementalDelta && series.master.rrule && existingLink?.baseSnapshot
+    )
+    const effectiveRemoteProj: ProjectedSeries = (() => {
+      if (!isIncrementalRecurrence) return rawRemoteProj
+      const prevBase = existingLink!.baseSnapshot!
+      const deltaExSet = new Set(rawRemoteProj.exdates)
+      const mergedExSet = new Set(prevBase.exdates)
+      for (const ok of Object.keys(rawRemoteProj.overrides)) {
+        if (!deltaExSet.has(ok)) mergedExSet.delete(ok)
+      }
+      for (const ok of series.restoredExdates || []) {
+        if (!deltaExSet.has(ok)) mergedExSet.delete(ok)
+      }
+      for (const ok of deltaExSet) {
+        mergedExSet.add(ok)
+      }
+      const mergedOverrides: ProjectedSeries['overrides'] = { ...prevBase.overrides }
+      for (const [ok, ov] of Object.entries(rawRemoteProj.overrides)) {
+        mergedOverrides[ok] = ov
+      }
+      for (const ok of mergedExSet) {
+        delete mergedOverrides[ok]
+      }
+      return {
+        master: rawRemoteProj.master,
+        exdates: [...mergedExSet].sort(),
+        overrides: mergedOverrides,
+      }
+    })()
+
+    // 휴지통 항목에 원격 변경이 온 경우: R-2 복구 여부 판단
+    if (local.deletedAt) {
+      const dr = resolveDeleteOrRestore({
+        localExists: true,
+        localDeleted: true,
+        remoteDeleted: false,
+        localProjected: localProj,
+        remoteProjected: effectiveRemoteProj,
+        baseSnapshot: existingLink?.baseSnapshot ?? null,
+      })
+      if (dr.action !== 'restore_from_remote') {
+        continue
+      }
+    }
+
+    // 진동 차단기 체크
+    const prevCount = existingLink ? (local.remoteApplyCountByConn?.[connectionId] ?? 0) : 0
+    const prevWin = existingLink ? local.remoteApplyWindowAtByConn?.[connectionId] : null
+    const breaker = evaluateOscillationBreaker(prevCount, prevWin, nowMs)
+    if (breaker.tripped) {
+      ops.push({
+        kind: 'record_diagnostic',
+        activity_id: local.activityId,
+        sync_state: 'conflict',
+        last_error: '10분 내 반복 변경이 5회를 초과하여 진동 차단기로 일시 동결했습니다.',
+        remote_apply_count: breaker.nextCount,
+        remote_apply_window_at: breaker.nextWindowAtIso,
+      })
+      historyEntries.push({
+        action: 'CONFLICT',
+        status: 'SKIPPED',
+        activityId: local.activityId,
+        activityTitle: local.master.title,
+        calendarId: cal.calendarKey,
+        errorMessage: '진동 차단기 발동(10분 5회 초과)',
+      })
+      continue
+    }
+
+    const mergeOut = mergeFieldLevel3Way({
+      base: existingLink?.baseSnapshot ?? null,
+      local: localProj,
+      remote: effectiveRemoteProj,
+      strategy,
+      localUpdatedAt: local.contentUpdatedAt,
+      remoteUpdatedAt: series.remoteUpdatedAt ?? null,
+      legacySyncedAt: existingLink?.legacySyncedAt ?? null,
+      provider,
+      isPrivate,
+      includeLocation,
+      preferLocalNonEmptyRemindersOnEmptyBase,
+    })
+
+    const patchFields: Record<string, unknown> = {}
+    const wf = mergeOut.writeLocalFields
+
+    if (wf.has('title')) patchFields.title = series.master.title || '제목 없음'
+    if (wf.has('description')) patchFields.memo = series.master.description || ''
+    if (includeLocation && wf.has('location')) patchFields.location = series.master.location ?? null
+    if (wf.has('timing')) {
+      patchFields.start_time = series.master.startTime
+      patchFields.end_time = series.master.endTime
+      patchFields.is_all_day = series.master.isAllDay
+    }
+    if (wf.has('rrule')) patchFields.recurrence_rule = series.master.rrule
+    if (wf.has('reminders') && includeReminders) patchFields.reminders = effectiveRemoteProj.master.reminders
+
+    const overridesOps: Array<Record<string, unknown>> = []
+    const exInsert: string[] = []
+    const exDelete: string[] = []
+
+    if (wf.has('exdates')) {
+      const localExSet = new Set(local.exdates.map((e) => toOccKey(e.occKey, local.master.isAllDay)))
+      const remoteExSet = new Set(effectiveRemoteProj.exdates)
+      for (const ok of remoteExSet) {
+        if (!localExSet.has(ok)) {
+          exInsert.push(occKeyToUtcIso(ok, series.master.isAllDay))
+        }
+      }
+      for (const ok of localExSet) {
+        if (!remoteExSet.has(ok)) {
+          exDelete.push(occKeyToUtcIso(ok, series.master.isAllDay))
+        }
+      }
+    }
+
+    if (wf.has('overrides')) {
+      const localOvByKey = new Map(local.overrides.map((ov) => [ov.occKey, ov]))
+      for (const [ok, val] of Object.entries(series.overrides)) {
+        if (val === 'cancelled') continue
+        overridesOps.push({
+          mode: 'upsert',
+          original_start_time: occKeyToUtcIso(ok, series.master.isAllDay),
+          fields: {
+            ...(isPrivate
+              ? {}
+              : {
+                  title: val.title || '제목 없음',
+                  memo: val.description || '',
+                  ...(includeLocation ? { location: val.location ?? null } : {}),
+                }),
+            start_time: val.startTime,
+            end_time: val.endTime,
+            is_all_day: val.isAllDay,
+            ...(includeReminders ? { reminders: val.reminders } : {}),
+          },
         })
       }
+      const effectiveExSet = new Set(effectiveRemoteProj.exdates)
+      for (const [ok] of localOvByKey.entries()) {
+        if (!effectiveRemoteProj.overrides[ok] && !effectiveExSet.has(ok)) {
+          overridesOps.push({
+            mode: 'soft_delete',
+            original_start_time: occKeyToUtcIso(ok, local.master.isAllDay),
+          })
+        } else if (effectiveExSet.has(ok)) {
+          overridesOps.push({
+            mode: 'soft_delete',
+            original_start_time: occKeyToUtcIso(ok, local.master.isAllDay),
+          })
+        }
+      }
+    }
+
+    const hasLocalWrite =
+      Boolean(local.deletedAt) ||
+      Object.keys(patchFields).length > 0 ||
+      overridesOps.length > 0 ||
+      exInsert.length > 0 ||
+      exDelete.length > 0
+
+    if (hasLocalWrite) {
+      changedActivityIds.add(local.activityId)
+    }
+
+    const actMode = local.deletedAt ? 'restore' : hasLocalWrite ? 'patch' : 'none'
+
+    const effectiveExSetForHashes = new Set(effectiveRemoteProj.exdates)
+    const compHashes: Record<string, { hash: string; googleInstanceId?: string }> = {}
+    if (existingLink?.componentHashes?.__move_blocked) {
+      compHashes.__move_blocked = { ...existingLink.componentHashes.__move_blocked }
+    }
+    if (isIncrementalRecurrence && existingLink?.componentHashes) {
+      for (const [ok, prevMeta] of Object.entries(existingLink.componentHashes)) {
+        if (
+          effectiveRemoteProj.overrides[ok] ||
+          (prevMeta.hash === 'EXDATE' && effectiveExSetForHashes.has(ok))
+        ) {
+          compHashes[ok] = { ...prevMeta }
+        }
+      }
+    }
+    for (const [ok, ov] of Object.entries(series.overrides)) {
+      if (ov !== 'cancelled') {
+        compHashes[ok] = {
+          hash: hashComponentProjection(ov, projOpts),
+          googleInstanceId: existingLink?.componentHashes?.[ok]?.googleInstanceId,
+        }
+      }
+    }
+
+    ops.push({
+      kind: 'upsert_series',
+      activity: {
+        mode: actMode,
+        activity_id: local.activityId,
+        fields: patchFields,
+      },
+      overrides: overridesOps,
+      exdates: {
+        insert: exInsert,
+        delete: exDelete,
+      },
+      link: {
+        remote_calendar_key: series.remoteCalendarKey,
+        remote_event_id: series.remoteEventId,
+        ical_uid: series.uid,
+        etag: series.etag ?? null,
+        remote_updated_at: series.remoteUpdatedAt ?? null,
+        base_snapshot: mergeOut.nextBase,
+        base_hash: hashProjection(mergeOut.nextBase),
+        component_hashes: compHashes,
+        raw_payload: series.rawPayload ?? null,
+        preserved_recurrence: series.preservedRecurrence,
+        is_origin: existingLink?.isOrigin ?? false,
+        read_only: series.readOnly,
+        sync_state: 'synced',
+        last_error: null,
+        remote_apply_count: hasLocalWrite ? breaker.nextCount : prevCount,
+        remote_apply_window_at: hasLocalWrite ? breaker.nextWindowAtIso : (prevWin ?? null),
+      },
+      pushBack: mergeOut.pushBackToRemote,
+    })
+
+    if (mergeOut.conflictDetected) {
+      historyEntries.push({
+        action: 'CONFLICT',
+        status: 'SUCCESS',
+        activityId: local.activityId,
+        activityTitle: local.master.title,
+        calendarId: cal.calendarKey,
+        errorMessage: `충돌 정책(${strategy})으로 병합되었습니다.`,
+      })
+    } else if (hasLocalWrite) {
+      historyEntries.push({
+        action: 'UPDATED',
+        status: 'SUCCESS',
+        activityId: local.activityId,
+        activityTitle: series.master.title || local.master.title,
+        activityStartTime: series.master.startTime,
+        calendarId: cal.calendarKey,
+      })
     }
   }
 
@@ -632,7 +733,13 @@ export function buildSyncApplyPlan(params: {
 
     const existingLink = del.local.linksByConn?.[connectionId]
     const isPrivate = isRoutePrivateForCategories(del.local.categoryIds, settings)
-    const localProj = projectLocalSeries(del.local, { includeReminders, isPrivate })
+    const localProj = projectLocalSeries(del.local, {
+      includeReminders,
+      isPrivate,
+      provider,
+      reminderMethodPolicy,
+      includeLocation,
+    })
 
     const action = resolveDeleteOrRestore({
       localExists: true,
@@ -656,12 +763,34 @@ export function buildSyncApplyPlan(params: {
         calendarId: del.calendarKey,
       })
     } else if (action.action === 'keep_local_and_recreate_remote') {
-      // R-2 편집 우선 → 로컬 유지, 원격 재생성 pushBack
+      // R-2 편집 우선 → 로컬 유지, sync_state = 'remote_deleted' + etag: null 기록 후 재생성 pushBack (BUG-13)
       ops.push({
         kind: 'upsert_series',
         activity: { mode: 'none', activity_id: del.activityId, fields: {} },
         overrides: [],
         exdates: { insert: [], delete: [] },
+        ...(existingLink
+          ? {
+              link: {
+                remote_calendar_key: existingLink.remoteCalendarKey,
+                remote_event_id: existingLink.remoteEventId,
+                ical_uid: existingLink.icalUid,
+                etag: null,
+                remote_updated_at: existingLink.remoteUpdatedAt,
+                base_snapshot: existingLink.baseSnapshot,
+                base_hash: existingLink.baseHash ?? (existingLink.baseSnapshot ? hashProjection(existingLink.baseSnapshot) : null),
+                component_hashes: existingLink.componentHashes,
+                raw_payload: existingLink.rawPayload,
+                preserved_recurrence: existingLink.preservedRecurrence,
+                is_origin: existingLink.isOrigin,
+                read_only: existingLink.readOnly,
+                sync_state: 'remote_deleted',
+                last_error: '원격 삭제와 로컬 수정 충돌로 원격 재생성 대기 중',
+                remote_apply_count: del.local.remoteApplyCountByConn?.[connectionId] ?? 0,
+                remote_apply_window_at: del.local.remoteApplyWindowAtByConn?.[connectionId] ?? null,
+              },
+            }
+          : {}),
         pushBack: true,
       })
       historyEntries.push({
@@ -676,12 +805,13 @@ export function buildSyncApplyPlan(params: {
   }
 
   const cursorsToCommit = batch.calendars
-    .filter((c) => c.complete && (c.nextCursor.syncToken || c.nextCursor.ctag))
+    .filter((c) => c.complete && (c.removed || c.nextCursor.syncToken || c.nextCursor.ctag))
     .map((c) => ({
       remote_key: c.calendarKey,
       sync_token: c.nextCursor.syncToken,
       ctag: c.nextCursor.ctag,
       complete: true,
+      ...(c.removed ? { removed: true } : {}),
     }))
 
   return {

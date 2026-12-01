@@ -37,70 +37,72 @@ export async function GET(request: Request) {
   let v2Failed = 0
   const v2GoogleUserIds = new Set<string>()
 
-  // ── 1) Sync v2 활성 Google 연결 우선 갱신 (만료 임박 순 + 안전망 pull + 만료 정리) ──
+  // ── 1) Sync v2 Google 연결 확인 (needs_reauth/paused 포함 전원을 v1 경로에서 제외 BUG-19) ──
   if (isSyncV2Enabled()) {
-    const { data: conns, error: v2Err } = await supabase
+    const { data: allV2Conns, error: v2Err } = await supabase
       .from('calendar_connections')
       .select('*')
       .eq('provider', 'google')
       .eq('engine_version', 2)
-      .eq('status', 'active')
       .order('last_pull_at', { ascending: true, nullsFirst: true })
 
     if (v2Err) {
       if (!isMissingRelationError(v2Err)) {
         console.error('[Cron renew-watch] v2 load error:', v2Err.message)
       }
-    } else if (conns && conns.length > 0) {
-      for (const c of conns) v2GoogleUserIds.add(c.user_id)
+    } else if (allV2Conns && allV2Conns.length > 0) {
+      for (const c of allV2Conns) v2GoogleUserIds.add(c.user_id)
+      const conns = allV2Conns.filter((c) => c.status === 'active')
 
-      // 1-a) 만료 임박/누락 채널이 있는 연결을 만료시각 ASC 순으로 먼저 처리
-      const { data: expCals } = await supabase
-        .from('calendar_calendars')
-        .select('connection_id, watch_expires_at')
-        .in('connection_id', conns.map((c) => c.id))
-        .neq('sync_role', 'ignore')
-        .is('removed_at', null)
-        .order('watch_expires_at', { ascending: true, nullsFirst: true })
+      if (conns.length > 0) {
+        // 1-a) 만료 임박/누락 채널이 있는 연결을 만료시각 ASC 순으로 먼저 처리
+        const { data: expCals } = await supabase
+          .from('calendar_calendars')
+          .select('connection_id, watch_expires_at')
+          .in('connection_id', conns.map((c) => c.id))
+          .neq('sync_role', 'ignore')
+          .is('removed_at', null)
+          .order('watch_expires_at', { ascending: true, nullsFirst: true })
 
-      const earliestExpByConn = new Map<string, number>()
-      for (const cal of expCals || []) {
-        const expMs = cal.watch_expires_at ? Date.parse(cal.watch_expires_at) : 0
-        const prev = earliestExpByConn.get(cal.connection_id)
-        if (prev === undefined || expMs < prev) {
-          earliestExpByConn.set(cal.connection_id, expMs)
+        const earliestExpByConn = new Map<string, number>()
+        for (const cal of expCals || []) {
+          const expMs = cal.watch_expires_at ? Date.parse(cal.watch_expires_at) : 0
+          const prev = earliestExpByConn.get(cal.connection_id)
+          if (prev === undefined || expMs < prev) {
+            earliestExpByConn.set(cal.connection_id, expMs)
+          }
         }
-      }
 
-      const sortedByExp = [...conns].sort((a, b) => {
-        const ea = earliestExpByConn.get(a.id) ?? 0
-        const eb = earliestExpByConn.get(b.id) ?? 0
-        return ea - eb
-      })
+        const sortedByExp = [...conns].sort((a, b) => {
+          const ea = earliestExpByConn.get(a.id) ?? 0
+          const eb = earliestExpByConn.get(b.id) ?? 0
+          return ea - eb
+        })
 
-      for (const row of sortedByExp) {
-        if (Date.now() > budgetEnd) break
-        const conn = row as unknown as ConnectionRow
-        try {
-          const creds = await loadOrMigrateConnectionCredentials(supabase, conn)
-          const res = await ensureGoogleWatchChannelsForConnection(supabase, conn, creds)
-          v2Renewed += res.renewed
-        } catch (err) {
-          v2Failed++
-          console.error(`[Cron renew-watch v2] watch renew failed for ${conn.id}:`, err)
+        for (const row of sortedByExp) {
+          if (Date.now() > budgetEnd) break
+          const conn = row as unknown as ConnectionRow
+          try {
+            const creds = await loadOrMigrateConnectionCredentials(supabase, conn)
+            const res = await ensureGoogleWatchChannelsForConnection(supabase, conn, creds)
+            v2Renewed += res.renewed
+          } catch (err) {
+            v2Failed++
+            console.error(`[Cron renew-watch v2] watch renew failed for ${conn.id}:`, err)
+          }
         }
-      }
 
-      // 1-b) 안전망 pull (last_pull_at 오래된 순)
-      for (const row of conns) {
-        if (Date.now() > budgetEnd) break
-        try {
-          await runConnectionSync(row.id, 'cron', {
-            deadlineMs: Math.max(5_000, budgetEnd - Date.now()),
-          })
-          v2Pulled++
-        } catch (err) {
-          console.warn(`[Cron renew-watch v2] safety pull failed for ${row.id}:`, err)
+        // 1-b) 안전망 pull (last_pull_at 오래된 순)
+        for (const row of conns) {
+          if (Date.now() > budgetEnd) break
+          try {
+            await runConnectionSync(row.id, 'cron', {
+              deadlineMs: Math.max(5_000, budgetEnd - Date.now()),
+            })
+            v2Pulled++
+          } catch (err) {
+            console.warn(`[Cron renew-watch v2] safety pull failed for ${row.id}:`, err)
+          }
         }
       }
 

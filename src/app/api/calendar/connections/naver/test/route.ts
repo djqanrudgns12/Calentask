@@ -3,22 +3,11 @@ import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { CalDavClient } from '@/lib/caldav/client'
 import { discoverNaverCalendars } from '@/lib/caldav/discovery'
 import { isMissingRelationError, isNaverCalDavEnabledForUser } from '@/lib/sync/flags'
-import { maskNaverId, sha256Hex } from '@/lib/sync/types'
+import { maskNaverId, sha256Hex, todayKstMidnightIso } from '@/lib/sync/types'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
-
-function todayKstMidnightIso(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date())
-  const get = (t: string) => parts.find((p) => p.type === t)?.value || ''
-  return new Date(`${get('year')}-${get('month')}-${get('day')}T00:00:00+09:00`).toISOString()
-}
 
 function getClientIp(request: Request): string {
   const fwd = request.headers.get('x-forwarded-for')
@@ -158,13 +147,15 @@ export async function POST(request: Request) {
         .eq('user_id', user.id)
         .is('parent_activity_id', null)
         .is('deleted_at', null)
+        .or('type.eq.EVENT,type.is.null')
         .gte('end_time', todayIso),
       admin
         .from('activities')
         .select('id', { count: 'exact', head: true })
         .eq('user_id', user.id)
         .is('parent_activity_id', null)
-        .is('deleted_at', null),
+        .is('deleted_at', null)
+        .or('type.eq.EVENT,type.is.null'),
     ])
 
     return NextResponse.json({

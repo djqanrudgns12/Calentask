@@ -30,6 +30,7 @@ import {
   confirmMirrorGateAction,
   disconnectProviderAction,
   reconcileGoogleDuplicatesV2Action,
+  resumePausedConnectionAction,
   type IntegrationConnectionDTO,
   type SyncMode,
 } from '@/app/actions/syncIntegrations'
@@ -517,11 +518,6 @@ export function GoogleSyncTab() {
     setIsSyncingGoogle(true)
     try {
       if (googleConn && googleConn.engineVersion === 2 && hubState?.syncV2Enabled) {
-        await fetch('/api/calendar/sync/kick', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: 'refresh' }),
-        })
         await startExportJob({ connectionId: googleConn.id })
       } else {
         await forceSyncNowAction()
@@ -543,17 +539,22 @@ export function GoogleSyncTab() {
     if (!naverConn) return
     setIsSyncingNaver(true)
     try {
-      await fetch('/api/calendar/sync/kick', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'refresh' }),
-      })
       await startExportJob({ connectionId: naverConn.id })
     } catch (err) {
       console.error(err)
       toast.error('Naver 동기화 요청 중 오류가 발생했습니다.')
     } finally {
       setIsSyncingNaver(false)
+    }
+  }
+
+  const handleResumeConnection = async (connectionId: string, label: string) => {
+    try {
+      await resumePausedConnectionAction(connectionId)
+      await refetchHub()
+      toast.success(`${label} 일시중지 상태를 해제하고 동기화를 재개합니다.`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : `${label} 동기화 재개에 실패했습니다.`)
     }
   }
 
@@ -846,13 +847,21 @@ export function GoogleSyncTab() {
                               </strong>
                             </span>
                             <span
+                              title={
+                                hubState?.mirrorGatePending && googleConn.pendingOutboxCount > 0
+                                  ? '미러 게이트 확인 전까지 전송이 보류된 일정입니다.'
+                                  : '백그라운드 동기화 큐에서 순차 처리 중이거나 재시도 대기 중인 항목입니다.'
+                              }
                               className={
                                 googleConn.errorCount > 0 || googleConn.pendingOutboxCount > 0
-                                  ? 'font-semibold text-[var(--ct-warning)]'
+                                  ? 'font-semibold text-[var(--ct-warning)] cursor-help'
                                   : 'text-[var(--ct-text-muted)]'
                               }
                             >
-                              대기 {googleConn.pendingOutboxCount} · 실패 {googleConn.errorCount}
+                              {hubState?.mirrorGatePending && googleConn.pendingOutboxCount > 0
+                                ? `확인 대기 ${googleConn.pendingOutboxCount}`
+                                : `대기 ${googleConn.pendingOutboxCount}`}{' '}
+                              · 실패 {googleConn.errorCount}
                             </span>
                           </>
                         )}
@@ -915,9 +924,22 @@ export function GoogleSyncTab() {
                   </div>
                 )}
 
-                {googleConn?.status === 'paused' && googleConn.lastError && (
-                  <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12.5px] text-[var(--ct-danger)]">
-                    <strong>동기화 일시중지:</strong> {googleConn.lastError}
+                {googleConn?.status === 'paused' && (
+                  <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12.5px] text-[var(--ct-danger)] flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 flex-1">
+                      <strong>동기화 일시중지:</strong>{' '}
+                      {googleConn.lastError || '연속 오류로 동기화가 일시중지되었습니다.'}
+                    </span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void handleResumeConnection(googleConn.id, 'Google')}
+                      className="whitespace-nowrap shrink-0"
+                    >
+                      <UiIcon name="refresh" size={12.5} />
+                      동기화 재개
+                    </Button>
                   </div>
                 )}
 
@@ -1111,13 +1133,21 @@ export function GoogleSyncTab() {
                       </strong>
                     </span>
                     <span
+                      title={
+                        hubState?.mirrorGatePending && naverConn.pendingOutboxCount > 0
+                          ? '미러 게이트 확인 전까지 전송이 보류된 일정입니다.'
+                          : '백그라운드 동기화 큐에서 순차 처리 중이거나 재시도 대기 중인 항목입니다.'
+                      }
                       className={
                         naverConn.errorCount > 0 || naverConn.pendingOutboxCount > 0
-                          ? 'font-semibold text-[var(--ct-warning)]'
+                          ? 'font-semibold text-[var(--ct-warning)] cursor-help'
                           : 'text-[var(--ct-text-muted)]'
                       }
                     >
-                      대기 {naverConn.pendingOutboxCount} · 실패 {naverConn.errorCount}
+                      {hubState?.mirrorGatePending && naverConn.pendingOutboxCount > 0
+                        ? `확인 대기 ${naverConn.pendingOutboxCount}`
+                        : `대기 ${naverConn.pendingOutboxCount}`}{' '}
+                      · 실패 {naverConn.errorCount}
                     </span>
                   </div>
                 </SurfaceWell>
@@ -1153,9 +1183,22 @@ export function GoogleSyncTab() {
                   </div>
                 )}
 
-                {naverConn.status === 'paused' && naverConn.lastError && (
-                  <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3 text-[12.5px] text-[var(--ct-warning)]">
-                    <strong>동기화 일시중지:</strong> {naverConn.lastError}
+                {naverConn.status === 'paused' && (
+                  <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3 text-[12.5px] text-[var(--ct-warning)] flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 flex-1">
+                      <strong>동기화 일시중지:</strong>{' '}
+                      {naverConn.lastError || '일시적인 오류로 동기화가 일시중지되었습니다.'}
+                    </span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void handleResumeConnection(naverConn.id, 'Naver')}
+                      className="whitespace-nowrap shrink-0"
+                    >
+                      <UiIcon name="refresh" size={12.5} />
+                      동기화 재개
+                    </Button>
                   </div>
                 )}
 
@@ -1510,9 +1553,10 @@ export function GoogleSyncTab() {
       <AdvancedSyncSettingsModal
         isOpen={isAdvancedModalOpen}
         onClose={() => setIsAdvancedModalOpen(false)}
-        onStartSync={() => {
+        onStartSync={(provider) => {
+          const targetProvider = provider ?? advancedInitialProvider
           setIsAdvancedModalOpen(false)
-          if (advancedInitialProvider === 'naver_caldav') {
+          if (targetProvider === 'naver_caldav') {
             handleSyncNaverNow()
           } else {
             handleSyncGoogleNow()

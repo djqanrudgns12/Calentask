@@ -7,6 +7,7 @@ import {
   type CanonicalSeries,
   type LocalSeries,
   type OccKey,
+  type ProviderId,
 } from './types'
 
 export interface ProjectedTiming {
@@ -20,6 +21,7 @@ export interface ProjectedTiming {
 export interface ProjectedComponent {
   title: string
   description: string
+  location?: string
   timing: ProjectedTiming
   rrule: string | null
   reminders: Array<{ method: string; minutes: number }>
@@ -34,6 +36,9 @@ export interface ProjectedSeries {
 export interface ProjectionOptions {
   includeReminders: boolean
   isPrivate: boolean
+  reminderMethodPolicy?: 'preserve' | 'caldav_display'
+  provider?: ProviderId
+  includeLocation?: boolean
 }
 
 export function normalizeTitle(raw: string | null | undefined): string {
@@ -43,6 +48,67 @@ export function normalizeTitle(raw: string | null | undefined): string {
 
 export function normalizeDescription(raw: string | null | undefined): string {
   return (raw ?? '').replace(/\r\n?/g, '\n').trimEnd()
+}
+
+export function normalizeLocation(raw: string | null | undefined): string {
+  return (raw ?? '').normalize('NFC').trim()
+}
+
+/**
+ * Push와 Pull이 공유하는 단일 알림 정규화 규칙 (C2 / F2):
+ * - minutes: 0 <= m <= 40320 정수
+ * - method: caldav_display (또는 naver_caldav)면 'popup' 통일, 그 외는 'email' | 'popup'
+ * - 중복 (method, minutes) 제거 + 정렬
+ * - Google은 최대 5개 클램핑
+ */
+export function normalizeReminders(
+  raw: Array<{ method?: string; minutes: number }> | null | undefined,
+  opts: Pick<ProjectionOptions, 'includeReminders' | 'reminderMethodPolicy' | 'provider'>
+): Array<{ method: string; minutes: number }> {
+  if (!opts.includeReminders || !Array.isArray(raw) || raw.length === 0) {
+    return []
+  }
+
+  const forceDisplay =
+    opts.reminderMethodPolicy === 'caldav_display' || opts.provider === 'naver_caldav'
+
+  const seen = new Set<string>()
+  const normalized: Array<{ method: string; minutes: number }> = []
+
+  for (const r of raw) {
+    if (!r || typeof r.minutes !== 'number' || !Number.isFinite(r.minutes)) continue
+    const minutes = Math.trunc(r.minutes)
+    if (minutes < 0 || minutes > 40320) continue
+    const rawMethod = (r.method || 'popup').toLowerCase()
+    const method = forceDisplay ? 'popup' : rawMethod === 'email' ? 'email' : 'popup'
+    const key = `${method}:${minutes}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    normalized.push({ method, minutes })
+  }
+
+  normalized.sort((a, b) => a.minutes - b.minutes || a.method.localeCompare(b.method))
+
+  if (opts.provider === 'google' && normalized.length > 5) {
+    return normalized.slice(0, 5)
+  }
+  return normalized
+}
+
+export function computePresentationHash(params: {
+  provider: ProviderId
+  eventColorMode?: 'off' | 'category_and_activity'
+  colorId?: string | null
+}): string {
+  if (params.eventColorMode !== 'category_and_activity') {
+    return ''
+  }
+  return sha256Hex(
+    canonicalStringify({
+      provider: params.provider,
+      colorId: params.colorId ?? null,
+    })
+  )
 }
 
 function normalizeSecondsUtc(iso: string): string {
@@ -70,16 +136,13 @@ export function projectComponent(
         endTime: normalizeSecondsUtc(comp.endTime),
       }
 
-  const reminders = opts.includeReminders
-    ? [...(comp.reminders || [])]
-        .filter((r) => typeof r.minutes === 'number' && Number.isFinite(r.minutes))
-        .map((r) => ({ method: (r.method || 'popup').toLowerCase(), minutes: Math.trunc(r.minutes) }))
-        .sort((a, b) => a.minutes - b.minutes || a.method.localeCompare(b.method))
-    : []
+  const reminders = normalizeReminders(comp.reminders, opts)
+  const loc = opts.includeLocation && !opts.isPrivate ? normalizeLocation(comp.location) : ''
 
   return {
     title: opts.isPrivate ? '바쁨' : normalizeTitle(comp.title),
     description: opts.isPrivate ? '' : normalizeDescription(comp.description),
+    ...(loc ? { location: loc } : {}),
     timing,
     rrule: normalizeRRuleString(comp.rrule, comp.isAllDay),
     reminders,
@@ -166,6 +229,52 @@ export function canonicalStringify(value: unknown): string {
 
 export function hashProjection(projected: ProjectedSeries | ProjectedComponent): string {
   return sha256Hex(canonicalStringify(projected))
+}
+
+function reprojectProjectedComponent(
+  comp: ProjectedComponent,
+  opts: ProjectionOptions
+): ProjectedComponent {
+  const loc = opts.includeLocation && !opts.isPrivate ? normalizeLocation(comp.location) : ''
+  return {
+    title: opts.isPrivate ? '바쁨' : normalizeTitle(comp.title),
+    description: opts.isPrivate ? '' : normalizeDescription(comp.description),
+    ...(loc ? { location: loc } : {}),
+    timing: comp.timing,
+    rrule: comp.rrule,
+    reminders: normalizeReminders(comp.reminders, opts),
+  }
+}
+
+/**
+ * 저장된 base_snapshot을 현재 연결 ProjectionOptions 기준으로 재투영한다.
+ * (능력·옵션 변경으로 인한 원격 stale 오탐 방지용)
+ */
+export function reprojectSnapshot(
+  snapshot: ProjectedSeries,
+  opts: ProjectionOptions
+): ProjectedSeries {
+  const exdateSet = new Set<OccKey>(snapshot.exdates || [])
+  const overrides: Record<OccKey, ProjectedComponent | 'cancelled'> = {}
+
+  for (const key of Object.keys(snapshot.overrides || {}).sort()) {
+    const val = snapshot.overrides[key]
+    if (val === 'cancelled') {
+      exdateSet.add(key)
+      continue
+    }
+    overrides[key] = reprojectProjectedComponent(val, opts)
+  }
+
+  for (const k of exdateSet) {
+    delete overrides[k]
+  }
+
+  return {
+    master: reprojectProjectedComponent(snapshot.master, opts),
+    exdates: [...exdateSet].sort(),
+    overrides,
+  }
 }
 
 export function hashComponentProjection(comp: CanonicalComponent, opts: ProjectionOptions): string {

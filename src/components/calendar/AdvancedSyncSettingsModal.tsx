@@ -14,7 +14,6 @@ import {
 import {
   getGoogleSyncSettingsAction,
   updateGoogleSyncSettingsAction,
-  clearGoogleSyncDataAction,
   createGoogleCalendarAction,
   updateGoogleCalendarMetaAction,
   deleteGoogleCalendarAction,
@@ -23,6 +22,7 @@ import {
   reconcileGoogleDuplicatesAction,
 } from '@/app/actions/calendar'
 import {
+  clearGoogleSyncDataV2Action,
   updateConnectionSettingsV2Action,
   refreshConnectionCalendarsAction,
   previewRouteMigrationAction,
@@ -34,6 +34,7 @@ import {
   type IntegrationConnectionDTO,
   type SyncMode,
 } from '@/app/actions/syncIntegrations'
+import { GOOGLE_EVENT_COLORS, nearestGoogleColorId } from '@/lib/sync/colors'
 import type {
   ProviderId,
   SyncRoute,
@@ -80,7 +81,8 @@ import {
   DragOverlay,
   pointerWithin,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   useDroppable,
@@ -133,6 +135,9 @@ interface SyncSettingsState {
   routes: SyncRoute[]
   importCalendarIds: string[]
   includePrimaryInImport: boolean
+  eventColorMode?: 'off' | 'category_and_activity'
+  colorMapping?: Record<string, string>
+  calendarOrderKeys?: string[]
   [key: string]: unknown
 }
 
@@ -164,7 +169,7 @@ interface MigrationPromptState {
 interface AdvancedSyncSettingsModalProps {
   isOpen: boolean
   onClose: () => void
-  onStartSync?: () => void
+  onStartSync?: (provider?: ProviderId) => void
   calendarList: RawGoogleCalendarItem[]
   categories: CategoryItem[]
   initialProvider?: ProviderId
@@ -217,6 +222,7 @@ function AdvancedSyncSettingsModalInner({
   const [isMigrating, setIsMigrating] = useState(false)
   const [isChangingDefault, setIsChangingDefault] = useState(false)
   const [isRefreshingCalendars, setIsRefreshingCalendars] = useState(false)
+  const [isPushingColors, setIsPushingColors] = useState(false)
 
   const [localCalendarList, setLocalCalendarList] = useState<UnifiedCalendarItem[]>([])
   const [calendarOrderKeys, setCalendarOrderKeys] = useState<string[]>([])
@@ -237,11 +243,16 @@ function AdvancedSyncSettingsModalInner({
   const [deleteCalendarTarget, setDeleteCalendarTarget] = useState<UnifiedCalendarItem | null>(null)
 
   const requestSeqRef = useRef(0)
+  const isMigrationPromptOpenRef = useRef(false)
   const lastFailedSaveRef = useRef<(() => Promise<void>) | null>(null)
   const preDragSnapshotRef = useRef<{
     groups: Record<string, CategoryItem[]>
     priority: string[]
   } | null>(null)
+
+  useEffect(() => {
+    isMigrationPromptOpenRef.current = Boolean(migrationPrompt)
+  }, [migrationPrompt])
 
   const googleConn: IntegrationConnectionDTO | null = useMemo(
     () => hubState?.connections.find((c) => c.provider === 'google') ?? null,
@@ -280,12 +291,13 @@ function AdvancedSyncSettingsModalInner({
     isRefreshingCalendars
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
     useSensor(KeyboardSensor),
   )
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || isMigrationPromptOpenRef.current) return
     const seq = ++requestSeqRef.current
     const timer = setTimeout(() => {
       if (seq !== requestSeqRef.current) return
@@ -326,6 +338,9 @@ function AdvancedSyncSettingsModalInner({
           privacyMapping,
           importCalendarIds: [],
           includePrimaryInImport: true,
+          eventColorMode: naverConn.settings?.eventColorMode ?? 'off',
+          colorMapping: naverConn.settings?.colorMapping ?? {},
+          calendarOrderKeys: naverConn.settings?.calendarOrderKeys,
         })
         setPriorityOrder(routes.map((r) => r.categoryId))
         setIsLoading(false)
@@ -361,6 +376,9 @@ function AdvancedSyncSettingsModalInner({
           privacyMapping,
           importCalendarIds: cals.filter((c) => c.syncRole === 'import').map((c) => c.id),
           includePrimaryInImport: cals.some((c) => c.primary && c.syncRole !== 'ignore'),
+          eventColorMode: googleConn.settings?.eventColorMode ?? 'off',
+          colorMapping: googleConn.settings?.colorMapping ?? {},
+          calendarOrderKeys: googleConn.settings?.calendarOrderKeys,
         })
         setPriorityOrder(routes.map((r) => r.categoryId))
         setIsLoading(false)
@@ -437,12 +455,18 @@ function AdvancedSyncSettingsModalInner({
   )
 
   useEffect(() => {
-    if (isLoading) return
+    if (isLoading || isMigrationPromptOpenRef.current) return
     const timer = setTimeout(() => {
+      const writableKeys = new Set(localCalendarList.filter((c) => c.isWritable).map((c) => c.id))
       const routes: SyncRoute[] = settings.routes || []
       const orderFromRoutes: string[] = []
+      for (const savedKey of settings.calendarOrderKeys || []) {
+        if (savedKey && writableKeys.has(savedKey) && !orderFromRoutes.includes(savedKey)) {
+          orderFromRoutes.push(savedKey)
+        }
+      }
       for (const r of routes) {
-        if (r.calendarKey && !orderFromRoutes.includes(r.calendarKey)) {
+        if (r.calendarKey && writableKeys.has(r.calendarKey) && !orderFromRoutes.includes(r.calendarKey)) {
           orderFromRoutes.push(r.calendarKey)
         }
       }
@@ -454,10 +478,10 @@ function AdvancedSyncSettingsModalInner({
       setCalendarOrderKeys(orderFromRoutes)
     }, 0)
     return () => clearTimeout(timer)
-  }, [isLoading, localCalendarList, settings.routes])
+  }, [isLoading, localCalendarList, settings.routes, settings.calendarOrderKeys])
 
   useEffect(() => {
-    if (isLoading) return
+    if (isLoading || isMigrationPromptOpenRef.current) return
     const timer = setTimeout(() => {
       const writableSet = new Set(writableCalendars.map((c) => c.id))
       const newGroups: Record<string, CategoryItem[]> = { unassigned: [] }
@@ -552,6 +576,7 @@ function AdvancedSyncSettingsModalInner({
     nextSettings: SyncSettingsState,
     extraV2Patch?: {
       calendarRoles?: Record<string, { syncRole?: SyncRole; isDefaultWrite?: boolean }>
+      triggerColorPush?: boolean
     },
   ) => {
     const seq = requestSeqRef.current
@@ -564,6 +589,16 @@ function AdvancedSyncSettingsModalInner({
             direction: nextSettings.direction as SyncDirection,
             conflictStrategy: nextSettings.conflictStrategy as ConflictStrategy,
             routes: nextSettings.routes as SyncRoute[],
+            ...(nextSettings.eventColorMode !== undefined
+              ? { eventColorMode: nextSettings.eventColorMode }
+              : {}),
+            ...(nextSettings.colorMapping !== undefined
+              ? { colorMapping: nextSettings.colorMapping }
+              : {}),
+            ...(nextSettings.calendarOrderKeys !== undefined
+              ? { calendarOrderKeys: nextSettings.calendarOrderKeys }
+              : {}),
+            ...(extraV2Patch?.triggerColorPush ? { triggerColorPush: true } : {}),
             ...(extraV2Patch?.calendarRoles
               ? { calendarRoles: extraV2Patch.calendarRoles }
               : {}),
@@ -727,7 +762,7 @@ function AdvancedSyncSettingsModalInner({
       settings.groupMapping || {},
       settings.privacyMapping || {},
     )
-    const updated = { ...settings, routes: nextRoutes }
+    const updated = { ...settings, routes: nextRoutes, calendarOrderKeys: nextOrder }
     setSettings(updated)
     void persistSettings(updated)
   }
@@ -800,144 +835,182 @@ function AdvancedSyncSettingsModalInner({
     return nextIds
   }
 
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event
-    setActiveDragItem(null)
-    const snapshot = preDragSnapshotRef.current
-    preDragSnapshotRef.current = null
+    const commitMoveCategory = async (
+      categoryId: string,
+      newContainer: string,
+      groupsSnapshot: Record<string, CategoryItem[]>,
+      rollbackSnapshot?: { groups: Record<string, CategoryItem[]>; priority: string[] } | null,
+    ) => {
+      const currentCalendarKey = settings.groupMapping?.[categoryId] || null
+      if (newContainer === 'unassigned' && !currentCalendarKey) return
+      if (currentCalendarKey === newContainer) return
 
-    if (!over) {
-      if (snapshot) {
-        setLocalGroups(snapshot.groups)
-        setPriorityOrder(snapshot.priority)
-      }
-      return
-    }
-
-    const activeContainer = findContainer(String(active.id))
-    const overContainer =
-      findContainer(String(over.id)) ||
-      (over.id.toString().startsWith('cal_') ? over.id.toString().replace('cal_', '') : null)
-
-    const categoryId = active.id.toString().replace('cat_', '')
-    const currentCalendarKey = settings.groupMapping?.[categoryId] || null
-
-    if (!overContainer) return
-
-    if (
-      activeContainer &&
-      activeContainer === overContainer &&
-      currentCalendarKey === overContainer
-    ) {
-      const activeIndex = localGroups[activeContainer].findIndex(
-        (c) => `cat_${c.id}` === active.id,
-      )
-      const overIndex = localGroups[overContainer].findIndex(
-        (c) => `cat_${c.id}` === over.id,
-      )
-      if (activeIndex !== overIndex && activeIndex >= 0 && overIndex >= 0) {
-        const reordered = arrayMove(localGroups[activeContainer], activeIndex, overIndex)
-        const nextGroups = { ...localGroups, [activeContainer]: reordered }
-        setLocalGroups(nextGroups)
-        const nextPriority = rebuildPriorityFromGroups(nextGroups)
-        setPriorityOrder(nextPriority)
-        const nextRoutes = buildRoutesArray(
-          nextPriority,
-          settings.groupMapping || {},
-          settings.privacyMapping || {},
-        )
-        const updated = { ...settings, routes: nextRoutes }
-        setSettings(updated)
-        void persistSettings(updated)
-      }
-      return
-    }
-
-    const newContainer = overContainer
-    if (newContainer === 'unassigned' && !currentCalendarKey) return
-    if (currentCalendarKey === newContainer) return
-
-    const nextGroupMapping = { ...(settings.groupMapping || {}) }
-    if (newContainer === 'unassigned') {
-      delete nextGroupMapping[categoryId]
-    } else {
-      nextGroupMapping[categoryId] = newContainer
-    }
-
-    const nextPriority = rebuildPriorityFromGroups(localGroups)
-    const nextRoutes = buildRoutesArray(
-      nextPriority,
-      nextGroupMapping,
-      settings.privacyMapping || {},
-    )
-
-    const oldCalendarKey = currentCalendarKey || actualDefaultCalendarKey
-    const effectiveNewCalendarKey =
-      newContainer === 'unassigned' ? actualDefaultCalendarKey : newContainer
-
-    if (oldCalendarKey && effectiveNewCalendarKey && oldCalendarKey !== effectiveNewCalendarKey) {
-      if (useV2ForActive && activeConn) {
-        try {
-          const preview = await previewRouteMigrationAction(
-            activeConn.id,
-            categoryId,
-            oldCalendarKey,
-            effectiveNewCalendarKey,
-          )
-          if (preview.count === 0) {
-            setPriorityOrder(nextPriority)
-            const updated = {
-              ...settings,
-              groupMapping: nextGroupMapping,
-              routes: nextRoutes,
-            }
-            setSettings(updated)
-            await persistSettings(updated)
-            toast.success('카테고리 라우팅이 변경되었습니다.')
-            return
-          }
-          setMigrationPrompt({
-            categoryId,
-            oldCalendarKey,
-            newCalendarKey: effectiveNewCalendarKey,
-            oldName: preview.oldName,
-            newName: preview.newName,
-            count: preview.count,
-            nextGroupMapping,
-            nextRoutes,
-            nextPriorityOrder: nextPriority,
-            rollbackGroups: snapshot?.groups || localGroups,
-            rollbackPriority: snapshot?.priority || priorityOrder,
-          })
-          return
-        } catch (err) {
-          console.error('Migration preview failed:', err)
-        }
+      const nextGroupMapping = { ...(settings.groupMapping || {}) }
+      if (newContainer === 'unassigned') {
+        delete nextGroupMapping[categoryId]
+      } else {
+        nextGroupMapping[categoryId] = newContainer
       }
 
-      const oldCal = localCalendarList.find((c) => c.id === oldCalendarKey)
-      const newCal = localCalendarList.find((c) => c.id === effectiveNewCalendarKey)
-      setMigrationPrompt({
-        categoryId,
-        oldCalendarKey,
-        newCalendarKey: effectiveNewCalendarKey,
-        oldName: oldCal?.summary || '이전 캘린더',
-        newName: newCal?.summary || '새 캘린더',
-        count: null,
+      const nextPriority = rebuildPriorityFromGroups(groupsSnapshot)
+      const nextRoutes = buildRoutesArray(
+        nextPriority,
         nextGroupMapping,
-        nextRoutes,
-        nextPriorityOrder: nextPriority,
-        rollbackGroups: snapshot?.groups || localGroups,
-        rollbackPriority: snapshot?.priority || priorityOrder,
-      })
-      return
+        settings.privacyMapping || {},
+      )
+
+      const oldCalendarKey = currentCalendarKey || actualDefaultCalendarKey
+      const effectiveNewCalendarKey =
+        newContainer === 'unassigned' ? '__UNASSIGNED__' : newContainer
+
+      if (oldCalendarKey && effectiveNewCalendarKey && oldCalendarKey !== effectiveNewCalendarKey) {
+        if (useV2ForActive && activeConn) {
+          try {
+            const preview = await previewRouteMigrationAction(
+              activeConn.id,
+              categoryId,
+              oldCalendarKey,
+              effectiveNewCalendarKey,
+            )
+            if (preview.count === 0) {
+              setPriorityOrder(nextPriority)
+              const updated = {
+                ...settings,
+                groupMapping: nextGroupMapping,
+                routes: nextRoutes,
+              }
+              setSettings(updated)
+              await persistSettings(updated)
+              toast.success('카테고리 라우팅이 변경되었습니다.')
+              return
+            }
+            setMigrationPrompt({
+              categoryId,
+              oldCalendarKey,
+              newCalendarKey: effectiveNewCalendarKey,
+              oldName: preview.oldName,
+              newName: preview.newName,
+              count: preview.count,
+              nextGroupMapping,
+              nextRoutes,
+              nextPriorityOrder: nextPriority,
+              rollbackGroups: rollbackSnapshot?.groups || localGroups,
+              rollbackPriority: rollbackSnapshot?.priority || priorityOrder,
+            })
+            return
+          } catch (err) {
+            console.error('Migration preview failed:', err)
+          }
+        }
+
+        const oldCal = localCalendarList.find((c) => c.id === oldCalendarKey)
+        const resolvedNewId =
+          effectiveNewCalendarKey === '__UNASSIGNED__'
+            ? actualDefaultCalendarKey
+            : effectiveNewCalendarKey
+        const newCal = localCalendarList.find((c) => c.id === resolvedNewId)
+        setMigrationPrompt({
+          categoryId,
+          oldCalendarKey,
+          newCalendarKey: effectiveNewCalendarKey,
+          oldName: oldCal?.summary || '이전 캘린더',
+          newName: newCal?.summary || '새 캘린더',
+          count: null,
+          nextGroupMapping,
+          nextRoutes,
+          nextPriorityOrder: nextPriority,
+          rollbackGroups: rollbackSnapshot?.groups || localGroups,
+          rollbackPriority: rollbackSnapshot?.priority || priorityOrder,
+        })
+        return
+      }
+
+      setPriorityOrder(nextPriority)
+      const updated = { ...settings, groupMapping: nextGroupMapping, routes: nextRoutes }
+      setSettings(updated)
+      void persistSettings(updated)
     }
 
-    setPriorityOrder(nextPriority)
-    const updated = { ...settings, groupMapping: nextGroupMapping, routes: nextRoutes }
-    setSettings(updated)
-    void persistSettings(updated)
-  }
+    const handleSelectCategoryMove = (
+      categoryId: string,
+      fromContainerId: string,
+      targetContainerId: string,
+    ) => {
+      if (fromContainerId === targetContainerId) return
+      const catObj =
+        (localGroups[fromContainerId] || []).find((c) => c.id === categoryId) ||
+        categories.find((c) => c.id === categoryId)
+      if (!catObj) return
+      const prevSnapshot = {
+        groups: Object.fromEntries(
+          Object.entries(localGroups).map(([k, arr]) => [k, [...arr]]),
+        ),
+        priority: [...priorityOrder],
+      }
+      const nextGroups: Record<string, CategoryItem[]> = {
+        ...localGroups,
+        [fromContainerId]: (localGroups[fromContainerId] || []).filter((c) => c.id !== categoryId),
+        [targetContainerId]: [...(localGroups[targetContainerId] || []), catObj],
+      }
+      setLocalGroups(nextGroups)
+      void commitMoveCategory(categoryId, targetContainerId, nextGroups, prevSnapshot)
+    }
+
+    const handleDragEnd = async (event: DragEndEvent) => {
+      const { active, over } = event
+      setActiveDragItem(null)
+      const snapshot = preDragSnapshotRef.current
+      preDragSnapshotRef.current = null
+
+      if (!over) {
+        if (snapshot) {
+          setLocalGroups(snapshot.groups)
+          setPriorityOrder(snapshot.priority)
+        }
+        return
+      }
+
+      const activeContainer = findContainer(String(active.id))
+      const overContainer =
+        findContainer(String(over.id)) ||
+        (over.id.toString().startsWith('cal_') ? over.id.toString().replace('cal_', '') : null)
+
+      const categoryId = active.id.toString().replace('cat_', '')
+      const currentCalendarKey = settings.groupMapping?.[categoryId] || null
+
+      if (!overContainer) return
+
+      if (
+        activeContainer &&
+        activeContainer === overContainer &&
+        currentCalendarKey === overContainer
+      ) {
+        const activeIndex = localGroups[activeContainer].findIndex(
+          (c) => `cat_${c.id}` === active.id,
+        )
+        const overIndex = localGroups[overContainer].findIndex(
+          (c) => `cat_${c.id}` === over.id,
+        )
+        if (activeIndex !== overIndex && activeIndex >= 0 && overIndex >= 0) {
+          const reordered = arrayMove(localGroups[activeContainer], activeIndex, overIndex)
+          const nextGroups = { ...localGroups, [activeContainer]: reordered }
+          setLocalGroups(nextGroups)
+          const nextPriority = rebuildPriorityFromGroups(nextGroups)
+          setPriorityOrder(nextPriority)
+          const nextRoutes = buildRoutesArray(
+            nextPriority,
+            settings.groupMapping || {},
+            settings.privacyMapping || {},
+          )
+          const updated = { ...settings, routes: nextRoutes }
+          setSettings(updated)
+          void persistSettings(updated)
+        }
+        return
+      }
+
+      await commitMoveCategory(categoryId, overContainer, localGroups, snapshot)
+    }
 
   const handleMigrationChoice = async (choice: 'move' | 'future_only' | 'cancel') => {
     if (!migrationPrompt) return
@@ -1001,7 +1074,7 @@ function AdvancedSyncSettingsModalInner({
         const res = await migrateActivitiesBetweenCalendarsAction(
           prompt.categoryId,
           prompt.oldCalendarKey,
-          prompt.newCalendarKey,
+          prompt.newCalendarKey === '__UNASSIGNED__' ? actualDefaultCalendarKey : prompt.newCalendarKey,
         )
         toast.success(`총 ${res.movedCount}개의 일정을 이동했습니다.`)
       } catch (err) {
@@ -1069,7 +1142,9 @@ function AdvancedSyncSettingsModalInner({
   const handleClearDataConfirm = async () => {
     setIsClearing(true)
     try {
-      const res = await clearGoogleSyncDataAction()
+      const res = await clearGoogleSyncDataV2Action(googleConn?.id ?? null)
+      await queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
+      await queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
       toast.success(`총 ${res.deletedCount}개의 동기화된 Google 일정을 삭제했습니다.`)
       setIsClearConfirmOpen(false)
     } catch (err) {
@@ -1552,6 +1627,159 @@ function AdvancedSyncSettingsModalInner({
                           </>
                         )}
                       </section>
+
+                      {/* Phase 2: 일정 색상 동기화 */}
+                      <section className="space-y-3 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
+                            <UiIcon name="tags" size={14} className="text-[var(--ct-accent)]" />
+                            일정 색상 동기화 ({activeProvider === 'naver_caldav' ? 'Naver' : 'Google'})
+                          </h3>
+                          {activeProvider === 'google' && useV2ForActive && activeConn && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              disabled={isPushingColors || settings.eventColorMode !== 'category_and_activity'}
+                              onClick={async () => {
+                                setIsPushingColors(true)
+                                try {
+                                  await persistSettings(settings, { triggerColorPush: true })
+                                  openSyncPanel(activeConn.id)
+                                  toast.info('기존 일정의 Google 색상 일괄 반영을 시작했습니다.')
+                                } finally {
+                                  setIsPushingColors(false)
+                                }
+                              }}
+                              className="whitespace-nowrap shrink-0"
+                            >
+                              <UiIcon name="refresh" size={12} />
+                              {isPushingColors ? '반영 중…' : '지금 색상 일괄 반영'}
+                            </Button>
+                          )}
+                        </div>
+
+                        {activeProvider === 'naver_caldav' ? (
+                          <SurfaceWell className="p-3.5 space-y-1.5 text-[12px] text-[var(--ct-text-secondary)] leading-relaxed">
+                            <p className="font-semibold text-[var(--ct-text-primary)]">
+                              네이버 앱 캘린더별 색상 분리 (권장)
+                            </p>
+                            <p>
+                              네이버 캘린더는 캘린더 그룹 단위로 색상을 관리합니다. 네이버 앱에서 주제별
+                              캘린더를 나눈 뒤{' '}
+                              <strong className="text-[var(--ct-text-primary)]">그룹 및 라우팅</strong>{' '}
+                              탭에서 카테고리를 각 캘린더로 연결하면 깔끔하게 색이 구분됩니다.
+                            </p>
+                          </SurfaceWell>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <RadioOption
+                                selected={(settings.eventColorMode ?? 'off') === 'off'}
+                                onClick={() => updateSetting('eventColorMode', 'off')}
+                                title="캘린더 기본색만 사용"
+                                desc="각 Google 캘린더의 기본 색상을 유지합니다(내용 동기화 부담 없음)."
+                              />
+                              <RadioOption
+                                selected={settings.eventColorMode === 'category_and_activity'}
+                                onClick={() =>
+                                  updateSetting('eventColorMode', 'category_and_activity')
+                                }
+                                title="카테고리·일정 색상 동기화"
+                                desc="우선순위: 일정 개별 색 → 아래 지정 색 → 카테고리 11색 자동 근사"
+                              />
+                            </div>
+
+                            {settings.eventColorMode === 'category_and_activity' && (
+                              <SurfaceWell className="p-3 space-y-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ct-text-muted)]">
+                                  <span>
+                                    카테고리별 Google 11색 매핑 (비우면 카테고리 색과 가장 가까운 색 자동
+                                    선택)
+                                  </span>
+                                </div>
+                                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                                  {categories.map((cat) => {
+                                    const autoId =
+                                      nearestGoogleColorId(cat.hex_color) ?? '9'
+                                    const explicitId = settings.colorMapping?.[cat.id]
+                                    const effectiveId = explicitId || autoId
+                                    const matchedDef = GOOGLE_EVENT_COLORS.find(
+                                      (g) => g.id === effectiveId,
+                                    )
+                                    return (
+                                      <div
+                                        key={cat.id}
+                                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 py-2"
+                                      >
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <span
+                                            className="size-2.5 rounded-full shrink-0 border border-[var(--ct-border-strong)]"
+                                            style={{
+                                              backgroundColor: normalizeCategoryColor(
+                                                cat.hex_color,
+                                              ),
+                                            }}
+                                          />
+                                          <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] truncate">
+                                            {cat.name}
+                                          </span>
+                                          <span className="text-[11px] text-[var(--ct-text-muted)] whitespace-nowrap">
+                                            → {matchedDef?.name ?? '기본'}
+                                            {!explicitId && ' (자동)'}
+                                          </span>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {GOOGLE_EVENT_COLORS.map((c) => {
+                                            const isChosen = effectiveId === c.id
+                                            return (
+                                              <button
+                                                key={c.id}
+                                                type="button"
+                                                title={c.name}
+                                                aria-label={`${cat.name} ${c.name}`}
+                                                onClick={() => {
+                                                  const nextMap = {
+                                                    ...(settings.colorMapping || {}),
+                                                    [cat.id]: c.id,
+                                                  }
+                                                  updateSetting('colorMapping', nextMap)
+                                                }}
+                                                className={cn(
+                                                  'size-4 rounded-full border border-[var(--ct-border-strong)] transition-transform',
+                                                  isChosen
+                                                    ? 'ring-2 ring-offset-1 ring-[var(--ct-accent)] ring-offset-[var(--ct-bg-canvas)] scale-110'
+                                                    : 'opacity-75 hover:opacity-100 hover:scale-110',
+                                                )}
+                                                style={{ backgroundColor: c.hex }}
+                                              />
+                                            )
+                                          })}
+                                          {explicitId && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const nextMap = {
+                                                  ...(settings.colorMapping || {}),
+                                                }
+                                                delete nextMap[cat.id]
+                                                updateSetting('colorMapping', nextMap)
+                                              }}
+                                              className="px-1.5 py-0.5 text-[11px] font-medium rounded border border-[var(--ct-border-hairline)] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] whitespace-nowrap"
+                                            >
+                                              자동
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              </SurfaceWell>
+                            )}
+                          </div>
+                        )}
+                      </section>
                     </motion.div>
                   )}
 
@@ -1852,6 +2080,13 @@ function AdvancedSyncSettingsModalInner({
                               canEditMeta={canEditCalendarMeta}
                               canMoveUp={idx > 0}
                               canMoveDown={idx < writableCalendars.length - 1}
+                              moveOptions={[
+                                ...writableCalendars.map((w) => ({ id: w.id, label: w.summary })),
+                                { id: 'unassigned', label: '미배정 (기본 캘린더)' },
+                              ]}
+                              onSelectMove={(catId, targetId) =>
+                                handleSelectCategoryMove(catId, cal.id, targetId)
+                              }
                               onMoveCalendar={(dir: -1 | 1) => moveCalendarCardOrder(cal.id, dir)}
                               onTogglePrivacy={(catId: string, val: boolean) =>
                                 updatePrivacyMapping(catId, val)
@@ -1905,6 +2140,13 @@ function AdvancedSyncSettingsModalInner({
                             canEditMeta={false}
                             canMoveUp={false}
                             canMoveDown={false}
+                            moveOptions={[
+                              ...writableCalendars.map((w) => ({ id: w.id, label: w.summary })),
+                              { id: 'unassigned', label: '미배정 (기본 캘린더)' },
+                            ]}
+                            onSelectMove={(catId, targetId) =>
+                              handleSelectCategoryMove(catId, 'unassigned', targetId)
+                            }
                             onTogglePrivacy={(catId: string, val: boolean) =>
                               updatePrivacyMapping(catId, val)
                             }
@@ -2082,7 +2324,7 @@ function AdvancedSyncSettingsModalInner({
                 <Button
                   type="button"
                   size="sm"
-                  onClick={onStartSync}
+                  onClick={() => onStartSync(activeProvider)}
                   className="flex-1 sm:flex-none whitespace-nowrap shrink-0"
                 >
                   <UiIcon name="refresh" size={13} />
@@ -2299,6 +2541,8 @@ function DroppableCalendarGroup({
   canEditMeta,
   canMoveUp,
   canMoveDown,
+  moveOptions,
+  onSelectMove,
   onMoveCalendar,
   onTogglePrivacy,
   onUpdateCalendarMeta,
@@ -2311,6 +2555,8 @@ function DroppableCalendarGroup({
   canEditMeta: boolean
   canMoveUp: boolean
   canMoveDown: boolean
+  moveOptions: Array<{ id: string; label: string }>
+  onSelectMove: (catId: string, targetCalId: string) => void
   onMoveCalendar?: (dir: -1 | 1) => void
   onTogglePrivacy: (catId: string, val: boolean) => void
   onUpdateCalendarMeta?: (summary?: string, backgroundColor?: string) => Promise<void>
@@ -2517,6 +2763,9 @@ function DroppableCalendarGroup({
               <SortableCategory
                 key={cat.id}
                 category={cat}
+                currentContainerId={calendar.id}
+                moveOptions={moveOptions}
+                onSelectMove={(targetId) => onSelectMove(cat.id, targetId)}
                 priorityRank={priorityMap[cat.id]}
                 isPrivate={Boolean(privacyMapping?.[cat.id])}
                 onTogglePrivacy={(val: boolean) => onTogglePrivacy(cat.id, val)}
@@ -2531,11 +2780,17 @@ function DroppableCalendarGroup({
 
 function SortableCategory({
   category,
+  currentContainerId,
+  moveOptions,
+  onSelectMove,
   priorityRank,
   isPrivate,
   onTogglePrivacy,
 }: {
   category: CategoryItem
+  currentContainerId: string
+  moveOptions: Array<{ id: string; label: string }>
+  onSelectMove: (targetCalId: string) => void
   priorityRank?: number
   isPrivate: boolean
   onTogglePrivacy: (val: boolean) => void
@@ -2577,9 +2832,25 @@ function SortableCategory({
         </span>
       </div>
 
-      <button
-        type="button"
-        onClick={() => onTogglePrivacy(!isPrivate)}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {moveOptions.length > 1 && (
+          <select
+            value={currentContainerId}
+            aria-label={`${category.name} 캘린더 이동`}
+            onChange={(e) => onSelectMove(e.target.value)}
+            className="h-7 max-w-[96px] sm:max-w-[120px] truncate rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 text-[11px] font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] focus:outline-none focus:border-[var(--ct-accent)]"
+          >
+            {moveOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.id === currentContainerId ? `이동: ${opt.label}` : opt.label}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onTogglePrivacy(!isPrivate)}
         title={
           isPrivate
             ? "외부 캘린더에 제목·메모를 숨기고 '바쁨(Private)'으로만 전송합니다"
@@ -2604,6 +2875,7 @@ function SortableCategory({
           </>
         )}
       </button>
+      </div>
     </div>
   )
 }

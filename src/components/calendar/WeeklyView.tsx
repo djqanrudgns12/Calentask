@@ -349,7 +349,7 @@ export const WeeklyView = React.memo(function WeeklyView({ currentDate, events }
                       const startMins = startDate.getHours() * 60 + startDate.getMinutes()
                       const durationMins = differenceInMinutes(endDate, startDate) || 30
                       const top = startMins * (PIXELS_PER_HOUR / 60)
-                      const height = durationMins * (PIXELS_PER_HOUR / 60)
+                      const height = Math.max(22, durationMins * (PIXELS_PER_HOUR / 60))
                       const safeColor = normalizeCategoryColor(getEventPrimaryColor(event))
 
                       const layout = eventLayouts.get(event.id) || { column: 0, totalColumns: 1 }

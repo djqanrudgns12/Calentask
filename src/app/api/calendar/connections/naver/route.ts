@@ -11,6 +11,7 @@ import { loadOrMigrateConnectionCredentials, saveConnectionSecret } from '@/lib/
 import {
   maskNaverId,
   sha256Hex,
+  todayKstMidnightIso,
   type ConflictStrategy,
   type ConnectionSettings,
   type SyncRole,
@@ -23,17 +24,6 @@ import {
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
-
-function todayKstMidnightIso(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date())
-  const get = (t: string) => parts.find((p) => p.type === t)?.value || ''
-  return new Date(`${get('year')}-${get('month')}-${get('day')}T00:00:00+09:00`).toISOString()
-}
 
 function sinceIsoForPolicy(policy: 'from_now' | 'window' | 'none'): string | null {
   if (policy === 'from_now') return todayKstMidnightIso()
@@ -76,8 +66,8 @@ export async function POST(request: Request) {
 
     const shortId = naverId.replace(/@naver\.com$/i, '').toLowerCase()
     const accountRefHash = sha256Hex(shortId)
-    const client = new CalDavClient({ username: naverId, password: appPassword })
-    const discovery = await discoverNaverCalendars(client, naverId)
+    const client = new CalDavClient({ username: shortId, password: appPassword })
+    const discovery = await discoverNaverCalendars(client, shortId)
     const veventCals = discovery.calendars.filter((c) => c.supportsVevent)
     if (veventCals.length === 0) {
       return NextResponse.json({ error: '사용 가능한 네이버 일정 캘린더가 없습니다.' }, { status: 422 })
@@ -121,13 +111,18 @@ export async function POST(request: Request) {
       googleActive && !body.mirrorConfirmed && exportPolicy !== 'none'
     )
 
+    const validCalKeys = new Set(veventCals.map((c) => c.remoteKey))
+    const preservedRoutes =
+      existingNaver && !accountSwitched
+        ? ((existingNaver.settings as ConnectionSettings | null)?.routes || []).filter((r) =>
+            validCalKeys.has(r.calendarKey)
+          )
+        : []
+
     const settings: ConnectionSettings = {
       direction,
       conflictStrategy: body.conflictStrategy || 'LATEST_WINS',
-      routes:
-        existingNaver && !accountSwitched
-          ? ((existingNaver.settings as ConnectionSettings | null)?.routes || [])
-          : [],
+      routes: preservedRoutes,
       importPolicy,
       exportPolicy,
       syncRange: importPolicy === 'window' || exportPolicy === 'window' ? 'window' : 'from_now',
@@ -158,7 +153,7 @@ export async function POST(request: Request) {
           settings,
           capabilities: {
             etag_reliable: false,
-            conditional_write: true,
+            conditional_write: false,
             reminders: true,
             supports_multiget: true,
             can_create_calendar: false,

@@ -327,6 +327,20 @@ export function EventDetailPopover() {
             </div>
           </div>
 
+          {/* 장소 */}
+          {!isSummaryLoading && event.location && (
+            <div className="flex items-start gap-3">
+              <UiIcon
+                name="mapPin"
+                size={16}
+                className="mt-0.5 shrink-0 text-[var(--ct-text-muted)]"
+              />
+              <span className="text-[13px] font-medium text-[var(--ct-text-primary)] break-words min-w-0">
+                {event.location}
+              </span>
+            </div>
+          )}
+
           {/* 메모 */}
           {isSummaryLoading ? (
             <div className="flex items-start gap-3">
@@ -393,7 +407,7 @@ export function EventDetailPopover() {
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {syncLinks.slice(0, 2).map((link) => {
+                  {syncLinks.map((link) => {
                     const isRowSyncing = Boolean(syncingConnIds[link.connectionId])
                     const badge = linkStateBadge(link, isRowSyncing)
                     return (
@@ -521,7 +535,7 @@ export function EventDetailPopover() {
               <UiIcon name="sparkles" size={13.5} className="text-[var(--ct-accent)] shrink-0" />
               <span>세부 입력 폼과 데드라인은 아젠다에서 직접 조정할 수 있습니다.</span>
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Button
                 type="button"
                 variant="ghost"

@@ -148,7 +148,8 @@ export async function discoverNaverCalendars(
       return true
     })
 
-    if (filtered.length > 0) {
+    const veventFiltered = filtered.filter((r) => r.supportsVevent)
+    if (veventFiltered.length > 0) {
       resolvedHome = normHome
       for (let i = 0; i < filtered.length; i++) {
         const item = filtered[i]

@@ -4,6 +4,7 @@ export {
   toOccKey,
   occKeyToUtcIso,
   normalizeKstAllDayMidnight,
+  todayKstMidnightIso,
   type OccKey,
 } from './occKey'
 
@@ -40,6 +41,9 @@ export interface ConnectionSettings {
   }
   syncRange?: 'from_now' | 'all' | 'window'
   propagateImportedReadOnly?: boolean
+  eventColorMode?: 'off' | 'category_and_activity'
+  colorMapping?: Record<string, string>
+  calendarOrderKeys?: string[]
   legacy_settings?: Record<string, unknown>
   legacy_write_calendar_id?: string | null
   legacy_write_calendar_name?: string | null
@@ -86,6 +90,8 @@ export interface SyncContext {
   deadlineAt: number
   log: SyncLogger
   calendarCtags?: Record<string, string | null>
+  includeLocation?: boolean
+  hasPresentationHash?: boolean
 }
 
 export interface RemoteCalendar {
@@ -113,6 +119,7 @@ export interface CalendarCursorState {
 export interface CanonicalComponent {
   title: string
   description: string
+  location?: string | null
   startTime: string // UTC ISO (종일이면 KST 00:00 UTC ISO)
   endTime: string   // UTC ISO (종일이면 KST 23:59:59 UTC ISO)
   isAllDay: boolean
@@ -131,6 +138,7 @@ export interface CanonicalSeries {
   master: CanonicalComponent
   overrides: Record<OccKey, CanonicalComponent | 'cancelled'>
   exdates: OccKey[]
+  restoredExdates?: OccKey[]
   preservedRecurrence: string[]
   rawPayload?: string | null
   unsupportedRangeFuture?: boolean
@@ -164,6 +172,9 @@ export interface LocalSeries {
   userId: string
   categoryIds: string[]
   contentUpdatedAt: string
+  activityHexColor?: string | null
+  categoryColors?: Record<string, string | null>
+  siblingIcalUid?: string | null
   master: CanonicalComponent
   overrides: Array<{
     activityId: string
@@ -180,6 +191,10 @@ export interface LocalSeries {
 export interface PushTarget {
   calendarKey: string
   isPrivate: boolean
+  eventColorMode?: 'off' | 'category_and_activity'
+  colorId?: string | null
+  prevPresentationHash?: string | null
+  nextPresentationHash?: string
 }
 
 export interface LinkState {
@@ -193,12 +208,14 @@ export interface LinkState {
   remoteUpdatedAt: string | null
   baseSnapshot: unknown
   baseHash: string | null
+  presentationHash?: string | null
   componentHashes: Record<string, { hash: string; googleInstanceId?: string }>
   rawPayload: string | null
   preservedRecurrence: string[]
   isOrigin: boolean
   readOnly: boolean
   syncState: LinkSyncState
+  lastError?: string | null
   legacySyncedAt: string | null
 }
 
@@ -259,8 +276,22 @@ export function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex')
 }
 
+function decodeSegmentSafe(seg: string): string {
+  const sentinel = '__CT_PCT_SLASH__'
+  const protectedSeg = seg.replace(/%2f/gi, sentinel)
+  try {
+    return encodeURI(decodeURIComponent(protectedSeg))
+      .replace(/#/g, '%23')
+      .replace(/\?/g, '%3F')
+      .split(sentinel)
+      .join('%2F')
+  } catch {
+    return seg
+  }
+}
+
 /**
- * CalDAV href 정규화: 항상 origin을 제거한 pathname 추출 + percent-encoding 통일.
+ * CalDAV href 정규화: 항상 origin을 제거한 pathname 추출 + percent-encoding 통일(%2F 보존).
  */
 export function canonicalizeCalDavHref(hrefOrUrl: string): string {
   const raw = hrefOrUrl.trim()
@@ -282,13 +313,7 @@ export function canonicalizeCalDavHref(hrefOrUrl: string): string {
   const segments = path
     .split('/')
     .filter(Boolean)
-    .map((seg) => {
-      try {
-        return encodeURI(decodeURIComponent(seg)).replace(/#/g, '%23').replace(/\?/g, '%3F')
-      } catch {
-        return seg
-      }
-    })
+    .map(decodeSegmentSafe)
   let joined = `/${segments.join('/')}`
   if (hasTrailing && !joined.endsWith('/')) joined = `${joined}/`
   return joined

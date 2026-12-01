@@ -87,17 +87,26 @@ export async function POST(request: Request) {
         }
 
         if (resourceState === 'not_exists') {
+          // BUG-19: not_exists 웹훅만으로 즉시 removed_at=now() 금지 → watch만 해제 후 pull로 실제 404 검증
           await supabase
             .from('calendar_calendars')
             .update({
-              removed_at: new Date().toISOString(),
               watch_channel_id: null,
               watch_resource_id: null,
               watch_token_hash: null,
               watch_expires_at: null,
             })
             .eq('id', v2Cal.id)
-          return NextResponse.json({ status: 'removed' })
+          after(async () => {
+            try {
+              await runConnectionSync(conn.id, 'webhook', {
+                targetCalendarKeys: [v2Cal.remote_key],
+              })
+            } catch (err) {
+              console.error(`[Google Webhook v2] not_exists check sync error for conn ${conn.id}:`, err)
+            }
+          })
+          return NextResponse.json({ status: 'recheck_scheduled' })
         }
 
         after(async () => {

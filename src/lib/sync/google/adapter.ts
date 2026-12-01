@@ -14,7 +14,14 @@ import {
   zonedYmdToUtcIso,
 } from '@/lib/google/eventTime'
 import { buildSafeRedirect } from '@/lib/sync/oauthState'
-import { hashComponentProjection, type ProjectionOptions } from '@/lib/sync/projection'
+import {
+  hashComponentProjection,
+  normalizeLocation,
+  normalizeReminders,
+  type ProjectedComponent,
+  type ProjectedSeries,
+  type ProjectionOptions,
+} from '@/lib/sync/projection'
 import { normalizeRRuleString } from '@/lib/sync/rrule'
 import {
   occKeyToUtcIso,
@@ -141,6 +148,7 @@ function parseGoogleEventComponent(ev: calendar_v3.Schema$Event): {
     comp: {
       title: ev.summary || '',
       description: ev.description || '',
+      location: ev.location ? String(ev.location) : null,
       startTime: times.startTime,
       endTime: times.endTime,
       isAllDay: times.isAllDay,
@@ -350,6 +358,7 @@ export class GoogleAdapter implements CalendarSyncAdapter {
 
               const exSet = new Set<OccKey>(parsedMaster.exdates)
               const overrides: Record<OccKey, CanonicalComponent | 'cancelled'> = {}
+              const restoredExdates: OccKey[] = []
 
               const relatedInstances = instancesByMasterId.get(masterId) || []
               for (const inst of relatedInstances) {
@@ -364,6 +373,9 @@ export class GoogleAdapter implements CalendarSyncAdapter {
                   continue
                 }
 
+                if (usedSyncToken && !exSet.has(occKey)) {
+                  restoredExdates.push(occKey)
+                }
                 const parsedInst = parseGoogleEventComponent(inst)
                 if (parsedInst && !exSet.has(occKey)) {
                   overrides[occKey] = { ...parsedInst.comp, rrule: null }
@@ -381,6 +393,7 @@ export class GoogleAdapter implements CalendarSyncAdapter {
                 master: parsedMaster.comp,
                 overrides,
                 exdates: [...exSet].sort(),
+                restoredExdates,
                 preservedRecurrence: parsedMaster.preservedRecurrence,
                 incrementalDelta: usedSyncToken,
               }
@@ -402,6 +415,7 @@ export class GoogleAdapter implements CalendarSyncAdapter {
 
                 const exSet = new Set<OccKey>(parsedMaster.exdates)
                 const overrides: Record<OccKey, CanonicalComponent | 'cancelled'> = {}
+                const restoredExdates: OccKey[] = []
 
                 for (const inst of instList) {
                   const origTime = inst.originalStartTime
@@ -411,6 +425,9 @@ export class GoogleAdapter implements CalendarSyncAdapter {
                   if (inst.status === 'cancelled') {
                     exSet.add(occKey)
                   } else {
+                    if (usedSyncToken && !exSet.has(occKey)) {
+                      restoredExdates.push(occKey)
+                    }
                     const parsedInst = parseGoogleEventComponent(inst)
                     if (parsedInst && !exSet.has(occKey)) {
                       overrides[occKey] = { ...parsedInst.comp, rrule: null }
@@ -432,6 +449,7 @@ export class GoogleAdapter implements CalendarSyncAdapter {
                     master: parsedMaster.comp,
                     overrides,
                     exdates: [...exSet].sort(),
+                    restoredExdates,
                     preservedRecurrence: parsedMaster.preservedRecurrence,
                     incrementalDelta: usedSyncToken,
                   },
@@ -476,6 +494,9 @@ export class GoogleAdapter implements CalendarSyncAdapter {
     const projOpts: ProjectionOptions = {
       includeReminders: ctx.connection.capabilities?.reminders === true,
       isPrivate: target.isPrivate,
+      provider: 'google',
+      reminderMethodPolicy: 'preserve',
+      includeLocation: ctx.includeLocation === true,
     }
 
     const timesPayload = buildGoogleEventTimePayload(series.master)
@@ -500,24 +521,71 @@ export class GoogleAdapter implements CalendarSyncAdapter {
       privateProps.calentask_resend = opts.nonce || randomUUID()
     }
 
-    const requestBody: calendar_v3.Schema$Event = {
-      summary: target.isPrivate ? '바쁨' : series.master.title || '제목 없음',
-      description: target.isPrivate ? '' : series.master.description || '',
-      ...timesPayload,
-      visibility: target.isPrivate ? 'private' : undefined,
-      extendedProperties: { private: privateProps },
-      recurrence: recurrenceLines.length > 0 ? recurrenceLines : undefined,
-      ...(ctx.connection.capabilities?.reminders && series.master.reminders?.length
+    const existingBase = (link?.baseSnapshot as ProjectedSeries | null | undefined) ?? null
+    const existingBaseMasterRemCount = existingBase?.master?.reminders?.length ?? 0
+    const normalizedMasterReminders = normalizeReminders(series.master.reminders, projOpts)
+
+    // C2: useDefault=true 보호 — 기존 base에 알림이 있었고 이번에 지운 경우에만 overrides=[] 전송
+    const masterRemindersPayload: Pick<calendar_v3.Schema$Event, 'reminders'> = ctx.connection
+      .capabilities?.reminders
+      ? normalizedMasterReminders.length > 0
         ? {
             reminders: {
               useDefault: false,
-              overrides: series.master.reminders.map((r) => ({
-                method: r.method || 'popup',
+              overrides: normalizedMasterReminders.map((r) => ({
+                method: r.method,
                 minutes: r.minutes,
               })),
             },
           }
-        : {}),
+        : existingBaseMasterRemCount > 0
+          ? {
+              reminders: {
+                useDefault: false,
+                overrides: [],
+              },
+            }
+          : {}
+      : {}
+
+    // F3: 이전 비공개 상태에서 해제될 때만 visibility: 'default' 명시
+    const wasPrivate = Boolean(
+      existingBase?.master &&
+        existingBase.master.title === '바쁨' &&
+        existingBase.master.description === ''
+    )
+    const visibilityValue = target.isPrivate ? 'private' : wasPrivate ? 'default' : undefined
+
+    const colorEnabled = target.eventColorMode === 'category_and_activity'
+    const colorPayload: Partial<calendar_v3.Schema$Event> = colorEnabled
+      ? target.colorId
+        ? { colorId: target.colorId }
+        : link?.presentationHash
+          ? { colorId: null as unknown as string }
+          : {}
+      : {}
+
+    const masterLocalLocation = normalizeLocation(series.master.location)
+    const masterBaseLocation = normalizeLocation(existingBase?.master?.location)
+
+    const requestBody: calendar_v3.Schema$Event = {
+      summary: target.isPrivate ? '바쁨' : series.master.title || '제목 없음',
+      description: target.isPrivate ? '' : series.master.description || '',
+      ...(target.isPrivate
+        ? { location: '' }
+        : ctx.includeLocation
+          ? masterLocalLocation
+            ? { location: masterLocalLocation }
+            : masterBaseLocation
+              ? { location: '' }
+              : {}
+          : {}),
+      ...timesPayload,
+      visibility: visibilityValue,
+      ...colorPayload,
+      extendedProperties: { private: privateProps },
+      recurrence: recurrenceLines.length > 0 ? recurrenceLines : undefined,
+      ...masterRemindersPayload,
     }
 
     let currentCalKey = link?.remoteCalendarKey
@@ -534,16 +602,48 @@ export class GoogleAdapter implements CalendarSyncAdapter {
     let remoteUpdatedAt = link?.remoteUpdatedAt || null
     let icalUid = link?.icalUid || null
     let instanceCacheInvalidated = false
+    let moveBlockedSignature: string | null = null
 
     const prevUpdatedAt = link?.remoteUpdatedAt || null
+
+    const patchMasterWithColorFallback = async (
+      calId: string,
+      evId: string,
+      body: calendar_v3.Schema$Event,
+      headers?: Record<string, string>
+    ) => {
+      try {
+        return await calendar.events.patch(
+          { calendarId: calId, eventId: evId, requestBody: body },
+          headers ? { headers } : undefined
+        )
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status
+        if (status === 400 && 'colorId' in body) {
+          const withoutColor = { ...body }
+          delete withoutColor.colorId
+          return await calendar.events.patch(
+            { calendarId: calId, eventId: evId, requestBody: withoutColor },
+            headers ? { headers } : undefined
+          )
+        }
+        throw err
+      }
+    }
 
     try {
       if (!link) {
         // 신규 insert (409 tombstone 시 patch status=confirmed 부활)
+        const insertBody: calendar_v3.Schema$Event = {
+          ...requestBody,
+          id: remoteEventId,
+          status: 'confirmed',
+          ...(requestBody.colorId === null ? { colorId: undefined } : {}),
+        }
         try {
           const insRes = await calendar.events.insert({
             calendarId: target.calendarKey,
-            requestBody: { ...requestBody, id: remoteEventId },
+            requestBody: insertBody,
           })
           remoteEventId = insRes.data.id || remoteEventId
           activeCalKey = target.calendarKey
@@ -551,12 +651,13 @@ export class GoogleAdapter implements CalendarSyncAdapter {
           remoteUpdatedAt = insRes.data.updated || new Date().toISOString()
           icalUid = insRes.data.iCalUID || icalUid
         } catch (insErr) {
-          const code = (insErr as { code?: number; status?: number; response?: { status?: number } })?.response?.status ?? (insErr as { code?: number })?.code
+          const code =
+            (insErr as { code?: number; status?: number; response?: { status?: number } })?.response
+              ?.status ?? (insErr as { code?: number })?.code
           if (code === 409) {
-            const patchRes = await calendar.events.patch({
-              calendarId: target.calendarKey,
-              eventId: remoteEventId,
-              requestBody: { ...requestBody, status: 'confirmed' },
+            const patchRes = await patchMasterWithColorFallback(target.calendarKey, remoteEventId, {
+              ...requestBody,
+              status: 'confirmed',
             })
             currentEtag = patchRes.data.etag || null
             remoteUpdatedAt = patchRes.data.updated || new Date().toISOString()
@@ -567,30 +668,49 @@ export class GoogleAdapter implements CalendarSyncAdapter {
           }
         }
       } else {
-        // 위치 이동 필요 시 events.move (쓰기 캘린더 간에만)
+        // 위치 이동 필요 시 events.move (400/403 공유/권한 실패 시 제자리 patch + 반복 move 차단 BUG-09)
         if (currentCalKey && currentCalKey !== target.calendarKey) {
-          const moveRes = await calendar.events.move({
-            calendarId: currentCalKey,
-            eventId: remoteEventId,
-            destination: target.calendarKey,
-          })
-          activeCalKey = target.calendarKey
-          currentEtag = moveRes.data.etag || null
-          instanceCacheInvalidated = true
+          const movePair = `${currentCalKey}=>${target.calendarKey}`
+          const alreadyBlocked = !opts.force && link.componentHashes?.__move_blocked?.hash === movePair
+          if (alreadyBlocked) {
+            moveBlockedSignature = movePair
+          } else {
+            try {
+              const moveRes = await calendar.events.move({
+                calendarId: currentCalKey,
+                eventId: remoteEventId,
+                destination: target.calendarKey,
+              })
+              activeCalKey = target.calendarKey
+              currentEtag = moveRes.data.etag || null
+              instanceCacheInvalidated = true
+            } catch (moveErr) {
+              const moveStatus = (moveErr as { response?: { status?: number } })?.response?.status
+              if (moveStatus === 400 || moveStatus === 403) {
+                ctx.log.warn('Google events.move blocked; falling back to in-place patch', {
+                  from: currentCalKey,
+                  to: target.calendarKey,
+                  status: moveStatus,
+                })
+                activeCalKey = currentCalKey
+                moveBlockedSignature = movePair
+              } else {
+                throw moveErr
+              }
+            }
+          }
         }
 
         const headers = currentEtag ? { 'If-Match': currentEtag } : undefined
         try {
-          const patchRes = await calendar.events.patch(
+          const patchRes = await patchMasterWithColorFallback(
+            activeCalKey,
+            remoteEventId,
             {
-              calendarId: activeCalKey,
-              eventId: remoteEventId,
-              requestBody: {
-                ...requestBody,
-                status: link.syncState === 'remote_deleted' ? 'confirmed' : undefined,
-              },
+              ...requestBody,
+              status: link.syncState === 'remote_deleted' ? 'confirmed' : undefined,
             },
-            headers ? { headers } : undefined
+            headers
           )
           currentEtag = patchRes.data.etag || currentEtag
           remoteUpdatedAt = patchRes.data.updated || remoteUpdatedAt
@@ -598,16 +718,39 @@ export class GoogleAdapter implements CalendarSyncAdapter {
         } catch (patchErr) {
           const status = (patchErr as { response?: { status?: number } })?.response?.status
           if (status === 404 || status === 410) {
-            // 원격이 완전히 없어진 경우 복구 (detached 제외)
-            const insRes = await calendar.events.insert({
-              calendarId: activeCalKey,
-              requestBody: { ...requestBody, id: toGoogleEventId(series.activityId) },
-            })
-            remoteEventId = insRes.data.id || remoteEventId
-            currentEtag = insRes.data.etag || null
-            remoteUpdatedAt = insRes.data.updated || new Date().toISOString()
-            icalUid = insRes.data.iCalUID || icalUid
-            instanceCacheInvalidated = true
+            // 원격이 완전히 없어진 경우 복구 (insert 409 시 patch status=confirmed 재부활 BUG-09)
+            try {
+              const insRes = await calendar.events.insert({
+                calendarId: activeCalKey,
+                requestBody: {
+                  ...requestBody,
+                  id: toGoogleEventId(series.activityId),
+                  status: 'confirmed',
+                  ...(requestBody.colorId === null ? { colorId: undefined } : {}),
+                },
+              })
+              remoteEventId = insRes.data.id || remoteEventId
+              currentEtag = insRes.data.etag || null
+              remoteUpdatedAt = insRes.data.updated || new Date().toISOString()
+              icalUid = insRes.data.iCalUID || icalUid
+              instanceCacheInvalidated = true
+            } catch (reviveInsErr) {
+              const reviveStatus = (reviveInsErr as { response?: { status?: number } })?.response?.status
+              if (reviveStatus === 409) {
+                const patchRevived = await patchMasterWithColorFallback(
+                  activeCalKey,
+                  toGoogleEventId(series.activityId),
+                  { ...requestBody, status: 'confirmed' }
+                )
+                remoteEventId = patchRevived.data.id || toGoogleEventId(series.activityId)
+                currentEtag = patchRevived.data.etag || null
+                remoteUpdatedAt = patchRevived.data.updated || new Date().toISOString()
+                icalUid = patchRevived.data.iCalUID || icalUid
+                instanceCacheInvalidated = true
+              } else {
+                throw reviveInsErr
+              }
+            }
           } else {
             throw patchErr
           }
@@ -623,6 +766,9 @@ export class GoogleAdapter implements CalendarSyncAdapter {
 
     // 회차(overrides + exdates) 처리 — 마스터 완료 후 실행 (4.5-4, R5①)
     const nextComponentHashes: Record<string, { hash: string; googleInstanceId?: string }> = {}
+    if (moveBlockedSignature) {
+      nextComponentHashes.__move_blocked = { hash: moveBlockedSignature }
+    }
     const prevHashes = instanceCacheInvalidated ? {} : (link?.componentHashes || {})
     const isAllDayMaster = Boolean(series.master.isAllDay)
 
@@ -668,11 +814,22 @@ export class GoogleAdapter implements CalendarSyncAdapter {
       }
 
       // 2) Active overrides patch
+      const presentationUnchanged = Boolean(
+        target.nextPresentationHash &&
+          (target.prevPresentationHash ?? link?.presentationHash ?? null) ===
+            target.nextPresentationHash
+      )
       for (const ov of series.overrides) {
         if (exdateKeys.has(ov.occKey)) continue
         const ovHash = hashComponentProjection(ov.component, projOpts)
         const cached = prevHashes[ov.occKey]
-        if (!opts.force && cached && cached.hash === ovHash && cached.googleInstanceId) {
+        if (
+          !opts.force &&
+          (!colorEnabled || presentationUnchanged) &&
+          cached &&
+          cached.hash === ovHash &&
+          cached.googleInstanceId
+        ) {
           nextComponentHashes[ov.occKey] = cached
           continue
         }
@@ -681,15 +838,48 @@ export class GoogleAdapter implements CalendarSyncAdapter {
         if (!inst?.id) continue
 
         const ovTimes = buildGoogleEventTimePayload(ov.component)
-        const patched = await calendar.events.patch({
-          calendarId: activeCalKey,
-          eventId: inst.id,
-          requestBody: {
-            status: 'confirmed',
-            summary: target.isPrivate ? '바쁨' : ov.component.title || '제목 없음',
-            description: target.isPrivate ? '' : ov.component.description || '',
-            ...ovTimes,
-          },
+        const prevOvSnap = existingBase?.overrides?.[ov.occKey]
+        const prevOvRemCount =
+          prevOvSnap && prevOvSnap !== 'cancelled'
+            ? (prevOvSnap as ProjectedComponent).reminders.length
+            : 0
+        const ovBaseLocation =
+          prevOvSnap && prevOvSnap !== 'cancelled'
+            ? normalizeLocation((prevOvSnap as ProjectedComponent).location)
+            : ''
+        const ovLocalLocation = normalizeLocation(ov.component.location)
+        const normOvRem = normalizeReminders(ov.component.reminders, projOpts)
+        const ovRemindersPayload: Pick<calendar_v3.Schema$Event, 'reminders'> = ctx.connection
+          .capabilities?.reminders
+          ? normOvRem.length > 0
+            ? {
+                reminders: {
+                  useDefault: false,
+                  overrides: normOvRem.map((r) => ({ method: r.method, minutes: r.minutes })),
+                },
+              }
+            : prevOvRemCount > 0
+              ? { reminders: { useDefault: false, overrides: [] } }
+              : {}
+          : {}
+
+        const patched = await patchMasterWithColorFallback(activeCalKey, inst.id, {
+          status: 'confirmed',
+          summary: target.isPrivate ? '바쁨' : ov.component.title || '제목 없음',
+          description: target.isPrivate ? '' : ov.component.description || '',
+          ...(target.isPrivate
+            ? { location: '' }
+            : ctx.includeLocation
+              ? ovLocalLocation
+                ? { location: ovLocalLocation }
+                : ovBaseLocation
+                  ? { location: '' }
+                  : {}
+              : {}),
+          visibility: visibilityValue,
+          ...colorPayload,
+          ...ovTimes,
+          ...ovRemindersPayload,
         })
         nextComponentHashes[ov.occKey] = {
           hash: ovHash,
@@ -699,6 +889,7 @@ export class GoogleAdapter implements CalendarSyncAdapter {
 
       // 3) 기존 EXDATE였다가 복원된 회차(status=confirmed 복구)
       for (const [prevKey, prevVal] of Object.entries(prevHashes)) {
+        if (prevKey.startsWith('__')) continue
         if (prevVal.hash === 'EXDATE' && !exdateKeys.has(prevKey) && !nextComponentHashes[prevKey]) {
           const inst = await resolveInstanceId(prevKey)
           if (inst?.id && inst.status === 'cancelled') {

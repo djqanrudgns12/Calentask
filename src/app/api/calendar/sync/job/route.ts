@@ -8,6 +8,7 @@ import {
   type JobMode,
 } from '@/lib/google/exportJob'
 import { getJobSoftDeadlineMs, isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
+import { todayKstMidnightIso, type ConnectionSettings } from '@/lib/sync/types'
 import { runConnectionSync } from '@/lib/sync/worker'
 
 function errorResponse(error: unknown) {
@@ -18,17 +19,6 @@ function errorResponse(error: unknown) {
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
-
-function todayKstMidnightIso(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date())
-  const get = (t: string) => parts.find((p) => p.type === t)?.value || ''
-  return new Date(`${get('year')}-${get('month')}-${get('day')}T00:00:00+09:00`).toISOString()
-}
 
 export async function POST(request: Request) {
   try {
@@ -51,7 +41,7 @@ export async function POST(request: Request) {
     if (isSyncV2Enabled() && connectionId) {
       const { data: conn, error: connErr } = await admin
         .from('calendar_connections')
-        .select('id, user_id, provider, engine_version, status')
+        .select('id, user_id, provider, engine_version, status, settings')
         .eq('id', connectionId)
         .eq('user_id', user.id)
         .maybeSingle()
@@ -99,6 +89,33 @@ export async function POST(request: Request) {
                     ? 'ROUTE_MIGRATE'
                     : 'FULL'
 
+        const connSettings = (conn.settings as ConnectionSettings | null) || {}
+        const direction = connSettings.direction || 'TWO_WAY'
+        if (
+          direction === 'IMPORT_ONLY' &&
+          ['FULL', 'FORCE', 'SEED_PUSH', 'ROUTE_MIGRATE', 'RETRY'].includes(v2Kind)
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                '현재 동기화 방향이 "가져오기 전용(IMPORT_ONLY)"이라 내보내기 잡을 실행할 수 없습니다.',
+            },
+            { status: 400 }
+          )
+        }
+        if (
+          connSettings.mirrorGate?.status === 'pending' &&
+          ['FULL', 'FORCE', 'SEED_PUSH', 'ROUTE_MIGRATE'].includes(v2Kind)
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                '네이버 중복 방지 확인이 완료된 뒤 일정을 내보낼 수 있습니다.',
+            },
+            { status: 400 }
+          )
+        }
+
         const activityIds = Array.isArray(body.activityIds)
           ? body.activityIds.filter((x): x is string => typeof x === 'string')
           : null
@@ -118,18 +135,30 @@ export async function POST(request: Request) {
         let started = false
 
         if (existingActive) {
-          if (existingActive.status === 'PAUSED' || action === 'resume') {
+          if (existingActive.status === 'PAUSED') {
+            // 크론↔클라이언트 동시 재개 경합 직렬화: status='PAUSED'일 때만 RUNNING 전이 (BUG-07)
             const { data: resumed } = await admin
               .from('calendar_sync_jobs')
               .update({ status: 'RUNNING', heartbeat_at: new Date().toISOString() })
               .eq('id', existingActive.id)
+              .eq('status', 'PAUSED')
               .select('*')
-              .single()
-            jobRow = resumed || existingActive
-            started = true
+              .maybeSingle()
+            if (resumed) {
+              jobRow = resumed
+              started = true
+            } else {
+              const { data: latest } = await admin
+                .from('calendar_sync_jobs')
+                .select('*')
+                .eq('id', existingActive.id)
+                .maybeSingle()
+              jobRow = latest || existingActive
+              started = false
+            }
           } else {
             const staleMs = Date.now() - Date.parse(existingActive.heartbeat_at)
-            started = staleMs > 90_000
+            started = staleMs > 120_000
           }
         } else {
           const rangeMode = body.rangeMode === 'from_now' ? 'from_now' : null

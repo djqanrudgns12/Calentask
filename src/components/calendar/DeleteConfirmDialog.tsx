@@ -42,10 +42,13 @@ export function DeleteConfirmDialog() {
   const isFirstOccurrence = Boolean(
     isRecurring &&
       deletingEvent &&
-      !deletingEvent.parent_activity_id &&
-      toZonedYmd(deletingEvent.start_time, 'Asia/Seoul') ===
-        toZonedYmd(deletingEvent.original_start_time || deletingEvent.start_time, 'Asia/Seoul') &&
-      !deletingEventId?.includes('_')
+      ((!deletingEvent.parent_activity_id &&
+        toZonedYmd(deletingEvent.start_time, 'Asia/Seoul') ===
+          toZonedYmd(deletingEvent.original_start_time || deletingEvent.start_time, 'Asia/Seoul') &&
+        !deletingEventId?.includes('_')) ||
+        (deletingEvent.master_start_time &&
+          toZonedYmd(deletingEvent.master_start_time, 'Asia/Seoul') ===
+            toZonedYmd(deletingEvent.original_start_time || deletingEvent.start_time, 'Asia/Seoul')))
   )
 
   const handleDelete = async () => {

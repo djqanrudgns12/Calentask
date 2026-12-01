@@ -164,6 +164,7 @@ export function matchRemoteSeries(
 export type MergeFieldKey =
   | 'title'
   | 'description'
+  | 'location'
   | 'timing'
   | 'rrule'
   | 'reminders'
@@ -180,6 +181,8 @@ export interface FieldMergeInput {
   legacySyncedAt: string | null
   provider: ProviderId
   isPrivate: boolean
+  includeLocation?: boolean
+  preferLocalNonEmptyRemindersOnEmptyBase?: boolean
 }
 
 export interface FieldMergeOutput {
@@ -241,14 +244,30 @@ export function mergeFieldLevel3Way(input: FieldMergeInput): FieldMergeOutput {
       return { value: lVal, winner: 'same', conflict: false }
     }
 
-    if (isPrivate && (key === 'title' || key === 'description')) {
+    if (isPrivate && (key === 'title' || key === 'description' || key === 'location')) {
       const isRemoteMasked =
-        remote.master.title === '바쁨' && remote.master.description === ''
+        remote.master.title === '바쁨' &&
+        remote.master.description === '' &&
+        !remote.master.location
       if (isRemoteMasked) {
         return { value: lVal, winner: 'same', conflict: false }
       }
       // 원격에서 누군가 '바쁨'을 직접 수정했더라도 private 매핑에서는 로컬 원본을 보존하고 재마스킹 push
       return { value: lVal, winner: 'local', conflict: true }
+    }
+
+    // C3: Google 백필 연결에서 reminders 기능이 처음 켜지는 과도기에는 L=[10] / R=[30] 충돌 시 로컬 비공백 알림을 우선 보존
+    if (
+      key === 'reminders' &&
+      provider === 'google' &&
+      input.preferLocalNonEmptyRemindersOnEmptyBase &&
+      (base === null || (Array.isArray(bVal) && bVal.length === 0) || bVal === undefined) &&
+      Array.isArray(lVal) &&
+      lVal.length > 0 &&
+      Array.isArray(rVal) &&
+      rVal.length > 0
+    ) {
+      return { value: lVal, winner: 'local', conflict: false }
     }
 
     // B = NULL (레거시 컷오버 / UID·지문 신규 귀속)
@@ -281,12 +300,67 @@ export function mergeFieldLevel3Way(input: FieldMergeInput): FieldMergeOutput {
     }
   }
 
+  const resolveLocationField = (): {
+    value: string | undefined
+    winner: 'same' | 'local' | 'remote'
+    conflict: boolean
+  } => {
+    const lLoc = local.master.location ?? undefined
+    const rLoc = remote.master.location ?? undefined
+    if (!input.includeLocation) {
+      return { value: lLoc, winner: 'same', conflict: false }
+    }
+    if ((lLoc ?? '') === (rLoc ?? '')) {
+      return { value: lLoc, winner: 'same', conflict: false }
+    }
+    if (isPrivate) {
+      if (!rLoc) {
+        return { value: lLoc, winner: 'same', conflict: false }
+      }
+      return { value: lLoc, winner: 'local', conflict: true }
+    }
+    if (base === null) {
+      return resolveSingleField('location', lLoc, rLoc, undefined)
+    }
+
+    const bHasLoc = base.master.location !== undefined
+    if (!bHasLoc) {
+      // Sparse key로 비었거나(Phase 3 이후) 미백필 레거시 스냅샷:
+      // R에만 장소가 있으면(L='') 타임스탬프와 무관하게 R 승(원격 보존/백필),
+      // L에만 있으면(R='') L 승, 양쪽 다 다른 값이면 L 우선(충돌 회피)
+      if (!lLoc && rLoc) {
+        return { value: rLoc, winner: 'remote', conflict: false }
+      }
+      return { value: lLoc, winner: 'local', conflict: false }
+    }
+
+    const bNorm = base.master.location ?? ''
+    const lNorm = lLoc ?? ''
+    const rNorm = rLoc ?? ''
+    const lChanged = lNorm !== bNorm
+    const rChanged = rNorm !== bNorm
+
+    if (!lChanged && rChanged) {
+      return { value: rLoc, winner: 'remote', conflict: false }
+    }
+    if (lChanged && !rChanged) {
+      return { value: lLoc, winner: 'local', conflict: false }
+    }
+    const winner = pickLocalOrRemote(strategy, localMs, remoteMs)
+    return {
+      value: winner === 'remote' ? rLoc : lLoc,
+      winner,
+      conflict: true,
+    }
+  }
+
   const writeLocalFields = new Set<MergeFieldKey>()
   let pushBackToRemote = false
   let conflictDetected = false
 
   const titleRes = resolveSingleField('title', local.master.title, remote.master.title, base?.master.title)
   const descRes = resolveSingleField('description', local.master.description, remote.master.description, base?.master.description)
+  const locRes = resolveLocationField()
   const timingRes = resolveSingleField('timing', local.master.timing, remote.master.timing, base?.master.timing)
   const rruleRes = resolveSingleField('rrule', local.master.rrule, remote.master.rrule, base?.master.rrule)
   const remRes = resolveSingleField('reminders', local.master.reminders, remote.master.reminders, base?.master.reminders)
@@ -296,6 +370,7 @@ export function mergeFieldLevel3Way(input: FieldMergeInput): FieldMergeOutput {
   const results: Array<[MergeFieldKey, { winner: 'same' | 'local' | 'remote'; conflict: boolean }]> = [
     ['title', titleRes],
     ['description', descRes],
+    ...(input.includeLocation ? ([['location', locRes]] as Array<[MergeFieldKey, { winner: 'same' | 'local' | 'remote'; conflict: boolean }]>) : []),
     ['timing', timingRes],
     ['rrule', rruleRes],
     ['reminders', remRes],
@@ -313,6 +388,7 @@ export function mergeFieldLevel3Way(input: FieldMergeInput): FieldMergeOutput {
     master: {
       title: titleRes.value,
       description: descRes.value,
+      ...(input.includeLocation && locRes.value ? { location: locRes.value } : {}),
       timing: timingRes.value,
       rrule: rruleRes.value,
       reminders: remRes.value,

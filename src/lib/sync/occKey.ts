@@ -26,3 +26,8 @@ export function normalizeKstAllDayMidnight(iso: string): string {
   const ymd = toZonedYmd(iso, 'Asia/Seoul')
   return zonedYmdToUtcIso(ymd, 'start', 'Asia/Seoul')
 }
+
+export function todayKstMidnightIso(now = new Date()): string {
+  const ymd = toZonedYmd(now, 'Asia/Seoul')
+  return zonedYmdToUtcIso(ymd, 'start', 'Asia/Seoul')
+}

@@ -1,13 +1,14 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import pLimit from 'p-limit'
 import { createAdminClient } from '@/lib/supabase/server'
 import { NaverCalDavAdapter } from '@/lib/caldav/adapter'
+import { resolveGoogleEventColorId } from './colors'
 import { isNaverCalDavEnabledForUser, isSyncV2Enabled } from './flags'
 import { GOOGLE_WATCH_RENEW_THRESHOLD_MS, GoogleAdapter } from './google/adapter'
 import {
   applyPullBatchToHub,
-  isRoutePrivateForCategories,
   loadConnectionSyncSnapshot,
   loadSingleLocalSeriesForPush,
   pickDestinationForActivity,
@@ -15,7 +16,17 @@ import {
   type SyncHistoryEntryInput,
 } from './hub'
 import { buildSafeRedirect } from './oauthState'
-import { hashProjection, projectLocalSeries, type ProjectionOptions } from './projection'
+import {
+  computePresentationHash,
+  hashProjection,
+  projectLocalSeries,
+  type ProjectionOptions,
+} from './projection'
+import {
+  hasActivitiesLocationColumn,
+  hasPresentationHashColumn,
+  hasSyncJobUnchangedColumn,
+} from './schemaCompat'
 import { loadOrMigrateConnectionCredentials } from './secrets'
 import {
   isMissingRelationError,
@@ -30,6 +41,7 @@ import {
   type LinkSnapshot,
   type LinkState,
   type PushError,
+  type PushTarget,
   type SyncContext,
   type SyncLogger,
   type SyncRoute,
@@ -337,6 +349,12 @@ export async function runConnectionSync(
   let pausedByDeadline = false
 
   try {
+    const [includeLocation, hasPresentationHash, hasUnchangedRpc] = await Promise.all([
+      hasActivitiesLocationColumn(admin),
+      hasPresentationHashColumn(admin),
+      hasSyncJobUnchangedColumn(admin),
+    ])
+
     const ctx: SyncContext = {
       userId: connection.user_id,
       connection: { ...connection, generation },
@@ -344,6 +362,8 @@ export async function runConnectionSync(
       fence: { owner, generation },
       deadlineAt,
       log,
+      includeLocation,
+      hasPresentationHash,
     }
 
     await ensureV2GoogleBootstrap(admin, ctx, adapter)
@@ -361,6 +381,8 @@ export async function runConnectionSync(
         if (direction === 'EXPORT_ONLY') return
         const snapshot = await loadConnectionSyncSnapshot(admin, ctx.connection)
         ctx.calendarCtags = Object.fromEntries(snapshot.calendars.map((c) => [c.remoteKey, c.ctag]))
+        ctx.includeLocation = snapshot.includeLocation
+        ctx.hasPresentationHash = snapshot.hasPresentationHash
 
         const targetCals = targetKeys?.length
           ? snapshot.calendars.filter((c) => targetKeys.includes(c.remoteKey))
@@ -380,6 +402,7 @@ export async function runConnectionSync(
           localSeriesMap: snapshot.localSeriesMap,
           allUserLinks: snapshot.allUserLinks,
           categories: snapshot.categories,
+          includeLocation: snapshot.includeLocation,
         })
 
         // N10: 일부 캘린더 pull 중 tombstone 발견 시 연결 전체 pull 승격
@@ -395,6 +418,7 @@ export async function runConnectionSync(
             localSeriesMap: snapshot.localSeriesMap,
             allUserLinks: snapshot.allUserLinks,
             categories: snapshot.categories,
+            includeLocation: snapshot.includeLocation,
           })
         }
 
@@ -402,7 +426,7 @@ export async function runConnectionSync(
       }
 
       const doPush = async (ignoreCoalesce: boolean): Promise<boolean> => {
-        if (direction === 'IMPORT_ONLY') return false
+        if (direction === 'IMPORT_ONLY' || mirrorGatePending) return false
         let needStalePull = false
 
         const { data: calRows } = await admin
@@ -422,6 +446,8 @@ export async function runConnectionSync(
         }))
         ctx.calendarCtags = Object.fromEntries(calendars.map((c) => [c.remoteKey, c.ctag]))
 
+        const pushLimit = pLimit(3)
+
         while (Date.now() <= deadlineAt) {
           const { data: claimed, error: claimErr } = await admin.rpc('sync_claim_outbox', {
             p_conn: connId,
@@ -435,260 +461,393 @@ export async function runConnectionSync(
           const rows = (claimed || []) as Array<Record<string, unknown>>
           if (rows.length === 0) break
 
+          const unstartedRows: Array<{
+            outboxId: number
+            activityId: string
+            jobId: string | null
+            force: boolean
+          }> = []
+
+          const itemOutcomes = await Promise.all(
+            rows.map((row) =>
+              pushLimit(async (): Promise<{
+                result: Record<string, unknown> | null
+                history: SyncHistoryEntryInput | null
+                pushed?: boolean
+              }> => {
+                const outboxId = Number(row.id)
+                const activityId = String(row.activity_id)
+                const jobId = (row.job_id as string | null) ?? null
+                const force = Boolean(row.force)
+                const attempts = Number(row.attempts ?? 0)
+                const remoteSnapshot = (row.remote_snapshot as LinkSnapshot | null) ?? null
+
+                // 이미 중단 조건이 섰으면 API를 부르지 않고 release 분기로 복구한다 (BUG-18)
+                if (authFailed || needStalePull || Date.now() > deadlineAt) {
+                  unstartedRows.push({ outboxId, activityId, jobId, force })
+                  return {
+                    result: hasUnchangedRpc
+                      ? { outbox_id: outboxId, activity_id: activityId, job_id: jobId, outcome: 'release' }
+                      : null,
+                    history: null,
+                  }
+                }
+
+                const { series, link, includeLocation: rowHasLoc, hasPresentationHash: rowHasPres } =
+                  await loadSingleLocalSeriesForPush(
+                    admin,
+                    connId,
+                    connection.user_id,
+                    activityId
+                  )
+                ctx.includeLocation = rowHasLoc
+                ctx.hasPresentationHash = rowHasPres
+
+                // 현재 DB 상태 기준으로 판정(op 힌트를 맹신하지 않음)
+                if (!series) {
+                  // 삭제 또는 TASK 전환
+                  if (link?.syncState === 'detached' || link?.syncState === 'remote_deleted' || link?.readOnly) {
+                    return {
+                      result: {
+                        outbox_id: outboxId,
+                        activity_id: activityId,
+                        job_id: jobId,
+                        outcome: 'skipped',
+                        reason: '연동 분리 또는 읽기 전용으로 원격 삭제를 건너뛰었습니다.',
+                      },
+                      history: null,
+                    }
+                  }
+
+                  const targetToDelete: LinkSnapshot | null = link
+                    ? {
+                        activityId,
+                        remoteCalendarKey: link.remoteCalendarKey,
+                        remoteEventId: link.remoteEventId,
+                        icalUid: link.icalUid,
+                      }
+                    : remoteSnapshot
+                    ? {
+                        activityId,
+                        remoteCalendarKey: remoteSnapshot.remoteCalendarKey ?? null,
+                        remoteEventId: remoteSnapshot.remoteEventId,
+                        icalUid: remoteSnapshot.icalUid ?? null,
+                      }
+                    : null
+
+                  if (!targetToDelete?.remoteEventId) {
+                    return {
+                      result: {
+                        outbox_id: outboxId,
+                        activity_id: activityId,
+                        job_id: jobId,
+                        outcome: 'synced',
+                        deleted_remote: true,
+                      },
+                      history: null,
+                    }
+                  }
+
+                  const delRes = await adapter.deleteActivity(ctx, targetToDelete)
+                  if (delRes.ok) {
+                    return {
+                      pushed: true,
+                      result: {
+                        outbox_id: outboxId,
+                        activity_id: activityId,
+                        job_id: jobId,
+                        outcome: 'synced',
+                        deleted_remote: true,
+                      },
+                      history: {
+                        action: 'DELETED',
+                        status: 'SUCCESS',
+                        activityId,
+                        calendarId: targetToDelete.remoteCalendarKey || 'ALL',
+                      },
+                    }
+                  }
+                  if (delRes.error?.type === 'auth') {
+                    authFailed = true
+                    return {
+                      result: {
+                        outbox_id: outboxId,
+                        activity_id: activityId,
+                        job_id: jobId,
+                        outcome: 'auth',
+                        error: delRes.error.message,
+                      },
+                      history: null,
+                    }
+                  }
+                  if (delRes.error && isPermanentError(delRes.error)) {
+                    return {
+                      result: {
+                        outbox_id: outboxId,
+                        activity_id: activityId,
+                        job_id: jobId,
+                        outcome: 'failed_permanent',
+                        error: delRes.error.message,
+                      },
+                      history: null,
+                    }
+                  }
+                  return {
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'failed_retry',
+                      next_available_at: nextRetryIso(
+                        attempts + 1,
+                        delRes.error?.type === 'transient' ? delRes.error.retryAfterMs : undefined
+                      ),
+                      error: delRes.error?.message || '원격 삭제 실패',
+                    },
+                    history: null,
+                  }
+                }
+
+                if (link?.syncState === 'detached') {
+                  return {
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'skipped',
+                      reason: '단건 연동이 해제(detached)된 일정입니다.',
+                    },
+                    history: null,
+                  }
+                }
+
+                const dest = pickDestinationForActivity(
+                  series.categoryIds,
+                  calendars,
+                  link?.remoteCalendarKey,
+                  ctx.connection.settings
+                )
+                if (!dest) {
+                  return {
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'skipped',
+                      reason: '쓰기 가능한 대상 캘린더가 없습니다.',
+                    },
+                    history: null,
+                  }
+                }
+
+                const projOpts: ProjectionOptions = {
+                  includeReminders: ctx.connection.capabilities?.reminders === true,
+                  isPrivate: dest.isPrivate,
+                  provider: ctx.connection.provider,
+                  reminderMethodPolicy:
+                    ctx.connection.provider === 'naver_caldav' ? 'caldav_display' : 'preserve',
+                  includeLocation: rowHasLoc,
+                }
+                const nextProj = projectLocalSeries(series, projOpts)
+                const nextHash = hashProjection(nextProj)
+
+                const eventColorMode = ctx.connection.settings.eventColorMode || 'off'
+                const resolvedColorId =
+                  ctx.connection.provider === 'google'
+                    ? resolveGoogleEventColorId({
+                        eventColorMode,
+                        activityHexColor: series.activityHexColor,
+                        categoryIds: series.categoryIds,
+                        categoryColors: series.categoryColors,
+                        colorMapping: ctx.connection.settings.colorMapping,
+                      })
+                    : undefined
+                const nextPresHash = computePresentationHash({
+                  provider: ctx.connection.provider,
+                  eventColorMode,
+                  colorId: resolvedColorId ?? null,
+                })
+
+                const enrichedDest: PushTarget = {
+                  ...dest,
+                  eventColorMode,
+                  colorId: resolvedColorId ?? null,
+                  prevPresentationHash: link?.presentationHash ?? null,
+                  nextPresentationHash: nextPresHash,
+                }
+
+                const samePresentation =
+                  !rowHasPres || (link?.presentationHash ?? '') === nextPresHash
+
+                // R-4 + F1: baseHash와 presentationHash가 모두 같고 force=false면 변경 없음 스킵
+                if (
+                  !force &&
+                  link &&
+                  link.baseHash &&
+                  link.baseHash === nextHash &&
+                  link.remoteCalendarKey === dest.calendarKey &&
+                  link.syncState === 'synced' &&
+                  samePresentation
+                ) {
+                  return {
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'skipped',
+                      unchanged: true,
+                      title: series.master.title,
+                      reason: '변경 사항 없음',
+                    },
+                    history: null,
+                  }
+                }
+
+                const pushRes = await adapter.pushActivity(ctx, series, enrichedDest, link, { force })
+
+                if (pushRes.ok) {
+                  return {
+                    pushed: true,
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'synced',
+                      title: series.master.title,
+                      not_bumped: Boolean(pushRes.notBumped),
+                      dual_write: pushRes.dualWrite,
+                      link: {
+                        remote_calendar_key: pushRes.remoteCalendarKey,
+                        remote_event_id: pushRes.remoteEventId,
+                        ical_uid: pushRes.icalUid,
+                        etag: pushRes.etag,
+                        remote_updated_at: pushRes.remoteUpdatedAt,
+                        base_snapshot: nextProj,
+                        base_hash: nextHash,
+                        ...(rowHasPres ? { presentation_hash: nextPresHash } : {}),
+                        component_hashes: pushRes.componentHashes,
+                        raw_payload: pushRes.rawPayload ?? null,
+                        preserved_recurrence: link?.preservedRecurrence ?? [],
+                        is_origin: link?.isOrigin ?? false,
+                        read_only: false,
+                        sync_state: 'synced',
+                      },
+                    },
+                    history: {
+                      action: link ? 'UPDATED' : 'CREATED',
+                      status: 'SUCCESS',
+                      activityId,
+                      activityTitle: series.master.title,
+                      activityStartTime: series.master.startTime,
+                      calendarId: pushRes.remoteCalendarKey,
+                    },
+                  }
+                }
+
+                if (pushRes.error.type === 'auth') {
+                  authFailed = true
+                  return {
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'auth',
+                      title: series.master.title,
+                      error: pushRes.error.message,
+                    },
+                    history: null,
+                  }
+                }
+
+                if (pushRes.error.type === 'stale') {
+                  if (attempts >= 3) {
+                    return {
+                      result: {
+                        outbox_id: outboxId,
+                        activity_id: activityId,
+                        job_id: jobId,
+                        outcome: 'failed_retry',
+                        title: series.master.title,
+                        next_available_at: nextRetryIso(attempts + 1),
+                        error: pushRes.error.message,
+                      },
+                      history: {
+                        action: 'ERROR',
+                        status: 'FAILED',
+                        activityId,
+                        activityTitle: series.master.title,
+                        calendarId: dest.calendarKey,
+                        errorMessage: pushRes.error.message,
+                      },
+                    }
+                  }
+                  needStalePull = true
+                  return {
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'stale_requeue',
+                      title: series.master.title,
+                      next_available_at: new Date().toISOString(),
+                      error: pushRes.error.message,
+                    },
+                    history: null,
+                  }
+                }
+
+                if (isPermanentError(pushRes.error)) {
+                  return {
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'failed_permanent',
+                      title: series.master.title,
+                      error: pushRes.error.message,
+                    },
+                    history: {
+                      action: 'ERROR',
+                      status: 'SKIPPED',
+                      activityId,
+                      activityTitle: series.master.title,
+                      calendarId: dest.calendarKey,
+                      errorMessage: pushRes.error.message,
+                    },
+                  }
+                }
+
+                const retryAfterMs =
+                  pushRes.error.type === 'transient' ? pushRes.error.retryAfterMs : undefined
+                return {
+                  result: {
+                    outbox_id: outboxId,
+                    activity_id: activityId,
+                    job_id: jobId,
+                    outcome: 'failed_retry',
+                    title: series.master.title,
+                    next_available_at: nextRetryIso(attempts + 1, retryAfterMs),
+                    error: pushRes.error.message,
+                  },
+                  history: {
+                    action: 'ERROR',
+                    status: 'FAILED',
+                    activityId,
+                    activityTitle: series.master.title,
+                    calendarId: dest.calendarKey,
+                    errorMessage: pushRes.error.message,
+                  },
+                }
+              })
+            )
+          )
+
           const batchResults: Array<Record<string, unknown>> = []
           const historyEntries: SyncHistoryEntryInput[] = []
-
-          for (const row of rows) {
-            const outboxId = Number(row.id)
-            const activityId = String(row.activity_id)
-            const jobId = (row.job_id as string | null) ?? null
-            const force = Boolean(row.force)
-            const attempts = Number(row.attempts ?? 0)
-            const remoteSnapshot = (row.remote_snapshot as LinkSnapshot | null) ?? null
-
-            const { series, link } = await loadSingleLocalSeriesForPush(
-              admin,
-              connId,
-              connection.user_id,
-              activityId
-            )
-
-            // 현재 DB 상태 기준으로 판정(op 힌트를 맹신하지 않음)
-            if (!series) {
-              // 삭제 또는 TASK 전환
-              if (link?.syncState === 'detached' || link?.syncState === 'remote_deleted' || link?.readOnly) {
-                batchResults.push({
-                  outbox_id: outboxId,
-                  activity_id: activityId,
-                  job_id: jobId,
-                  outcome: 'skipped',
-                  reason: '연동 분리 또는 읽기 전용으로 원격 삭제를 건너뛰었습니다.',
-                })
-                continue
-              }
-
-              const targetToDelete: LinkSnapshot | null = link
-                ? {
-                    activityId,
-                    remoteCalendarKey: link.remoteCalendarKey,
-                    remoteEventId: link.remoteEventId,
-                    icalUid: link.icalUid,
-                  }
-                : remoteSnapshot
-                ? {
-                    activityId,
-                    remoteCalendarKey: remoteSnapshot.remoteCalendarKey ?? null,
-                    remoteEventId: remoteSnapshot.remoteEventId,
-                    icalUid: remoteSnapshot.icalUid ?? null,
-                  }
-                : null
-
-              if (!targetToDelete?.remoteEventId) {
-                batchResults.push({
-                  outbox_id: outboxId,
-                  activity_id: activityId,
-                  job_id: jobId,
-                  outcome: 'synced',
-                  deleted_remote: true,
-                })
-                continue
-              }
-
-              const delRes = await adapter.deleteActivity(ctx, targetToDelete)
-              if (delRes.ok) {
-                pushedTotal++
-                batchResults.push({
-                  outbox_id: outboxId,
-                  activity_id: activityId,
-                  job_id: jobId,
-                  outcome: 'synced',
-                  deleted_remote: true,
-                })
-                historyEntries.push({
-                  action: 'DELETED',
-                  status: 'SUCCESS',
-                  activityId,
-                  calendarId: targetToDelete.remoteCalendarKey || 'ALL',
-                })
-              } else if (delRes.error?.type === 'auth') {
-                authFailed = true
-                batchResults.push({
-                  outbox_id: outboxId,
-                  activity_id: activityId,
-                  job_id: jobId,
-                  outcome: 'auth',
-                  error: delRes.error.message,
-                })
-              } else if (delRes.error && isPermanentError(delRes.error)) {
-                batchResults.push({
-                  outbox_id: outboxId,
-                  activity_id: activityId,
-                  job_id: jobId,
-                  outcome: 'failed_permanent',
-                  error: delRes.error.message,
-                })
-              } else {
-                batchResults.push({
-                  outbox_id: outboxId,
-                  activity_id: activityId,
-                  job_id: jobId,
-                  outcome: 'failed_retry',
-                  next_available_at: nextRetryIso(attempts + 1, delRes.error?.type === 'transient' ? delRes.error.retryAfterMs : undefined),
-                  error: delRes.error?.message || '원격 삭제 실패',
-                })
-              }
-              continue
-            }
-
-            if (link?.syncState === 'detached') {
-              batchResults.push({
-                outbox_id: outboxId,
-                activity_id: activityId,
-                job_id: jobId,
-                outcome: 'skipped',
-                reason: '단건 연동이 해제(detached)된 일정입니다.',
-              })
-              continue
-            }
-
-            const dest = pickDestinationForActivity(
-              series.categoryIds,
-              calendars,
-              link?.remoteCalendarKey,
-              ctx.connection.settings
-            )
-            if (!dest) {
-              batchResults.push({
-                outbox_id: outboxId,
-                activity_id: activityId,
-                job_id: jobId,
-                outcome: 'skipped',
-                reason: '쓰기 가능한 대상 캘린더가 없습니다.',
-              })
-              continue
-            }
-
-            const projOpts: ProjectionOptions = {
-              includeReminders: ctx.connection.capabilities?.reminders === true,
-              isPrivate: dest.isPrivate,
-            }
-            const nextProj = projectLocalSeries(series, projOpts)
-            const nextHash = hashProjection(nextProj)
-
-            // R-4: baseHash가 같아도 force=true면 반드시 전송!
-            if (
-              !force &&
-              link &&
-              link.baseHash &&
-              link.baseHash === nextHash &&
-              link.remoteCalendarKey === dest.calendarKey &&
-              link.syncState === 'synced'
-            ) {
-              batchResults.push({
-                outbox_id: outboxId,
-                activity_id: activityId,
-                job_id: jobId,
-                outcome: 'skipped',
-                title: series.master.title,
-                reason: '변경 사항 없음',
-              })
-              continue
-            }
-
-            const pushRes = await adapter.pushActivity(ctx, series, dest, link, { force })
-
-            if (pushRes.ok) {
-              pushedTotal++
-              batchResults.push({
-                outbox_id: outboxId,
-                activity_id: activityId,
-                job_id: jobId,
-                outcome: 'synced',
-                title: series.master.title,
-                not_bumped: Boolean(pushRes.notBumped),
-                dual_write: pushRes.dualWrite,
-                link: {
-                  remote_calendar_key: pushRes.remoteCalendarKey,
-                  remote_event_id: pushRes.remoteEventId,
-                  ical_uid: pushRes.icalUid,
-                  etag: pushRes.etag,
-                  remote_updated_at: pushRes.remoteUpdatedAt,
-                  base_snapshot: nextProj,
-                  base_hash: nextHash,
-                  component_hashes: pushRes.componentHashes,
-                  raw_payload: pushRes.rawPayload ?? null,
-                  preserved_recurrence: link?.preservedRecurrence ?? [],
-                  is_origin: link?.isOrigin ?? false,
-                  read_only: false,
-                  sync_state: 'synced',
-                },
-              })
-              historyEntries.push({
-                action: link ? 'UPDATED' : 'CREATED',
-                status: 'SUCCESS',
-                activityId,
-                activityTitle: series.master.title,
-                activityStartTime: series.master.startTime,
-                calendarId: pushRes.remoteCalendarKey,
-              })
-            } else if (pushRes.error.type === 'auth') {
-              authFailed = true
-              batchResults.push({
-                outbox_id: outboxId,
-                activity_id: activityId,
-                job_id: jobId,
-                outcome: 'auth',
-                title: series.master.title,
-                error: pushRes.error.message,
-              })
-            } else if (pushRes.error.type === 'stale') {
-              needStalePull = true
-              batchResults.push({
-                outbox_id: outboxId,
-                activity_id: activityId,
-                job_id: jobId,
-                outcome: 'stale_requeue',
-                title: series.master.title,
-                next_available_at: new Date().toISOString(),
-                error: pushRes.error.message,
-              })
-            } else if (isPermanentError(pushRes.error)) {
-              batchResults.push({
-                outbox_id: outboxId,
-                activity_id: activityId,
-                job_id: jobId,
-                outcome: 'failed_permanent',
-                title: series.master.title,
-                error: pushRes.error.message,
-              })
-              historyEntries.push({
-                action: 'ERROR',
-                status: 'SKIPPED',
-                activityId,
-                activityTitle: series.master.title,
-                calendarId: dest.calendarKey,
-                errorMessage: pushRes.error.message,
-              })
-            } else {
-              const retryAfterMs = pushRes.error.type === 'transient' ? pushRes.error.retryAfterMs : undefined
-              batchResults.push({
-                outbox_id: outboxId,
-                activity_id: activityId,
-                job_id: jobId,
-                outcome: 'failed_retry',
-                title: series.master.title,
-                next_available_at: nextRetryIso(attempts + 1, retryAfterMs),
-                error: pushRes.error.message,
-              })
-              historyEntries.push({
-                action: 'ERROR',
-                status: 'FAILED',
-                activityId,
-                activityTitle: series.master.title,
-                calendarId: dest.calendarKey,
-                errorMessage: pushRes.error.message,
-              })
-            }
+          for (const item of itemOutcomes) {
+            if (item.pushed) pushedTotal++
+            if (item.result) batchResults.push(item.result)
+            if (item.history) historyEntries.push(item.history)
           }
 
           if (batchResults.length > 0) {
@@ -700,6 +859,54 @@ export async function runConnectionSync(
             })
             if (recErr) throw new Error(`sync_record_push 실패: ${recErr.message}`)
           }
+
+          // 구 SQL 마이그레이션 미적용 시 미시작 claimed 항목 직접 PENDING 안전 복구
+          if (!hasUnchangedRpc && unstartedRows.length > 0) {
+            for (const u of unstartedRows) {
+              const { error: relErr } = await admin
+                .from('calendar_sync_outbox')
+                .update({ status: 'PENDING', locked_by: null, locked_at: null })
+                .eq('id', u.outboxId)
+                .eq('connection_id', connId)
+                .eq('status', 'RUNNING')
+              if (relErr) {
+                const isUniqueConflict =
+                  relErr.code === '23505' || /duplicate key|unique/i.test(relErr.message)
+                if (isUniqueConflict) {
+                  // 이미 같은 (connection_id, activity_id) PENDING 행이 있을 때만 병합 후 중복 행 제거
+                  const { data: existingPending, error: findErr } = await admin
+                    .from('calendar_sync_outbox')
+                    .select('id, job_id, force')
+                    .eq('connection_id', connId)
+                    .eq('activity_id', u.activityId)
+                    .eq('status', 'PENDING')
+                    .neq('id', u.outboxId)
+                    .maybeSingle()
+
+                  if (!findErr && existingPending) {
+                    const { error: mergeErr } = await admin
+                      .from('calendar_sync_outbox')
+                      .update({
+                        job_id: existingPending.job_id ?? u.jobId,
+                        force: Boolean(existingPending.force || u.force),
+                        updated_at: new Date().toISOString(),
+                      })
+                      .eq('id', existingPending.id)
+                      .eq('connection_id', connId)
+
+                    if (!mergeErr) {
+                      await admin
+                        .from('calendar_sync_outbox')
+                        .delete()
+                        .eq('id', u.outboxId)
+                        .eq('connection_id', connId)
+                    }
+                  }
+                }
+              }
+            }
+          }
+
           await writeSyncHistoryEntries(admin, ctx.connection, historyEntries)
 
           if (authFailed || needStalePull) break
@@ -734,14 +941,31 @@ export async function runConnectionSync(
         break
       }
 
-      const { data: connCheck } = await admin
-        .from('calendar_connections')
-        .select('rerun_requested, generation')
-        .eq('id', connId)
-        .maybeSingle()
+      // BUG-18: rerun_requested 플래그 원자 소비
+      const { data: consumed, error: consumeErr } = await admin.rpc('sync_consume_rerun', {
+        p_conn: connId,
+        p_owner: owner,
+        p_gen: generation,
+      })
+      if (!consumeErr) {
+        if (!consumed) break
+      } else if (isMissingRelationError(consumeErr)) {
+        const { data: connCheck } = await admin
+          .from('calendar_connections')
+          .select('rerun_requested, generation')
+          .eq('id', connId)
+          .maybeSingle()
 
-      if (!connCheck?.rerun_requested) break
-      generation = Number(connCheck.generation)
+        if (!connCheck?.rerun_requested) break
+        generation = Number(connCheck.generation)
+        await admin
+          .from('calendar_connections')
+          .update({ rerun_requested: false })
+          .eq('id', connId)
+          .eq('lock_owner', owner)
+      } else {
+        break
+      }
     }
 
     if (pausedByDeadline) {
@@ -771,7 +995,7 @@ export async function runConnectionSync(
         .eq('id', opts.jobId)
         .in('status', ['RUNNING', 'PAUSED'])
     } else if (!authFailed && opts?.jobId) {
-      // SEED_PULL 등 Outbox 0건인 잡이 RUNNING에 머물지 않도록 마감
+      // SEED_PULL 등 Outbox 0건인 잡 마감 + mirrorGatePending 시 push 잡은 완료 위장 금지 (BUG-07 / S3)
       const { data: openJob } = await admin
         .from('calendar_sync_jobs')
         .select('id, kind, status, total')
@@ -779,24 +1003,42 @@ export async function runConnectionSync(
         .maybeSingle()
 
       if (openJob && openJob.status === 'RUNNING') {
-        const { count: remainingOutbox } = await admin
-          .from('calendar_sync_outbox')
-          .select('id', { count: 'exact', head: true })
-          .eq('job_id', opts.jobId)
-          .in('status', ['PENDING', 'RUNNING'])
+        if (mirrorGatePending && openJob.kind !== 'SEED_PULL') {
+          await admin
+            .from('calendar_sync_outbox')
+            .update({ job_id: null, locked_by: null, locked_at: null })
+            .eq('job_id', opts.jobId)
+            .in('status', ['PENDING', 'RUNNING'])
+          await admin
+            .from('calendar_sync_jobs')
+            .update({
+              status: 'CANCELLED',
+              error_message: '네이버 중복 방지 확인이 끝나야 내보내기를 진행할 수 있습니다.',
+              finished_at: new Date().toISOString(),
+              heartbeat_at: new Date().toISOString(),
+            })
+            .eq('id', opts.jobId)
+            .eq('status', 'RUNNING')
+        } else {
+          const { count: remainingOutbox } = await admin
+            .from('calendar_sync_outbox')
+            .select('id', { count: 'exact', head: true })
+            .eq('job_id', opts.jobId)
+            .in('status', ['PENDING', 'RUNNING'])
 
-        if (!remainingOutbox || remainingOutbox === 0) {
-          const patch: Record<string, unknown> = {
-            status: 'SUCCEEDED',
-            finished_at: new Date().toISOString(),
-            heartbeat_at: new Date().toISOString(),
+          if (!remainingOutbox || remainingOutbox === 0) {
+            const patch: Record<string, unknown> = {
+              status: 'SUCCEEDED',
+              finished_at: new Date().toISOString(),
+              heartbeat_at: new Date().toISOString(),
+            }
+            if (openJob.kind === 'SEED_PULL' && (openJob.total ?? 0) === 0) {
+              patch.total = appliedTotal
+              patch.processed = appliedTotal
+              patch.synced = appliedTotal
+            }
+            await admin.from('calendar_sync_jobs').update(patch).eq('id', opts.jobId).eq('status', 'RUNNING')
           }
-          if (openJob.kind === 'SEED_PULL' && (openJob.total ?? 0) === 0) {
-            patch.total = appliedTotal
-            patch.processed = appliedTotal
-            patch.synced = appliedTotal
-          }
-          await admin.from('calendar_sync_jobs').update(patch).eq('id', opts.jobId).eq('status', 'RUNNING')
         }
       }
     }
@@ -970,17 +1212,23 @@ export async function disconnectV2Connection(
           .neq('sync_state', 'detached')
           .neq('sync_state', 'remote_deleted')
 
-        for (const l of links || []) {
-          if (l.read_only) continue
-          await adapter
-            .deleteActivity(ctx, {
-              activityId: l.activity_id,
-              remoteCalendarKey: l.remote_calendar_key,
-              remoteEventId: l.remote_event_id,
-              icalUid: l.ical_uid,
-            })
-            .catch(() => {})
-        }
+        const delLimit = pLimit(5)
+        await Promise.allSettled(
+          (links || [])
+            .filter((l) => !l.read_only)
+            .map((l) =>
+              delLimit(() =>
+                adapter
+                  .deleteActivity(ctx, {
+                    activityId: l.activity_id,
+                    remoteCalendarKey: l.remote_calendar_key,
+                    remoteEventId: l.remote_event_id,
+                    icalUid: l.ical_uid,
+                  })
+                  .catch(() => {})
+              )
+            )
+        )
       }
 
       if (provider === 'google' && adapter instanceof GoogleAdapter) {

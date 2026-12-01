@@ -2,6 +2,7 @@
 
 import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
+import pLimit from 'p-limit'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { CalDavClient } from '@/lib/caldav/client'
 import { discoverNaverCalendars } from '@/lib/caldav/discovery'
@@ -24,19 +25,21 @@ import {
 } from '@/lib/sync/flags'
 import { GoogleAdapter } from '@/lib/sync/google/adapter'
 import { parseMasterActivityId } from '@/lib/sync/rrule'
+import { hasActivitiesLocationColumn, hasPresentationHashColumn } from '@/lib/sync/schemaCompat'
 import { loadOrMigrateConnectionCredentials } from '@/lib/sync/secrets'
-import type {
-  ConflictStrategy,
-  ConnectionCapabilities,
-  ConnectionRow,
-  ConnectionSettings,
-  ConnectionStatus,
-  LinkSyncState,
-  ProviderId,
-  SyncContext,
-  SyncDirection,
-  SyncRole,
-  SyncRoute,
+import {
+  todayKstMidnightIso,
+  type ConflictStrategy,
+  type ConnectionCapabilities,
+  type ConnectionRow,
+  type ConnectionSettings,
+  type ConnectionStatus,
+  type LinkSyncState,
+  type ProviderId,
+  type SyncContext,
+  type SyncDirection,
+  type SyncRole,
+  type SyncRoute,
 } from '@/lib/sync/types'
 import {
   disconnectV2Connection,
@@ -85,6 +88,8 @@ export interface IntegrationsHubState {
   naverFeatureMode: 'off' | 'beta' | 'on'
   naverEnabledForUser: boolean
   isGooglePrimaryLogin: boolean
+  locationSupported: boolean
+  presentationColorSupported: boolean
   syncMode: SyncMode
   mirrorGatePending: boolean
   mirrorGateTrigger: 'google_then_naver' | 'naver_then_google' | null
@@ -280,12 +285,18 @@ export async function getIntegrationsHubStateAction(): Promise<IntegrationsHubSt
   const legacyActive = legacyGoogle.isLinked && legacyGoogle.hasToken && (legacyGoogle.hasChannel || Boolean(legacyGoogle.writeCalendarName))
   const gate = normalizeMirrorGate(connections)
   const syncMode = computeSyncMode(connections, legacyActive)
+  const [locationSupported, presentationColorSupported] = await Promise.all([
+    hasActivitiesLocationColumn(admin),
+    hasPresentationHashColumn(admin),
+  ])
 
   return {
     syncV2Enabled: syncV2,
     naverFeatureMode: naverMode,
     naverEnabledForUser,
     isGooglePrimaryLogin,
+    locationSupported,
+    presentationColorSupported,
     syncMode,
     mirrorGatePending: gate.pending,
     mirrorGateTrigger: gate.trigger,
@@ -564,6 +575,10 @@ export async function updateConnectionSettingsV2Action(
     routes?: SyncRoute[]
     syncRange?: 'from_now' | 'all' | 'window'
     propagateImportedReadOnly?: boolean
+    eventColorMode?: 'off' | 'category_and_activity'
+    colorMapping?: Record<string, string>
+    calendarOrderKeys?: string[]
+    triggerColorPush?: boolean
     calendarRoles?: Record<string, { syncRole?: SyncRole; isDefaultWrite?: boolean }>
   }
 ) {
@@ -593,6 +608,9 @@ export async function updateConnectionSettingsV2Action(
     ...(patch.propagateImportedReadOnly !== undefined
       ? { propagateImportedReadOnly: patch.propagateImportedReadOnly }
       : {}),
+    ...(patch.eventColorMode !== undefined ? { eventColorMode: patch.eventColorMode } : {}),
+    ...(patch.colorMapping !== undefined ? { colorMapping: patch.colorMapping } : {}),
+    ...(patch.calendarOrderKeys !== undefined ? { calendarOrderKeys: patch.calendarOrderKeys } : {}),
   }
 
   await admin
@@ -633,8 +651,23 @@ export async function updateConnectionSettingsV2Action(
     }
   }
 
-  // Google v2면 새 수신 캘린더 watch 채널 갱신
-  if (conn.provider === 'google' && conn.status === 'active') {
+  if (patch.triggerColorPush && conn.provider === 'google' && conn.status === 'active') {
+    const { data: jobId } = await admin.rpc('sync_enqueue_job', {
+      p_conn: connectionId,
+      p_kind: 'SEED_PUSH',
+      p_force: true,
+      p_activity_ids: null,
+      p_since: null,
+    })
+    const deadlineMs = getJobSoftDeadlineMs()
+    after(async () => {
+      await runConnectionSync(connectionId, 'job', {
+        jobId: (jobId as string | null) ?? undefined,
+        deadlineMs,
+      }).catch(() => {})
+    })
+  } else if (conn.provider === 'google' && conn.status === 'active') {
+    // Google v2면 새 수신 캘린더 watch 채널 갱신
     after(async () => {
       await runConnectionSync(connectionId, 'refresh').catch(() => {})
     })
@@ -853,7 +886,7 @@ export async function applyRouteMigrationAction(
 
 function mirrorGateSinceForPolicy(policy?: 'from_now' | 'window' | 'all' | 'none'): string | null {
   if (policy === 'window') return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
-  if (policy === 'from_now') return new Date().toISOString()
+  if (policy === 'from_now') return todayKstMidnightIso()
   return null
 }
 
@@ -990,17 +1023,23 @@ export async function resetAllActivitiesV2Action(
                 .neq('sync_state', 'detached')
                 .neq('sync_state', 'remote_deleted')
 
-              for (const l of links || []) {
-                if (l.read_only) continue
-                await adapter
-                  .deleteActivity(ctx, {
-                    activityId: l.activity_id,
-                    remoteCalendarKey: l.remote_calendar_key,
-                    remoteEventId: l.remote_event_id,
-                    icalUid: l.ical_uid,
-                  })
-                  .catch(() => {})
-              }
+              const limit = pLimit(5)
+              await Promise.all(
+                (links || [])
+                  .filter((l) => !l.read_only)
+                  .map((l) =>
+                    limit(() =>
+                      adapter
+                        .deleteActivity(ctx, {
+                          activityId: l.activity_id,
+                          remoteCalendarKey: l.remote_calendar_key,
+                          remoteEventId: l.remote_event_id,
+                          icalUid: l.ical_uid,
+                        })
+                        .catch(() => {})
+                    )
+                  )
+              )
             } catch (e) {
               console.warn('[resetAllActivitiesV2] remote delete warning:', e)
             }
@@ -1023,13 +1062,18 @@ export async function resetAllActivitiesV2Action(
           .is('parent_activity_id', null)
           .not('google_event_id', 'is', null)
 
-        for (const a of v1Acts || []) {
-          await deleteActivityFromGoogle(user.id, a.id, {
-            googleEventId: a.google_event_id,
-            googleCalendarId: a.google_calendar_id,
-            googleICalUid: a.google_ical_uid,
-          }).catch(() => {})
-        }
+        const v1Limit = pLimit(5)
+        await Promise.all(
+          (v1Acts || []).map((a) =>
+            v1Limit(() =>
+              deleteActivityFromGoogle(user.id, a.id, {
+                googleEventId: a.google_event_id,
+                googleCalendarId: a.google_calendar_id,
+                googleICalUid: a.google_ical_uid,
+              }).catch(() => {})
+            )
+          )
+        )
         await clearSyncedActivitiesFromGoogle(user.id).catch(() => {})
       }
     }
@@ -1430,6 +1474,173 @@ export async function reconcileGoogleDuplicatesV2Action() {
   } = await supabase.auth.getUser()
   if (!user) throw new Error('로그인이 필요합니다.')
   const res = await reconcileGoogleDuplicates(user.id, { allowDelete: true })
+  revalidatePath('/')
+  return res
+}
+
+export async function resumePausedConnectionAction(connectionId: string) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new Error('로그인이 필요합니다.')
+
+  const admin = createAdminClient()
+  const { data: conn, error } = await admin
+    .from('calendar_connections')
+    .select('id, status')
+    .eq('id', connectionId)
+    .eq('user_id', user.id)
+    .maybeSingle()
+
+  if (error) throw new Error(error.message)
+  if (!conn) throw new Error('동기화 연결을 찾을 수 없습니다.')
+  if (conn.status === 'needs_reauth') {
+    throw new Error('재인증이 필요한 연결입니다. 계정을 다시 연결해주세요.')
+  }
+
+  const { error: updErr } = await admin
+    .from('calendar_connections')
+    .update({
+      status: 'active',
+      consecutive_failures: 0,
+      last_error: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', connectionId)
+    .eq('user_id', user.id)
+
+  if (updErr) throw new Error(updErr.message)
+
+  const { data: jobId } = await admin.rpc('sync_enqueue_job', {
+    p_conn: connectionId,
+    p_kind: 'FULL',
+    p_force: false,
+    p_activity_ids: null,
+    p_since: null,
+  })
+
+  const deadlineMs = getJobSoftDeadlineMs()
+  after(async () => {
+    await runConnectionSync(connectionId, 'job', {
+      jobId: (jobId as string | null) ?? undefined,
+      deadlineMs,
+    }).catch(() => {})
+  })
+
+  revalidatePath('/')
+  return { ok: true, jobId: (jobId as string | null) ?? null }
+}
+
+export async function clearGoogleSyncDataV2Action(connectionId?: string | null) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new Error('로그인이 필요합니다.')
+
+  const admin = createAdminClient()
+  let deletedCount = 0
+
+  if (isSyncV2Enabled()) {
+    const query = admin
+      .from('calendar_connections')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('provider', 'google')
+
+    const { data: row } = connectionId
+      ? await query.eq('id', connectionId).maybeSingle()
+      : await query.order('created_at', { ascending: true }).limit(1).maybeSingle()
+
+    if (row) {
+      const conn = row as unknown as ConnectionRow
+      const creds = await loadOrMigrateConnectionCredentials(admin, conn)
+      const adapter = new GoogleAdapter()
+      const ctx: SyncContext = {
+        userId: user.id,
+        connection: conn,
+        credentials: creds,
+        fence: { owner: conn.id, generation: conn.generation + 1 },
+        deadlineAt: Date.now() + 45_000,
+        log: { info: () => {}, warn: () => {}, error: () => {} },
+      }
+
+      const { data: links, error: linkErr } = await admin
+        .from('calendar_event_links')
+        .select('id, activity_id, remote_calendar_key, remote_event_id, ical_uid, read_only, is_origin')
+        .eq('connection_id', conn.id)
+        .eq('user_id', user.id)
+        .eq('read_only', false)
+        .eq('is_origin', false)
+        .neq('sync_state', 'detached')
+        .neq('sync_state', 'remote_deleted')
+
+      if (linkErr && !isMissingRelationError(linkErr)) {
+        throw new Error(linkErr.message)
+      }
+
+      const targetLinks = links || []
+      const limit = pLimit(5)
+      const deletedLinkIds: string[] = []
+      const clearedActivityIds: string[] = []
+
+      await Promise.all(
+        targetLinks.map((l) =>
+          limit(async () => {
+            try {
+              await adapter.deleteActivity(ctx, {
+                activityId: l.activity_id,
+                remoteCalendarKey: l.remote_calendar_key,
+                remoteEventId: l.remote_event_id,
+                icalUid: l.ical_uid,
+              })
+              deletedLinkIds.push(l.id)
+              clearedActivityIds.push(l.activity_id)
+              deletedCount += 1
+            } catch (e) {
+              console.warn('[clearGoogleSyncDataV2] link delete warn:', e)
+            }
+          })
+        )
+      )
+
+      if (deletedLinkIds.length > 0) {
+        await admin
+          .from('calendar_event_links')
+          .update({ sync_state: 'remote_deleted', etag: null })
+          .in('id', deletedLinkIds)
+      }
+      if (clearedActivityIds.length > 0) {
+        await admin
+          .from('activities')
+          .update({ google_event_id: null, google_calendar_id: null, google_ical_uid: null })
+          .eq('user_id', user.id)
+          .in('id', clearedActivityIds)
+      }
+
+      // v1 잔여 google_refresh_token이 있으면 잔여 구동기분도 정리
+      const { data: uRow } = await admin
+        .from('users')
+        .select('google_refresh_token')
+        .eq('id', user.id)
+        .maybeSingle()
+      if (uRow?.google_refresh_token) {
+        const legacyRes = await clearSyncedActivitiesFromGoogle(user.id).catch(() => null)
+        if (legacyRes && typeof (legacyRes as { deletedCount?: number }).deletedCount === 'number') {
+          deletedCount += (legacyRes as { deletedCount: number }).deletedCount
+        }
+      }
+
+      revalidatePath('/')
+      return { success: true, deletedCount }
+    }
+  }
+
+  const res = await clearSyncedActivitiesFromGoogle(user.id)
+  if (!res?.success) {
+    throw new Error(res?.error || 'Google 동기화 데이터 초기화에 실패했습니다.')
+  }
   revalidatePath('/')
   return res
 }

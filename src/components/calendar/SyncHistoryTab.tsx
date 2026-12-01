@@ -823,7 +823,7 @@ export function SyncHistoryTab() {
               initial={{ y: 60, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 60, opacity: 0 }}
-              className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[94%] md:w-auto min-w-[320px]"
+              className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:w-auto sm:max-w-none md:min-w-[320px]"
             >
               <div className="ct-modal-surface rounded-[var(--ct-radius-panel)] p-2.5 flex flex-col md:flex-row items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 px-1 w-full md:w-auto justify-between">
@@ -1010,6 +1010,8 @@ export function SyncHistoryTab() {
                           )
                           toast.success('이 일정을 다시 보냈습니다.')
                           await fetchData()
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : '다시 보내기에 실패했습니다.')
                         } finally {
                           setIsProcessing(false)
                         }
@@ -1039,6 +1041,8 @@ export function SyncHistoryTab() {
                             toast.success('연동만 해제했습니다.')
                             setSelectedItem(null)
                             await fetchData()
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : '연동 해제에 실패했습니다.')
                           } finally {
                             setIsProcessing(false)
                           }
@@ -1072,6 +1076,8 @@ export function SyncHistoryTab() {
                                 toast.success('외부 캘린더에서 삭제했습니다.')
                                 setSelectedItem(null)
                                 await fetchData()
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : '원격 삭제에 실패했습니다.')
                               } finally {
                                 setIsProcessing(false)
                               }

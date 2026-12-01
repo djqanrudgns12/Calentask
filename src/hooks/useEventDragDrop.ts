@@ -2,11 +2,17 @@ import { useState, useCallback } from 'react'
 import { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { addDays, differenceInCalendarDays, startOfDay } from 'date-fns'
 import type { Activity } from '@/app/actions/calendar'
 import { moveCalendarEvent } from '@/app/actions/calendarMonth'
+import { toZonedYmd } from '@/lib/google/eventTime'
 import { parseMasterActivityId } from '@/lib/sync/rrule'
 import type { RecurringMoveScope } from '@/types/calendarMonth'
+
+function parseYmdUtcMs(ymd: string): number {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return NaN
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+}
 
 interface UseEventDragDropProps {
   viewMode: 'monthly' | 'weekly'
@@ -133,33 +139,31 @@ export function useEventDragDrop({ viewMode, events, startDateStr, endDateStr }:
       const draggedEvent = events.find((e) => e.id === active.id)
       if (!draggedEvent) return
 
-      let newStart: Date
-      let newEnd: Date
+      const rawOverId = String(over.id)
+      const targetYmd = /^\d{4}-\d{2}-\d{2}/.test(rawOverId)
+        ? rawOverId.slice(0, 10)
+        : toZonedYmd(rawOverId, 'Asia/Seoul')
+      const targetMs = parseYmdUtcMs(targetYmd)
+      const oldStartYmd = toZonedYmd(draggedEvent.start_time, 'Asia/Seoul')
+      const oldStartYmdMs = parseYmdUtcMs(oldStartYmd)
+      if (!Number.isFinite(targetMs) || !Number.isFinite(oldStartYmdMs)) return
 
-      if (viewMode === 'monthly') {
-        const targetDate = new Date(String(over.id))
-        if (isNaN(targetDate.getTime())) return
-        const oldStart = new Date(draggedEvent.start_time)
-        const oldEnd = new Date(draggedEvent.end_time)
-        const dayDiff = differenceInCalendarDays(targetDate, startOfDay(oldStart))
-        if (dayDiff === 0) return
-        newStart = addDays(oldStart, dayDiff)
-        newEnd = addDays(oldEnd, dayDiff)
-      } else {
-        const targetDate = new Date(String(over.id))
-        if (isNaN(targetDate.getTime())) return
-        const oldStart = new Date(draggedEvent.start_time)
-        const oldEnd = new Date(draggedEvent.end_time)
-        const dayDiff = differenceInCalendarDays(targetDate, startOfDay(oldStart))
+      const dayDiff = Math.round((targetMs - oldStartYmdMs) / 86_400_000)
+      const oldStartMs = Date.parse(draggedEvent.start_time)
+      const oldEndMs = Date.parse(draggedEvent.end_time)
+      if (!Number.isFinite(oldStartMs) || !Number.isFinite(oldEndMs)) return
 
+      let deltaMinutes = 0
+      if (viewMode !== 'monthly') {
         const snapPx = 20
         const snappedDeltaY = Math.round(delta.y / snapPx) * snapPx
-        const deltaMinutes = (snappedDeltaY / 40) * 60
-        if (dayDiff === 0 && deltaMinutes === 0) return
-
-        newStart = addDays(new Date(oldStart.getTime() + deltaMinutes * 60000), dayDiff)
-        newEnd = addDays(new Date(oldEnd.getTime() + deltaMinutes * 60000), dayDiff)
+        deltaMinutes = (snappedDeltaY / 40) * 60
       }
+      if (dayDiff === 0 && deltaMinutes === 0) return
+
+      const shiftMs = dayDiff * 86_400_000 + deltaMinutes * 60_000
+      const newStart = new Date(oldStartMs + shiftMs)
+      const newEnd = new Date(oldEndMs + shiftMs)
 
       const queryKey = ['activities', startDateStr, endDateStr]
       const previousActivities = queryClient.getQueryData<Activity[]>(queryKey)

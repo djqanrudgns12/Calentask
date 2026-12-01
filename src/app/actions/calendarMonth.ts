@@ -105,7 +105,7 @@ function categorySummary(categories: Category[]) {
 }
 
 function activityEntityId(activity: Activity) {
-  if (activity.parent_activity_id) return activity.parent_activity_id
+  if (activity.parent_activity_id) return activity.id
   if (activity.recurrence_rule && activity.id.includes('_')) return parseMasterActivityId(activity.id)
   return activity.id
 }
@@ -437,7 +437,7 @@ export async function getCalendarEventDetail(
     if (error || !data) return null
 
     const masterId = data.parent_activity_id || data.id
-    const [ovCountRes, exCountRes, readOnlyRes] = await Promise.all([
+    const [ovCountRes, exCountRes, readOnlyRes, masterRowRes] = await Promise.all([
       supabase
         .from('activities')
         .select('id', { count: 'exact', head: true })
@@ -458,10 +458,19 @@ export async function getCalendarEventDetail(
             .eq('read_only', true)
             .limit(1)
         : Promise.resolve({ data: [] as Array<{ read_only: boolean }>, error: null }),
+      data.parent_activity_id
+        ? supabase
+            .from('activities')
+            .select('start_time, recurrence_rule')
+            .eq('id', data.parent_activity_id)
+            .eq('user_id', userId)
+            .maybeSingle()
+        : Promise.resolve({ data: null as { start_time: string; recurrence_rule: string | null } | null, error: null }),
     ])
 
     const activity = {
       ...data,
+      master_start_time: masterRowRes.data?.start_time ?? null,
       categories: ((data.activity_category_map ?? []) as Array<{ categories: Category | null }>)
         .map(mapping => mapping.categories)
         .filter((category): category is Category => Boolean(category)),
@@ -469,7 +478,7 @@ export async function getCalendarEventDetail(
       exdateCount: !exCountRes.error ? (exCountRes.count ?? 0) : 0,
       isReadOnly: !readOnlyRes.error && (readOnlyRes.data?.length ?? 0) > 0,
     } as Activity
-    if (instanceStart && activity.recurrence_rule) {
+    if (!data.parent_activity_id && instanceStart && activity.recurrence_rule) {
       const duration = new Date(activity.end_time).getTime() - new Date(activity.start_time).getTime()
       activity.start_time = instanceStart
       activity.end_time = new Date(new Date(instanceStart).getTime() + duration).toISOString()

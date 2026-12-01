@@ -1,5 +1,11 @@
 import ICAL from 'ical.js'
 import { fromGoogleAllDayRange, shiftYmd, toGoogleAllDayRange, toZonedYmd, zonedYmdToUtcIso } from '@/lib/google/eventTime'
+import {
+  normalizeLocation,
+  normalizeReminders,
+  type ProjectedComponent,
+  type ProjectedSeries,
+} from '@/lib/sync/projection'
 import { normalizeRRuleString, stripRRulePrefix } from '@/lib/sync/rrule'
 import {
   canonicalizeCalDavHref,
@@ -125,7 +131,19 @@ function parseVeventTimes(vevent: ICAL.Component): {
   const parsedEnd = resolveIcalTimeToUtcIso(endProp, endVal)
 
   if (parsedStart.isAllDay) {
-    const endDateExclusive = parsedEnd?.ymd || shiftYmd(parsedStart.ymd, 1)
+    let endDateExclusive = parsedEnd?.ymd
+    if (!endDateExclusive) {
+      const durProp = vevent.getFirstPropertyValue('duration') as ICAL.Duration | undefined
+      if (durProp && typeof durProp.toSeconds === 'function') {
+        const durDays =
+          durProp.days || durProp.weeks
+            ? Math.max(1, (durProp.weeks || 0) * 7 + (durProp.days || 0))
+            : Math.max(1, Math.round(Math.max(0, durProp.toSeconds()) / 86_400))
+        endDateExclusive = shiftYmd(parsedStart.ymd, durDays)
+      } else {
+        endDateExclusive = shiftYmd(parsedStart.ymd, 1)
+      }
+    }
     const range = fromGoogleAllDayRange(parsedStart.ymd, endDateExclusive, 'Asia/Seoul')
     return {
       startTime: range.start,
@@ -158,21 +176,48 @@ function parseVeventTimes(vevent: ICAL.Component): {
   }
 }
 
+/**
+ * Calentask가 1급 알림으로 파싱/교체할 수 있는 DISPLAY + 상대 시작 기준(secs <= 0) VALARM인지 판별한다.
+ * AUDIO / EMAIL / RELATED=END / VALUE=DATE-TIME / 양수 DURATION은 null을 반환해 원형 보존 대상이 된다 (C5).
+ */
+function parseManagedDisplayAlarm(
+  alarm: ICAL.Component
+): { method: 'popup'; minutes: number } | null {
+  const action = String(alarm.getFirstPropertyValue('action') || 'DISPLAY').trim().toUpperCase()
+  if (action !== 'DISPLAY') return null
+
+  const triggerProp = alarm.getFirstProperty('trigger')
+  if (!triggerProp) return null
+
+  const related = String(triggerProp.getParameter('related') || 'START').trim().toUpperCase()
+  if (related === 'END') return null
+
+  const valueType = String(triggerProp.getParameter('value') || '').trim().toUpperCase()
+  if (valueType === 'DATE-TIME') return null
+
+  const triggerVal = triggerProp.getFirstValue() as
+    | (ICAL.Duration & { year?: number })
+    | undefined
+  if (!triggerVal || typeof triggerVal.toSeconds !== 'function' || typeof triggerVal.year === 'number') {
+    return null
+  }
+
+  const secs = triggerVal.toSeconds()
+  if (!Number.isFinite(secs) || secs > 0) return null
+
+  const minutes = Math.round(Math.abs(secs) / 60)
+  if (minutes > 40320) return null
+
+  return { method: 'popup', minutes }
+}
+
 function parseVeventAlarms(vevent: ICAL.Component): Array<{ method?: string; minutes: number }> {
   const alarms = vevent.getAllSubcomponents('valarm')
   const result: Array<{ method?: string; minutes: number }> = []
   for (const alarm of alarms) {
-    const trigger = alarm.getFirstPropertyValue('trigger') as ICAL.Duration | undefined
-    const action = String(alarm.getFirstPropertyValue('action') || 'DISPLAY').toLowerCase()
-    if (trigger && typeof trigger.toSeconds === 'function') {
-      const secs = trigger.toSeconds()
-      // -PT15M => -900s => 15 minutes before
-      if (secs <= 0) {
-        result.push({
-          method: action === 'email' ? 'email' : 'popup',
-          minutes: Math.round(Math.abs(secs) / 60),
-        })
-      }
+    const parsed = parseManagedDisplayAlarm(alarm)
+    if (parsed) {
+      result.push(parsed)
     }
   }
   return result
@@ -184,6 +229,8 @@ function parseVeventComponent(vevent: ICAL.Component): CanonicalComponent | null
 
   const title = String(vevent.getFirstPropertyValue('summary') || '')
   const description = String(vevent.getFirstPropertyValue('description') || '')
+  const locationRaw = vevent.getFirstPropertyValue('location')
+  const location = locationRaw ? String(locationRaw).trim() || null : null
   const rruleRaw = vevent.getFirstPropertyValue('rrule')
   const rrule = rruleRaw ? normalizeRRuleString(String(rruleRaw), times.isAllDay) : null
   const reminders = parseVeventAlarms(vevent)
@@ -191,6 +238,7 @@ function parseVeventComponent(vevent: ICAL.Component): CanonicalComponent | null
   return {
     title,
     description,
+    location,
     startTime: times.startTime,
     endTime: times.endTime,
     isAllDay: times.isAllDay,
@@ -352,6 +400,9 @@ function applyComponentToVevent(
     uid: string
     activityId: string
     isPrivate: boolean
+    includeReminders?: boolean
+    includeLocation?: boolean
+    baseLocation?: string | null
     recurrenceOcc?: { occKey: OccKey; masterIsAllDay: boolean }
     preservedRecurrence?: string[]
     exdates?: string[]
@@ -367,6 +418,33 @@ function applyComponentToVevent(
     vevent.removeAllProperties('description')
   }
 
+  // Phase 3: 비공개 시 LOCATION/GEO 항상 제거, 그 외 includeLocation=true일 때 3-way 규칙으로 갱신/보존
+  if (opts.isPrivate) {
+    vevent.removeAllProperties('location')
+    vevent.removeAllProperties('geo')
+  } else if (opts.includeLocation) {
+    const prevLoc = normalizeLocation(String(vevent.getFirstPropertyValue('location') || ''))
+    const nextLoc = normalizeLocation(comp.location)
+    const baseLoc = normalizeLocation(opts.baseLocation)
+    if (nextLoc) {
+      if (nextLoc !== prevLoc) {
+        vevent.updatePropertyWithValue('location', nextLoc)
+        vevent.removeAllProperties('geo')
+      }
+    } else if (baseLoc) {
+      vevent.removeAllProperties('location')
+      vevent.removeAllProperties('geo')
+    }
+  }
+
+  // CLASS 처리 (F3: 비공개 -> PUBLIC 전환 시에만 명시해 기존 CONFIDENTIAL 등 불필요 덮어쓰기 방지)
+  const existingClass = String(vevent.getFirstPropertyValue('class') || '').trim().toUpperCase()
+  if (opts.isPrivate) {
+    vevent.updatePropertyWithValue('class', 'PRIVATE')
+  } else if (existingClass === 'PRIVATE') {
+    vevent.updatePropertyWithValue('class', 'PUBLIC')
+  }
+
   vevent.updatePropertyWithValue('x-calentask-id', opts.activityId)
 
   if (comp.isAllDay) {
@@ -376,6 +454,46 @@ function applyComponentToVevent(
   } else {
     setIcalTimeProperty(vevent, 'dtstart', comp.startTime, false)
     setIcalTimeProperty(vevent, 'dtend', comp.endTime, false)
+  }
+
+  // VALARM 부분 교체 (C5): 읽을 수 있는 DISPLAY & 시작 기준(secs<=0)만 교체, 나머지(AUDIO/EMAIL/END/DATE-TIME) 보존
+  if (opts.includeReminders) {
+    for (const alarm of vevent.getAllSubcomponents('valarm')) {
+      if (parseManagedDisplayAlarm(alarm) !== null) {
+        vevent.removeSubcomponent(alarm)
+      }
+    }
+    const normalizedAlarms = normalizeReminders(comp.reminders, {
+      includeReminders: true,
+      provider: 'naver_caldav',
+      reminderMethodPolicy: 'caldav_display',
+    })
+    for (const rem of normalizedAlarms) {
+      const alarm = new ICAL.Component('valarm')
+      alarm.updatePropertyWithValue('action', 'DISPLAY')
+      alarm.updatePropertyWithValue(
+        'description',
+        opts.isPrivate ? '바쁨' : comp.title || '일정 알림'
+      )
+      const triggerProp = new ICAL.Property('trigger', alarm)
+      triggerProp.setValue(
+        ICAL.Duration.fromString(rem.minutes === 0 ? 'PT0S' : `-PT${rem.minutes}M`)
+      )
+      alarm.addProperty(triggerProp)
+      vevent.addSubcomponent(alarm)
+    }
+  }
+
+  // 비공개 시 보존된 비표준 VALARM(AUDIO/EMAIL 등)의 DESCRIPTION/SUMMARY도 마스킹
+  if (opts.isPrivate) {
+    for (const alarm of vevent.getAllSubcomponents('valarm')) {
+      if (alarm.hasProperty('description')) {
+        alarm.updatePropertyWithValue('description', '바쁨')
+      }
+      if (alarm.hasProperty('summary')) {
+        alarm.updatePropertyWithValue('summary', '바쁨')
+      }
+    }
   }
 
   // SEQUENCE++, DTSTAMP, LAST-MODIFIED
@@ -461,9 +579,21 @@ export function patchOrBuildIcsBundle(input: {
   uid: string
   existingRaw?: string | null
   isPrivate: boolean
+  includeReminders?: boolean
+  includeLocation?: boolean
+  baseSnapshot?: ProjectedSeries | null
   preservedRecurrence?: string[]
 }): string {
-  const { series, uid, existingRaw, isPrivate, preservedRecurrence } = input
+  const {
+    series,
+    uid,
+    existingRaw,
+    isPrivate,
+    includeReminders = false,
+    includeLocation = false,
+    baseSnapshot = null,
+    preservedRecurrence,
+  } = input
   const masterIsAllDay = Boolean(series.master.isAllDay)
 
   // 번들 불변식: 같은 회차에 EXDATE와 override가 공존할 수 없음(EXDATE 우선)
@@ -492,11 +622,12 @@ export function patchOrBuildIcsBundle(input: {
     vcal = new ICAL.Component(ICAL.parse(freshCal))
   }
 
-  // 기존 VTIMEZONE Asia/Seoul이 없으면 추가 (CalDAV 클라이언트 타임존 호환성)
+  // 마스터 또는 예외 override 중 하나라도 시간 일정이면 VTIMEZONE Asia/Seoul 보장 (BUG-14)
+  const needsSeoulTz = !masterIsAllDay || activeOverrides.some((ov) => !ov.component.isAllDay)
   const hasSeoulTz = vcal
     .getAllSubcomponents('vtimezone')
     .some((tz) => String(tz.getFirstPropertyValue('tzid') || '') === 'Asia/Seoul')
-  if (!hasSeoulTz && !masterIsAllDay) {
+  if (!hasSeoulTz && needsSeoulTz) {
     const tzComp = new ICAL.Component(ICAL.parse(`BEGIN:VCALENDAR\r\n${SEOUL_VTIMEZONE_ICS}\r\nEND:VCALENDAR`)).getFirstSubcomponent('vtimezone')
     if (tzComp) vcal.addSubcomponent(tzComp)
   }
@@ -512,6 +643,9 @@ export function patchOrBuildIcsBundle(input: {
     uid,
     activityId: series.activityId,
     isPrivate,
+    includeReminders,
+    includeLocation,
+    baseLocation: baseSnapshot?.master?.location ?? null,
     exdates: cleanExdates,
     preservedRecurrence,
   })
@@ -532,10 +666,16 @@ export function patchOrBuildIcsBundle(input: {
 
   for (const ov of activeOverrides) {
     const ovVevent = existingOvByKey.get(ov.occKey) || new ICAL.Component('vevent')
+    const baseOv = baseSnapshot?.overrides?.[ov.occKey]
+    const ovBaseLocation =
+      baseOv && baseOv !== 'cancelled' ? (baseOv as ProjectedComponent).location ?? null : null
     applyComponentToVevent(ovVevent, { ...ov.component, rrule: null }, {
       uid,
       activityId: series.activityId,
       isPrivate,
+      includeReminders,
+      includeLocation,
+      baseLocation: ovBaseLocation,
       recurrenceOcc: { occKey: ov.occKey, masterIsAllDay },
     })
     vcal.addSubcomponent(ovVevent)

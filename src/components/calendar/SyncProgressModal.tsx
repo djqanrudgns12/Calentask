@@ -100,13 +100,8 @@ export function SyncProgressModal() {
     seconds: 5,
   })
   const pauseCountdown = pauseState.key === pauseKey ? pauseState.seconds : 5
-  const logEndRef = useRef<HTMLDivElement>(null)
 
   const jobList = Object.values(jobsByConnection)
-
-  useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [job?.processed])
 
   useEffect(() => {
     if (!isPanelOpen || job?.status !== 'PAUSED' || !pauseKey) return
@@ -127,8 +122,15 @@ export function SyncProgressModal() {
   const failedItems = job.failed_items || []
   const recentLog = job.recent_log || []
   const notBumpedCount = job.not_bumped ?? 0
-  const skippedCount = job.task_skipped ?? job.skipped ?? 0
-  const unchangedCount = job.task_skipped !== undefined ? job.skipped : 0
+  const hasV2Unchanged = job.unchanged !== undefined
+  const unchangedCount = hasV2Unchanged
+    ? (job.unchanged ?? 0)
+    : job.task_skipped !== undefined
+      ? job.skipped
+      : 0
+  const skippedCount = hasV2Unchanged
+    ? (job.skipped ?? 0)
+    : (job.task_skipped ?? job.skipped ?? 0)
 
   const progressBarClass =
     job.status === 'FAILED'
@@ -228,16 +230,29 @@ export function SyncProgressModal() {
                 창을 닫아도 동기화는 서버에서 계속 진행됩니다.
               </p>
             )}
+            {job.provider === 'naver_caldav' && (
+              <p className="text-[11px] text-[var(--ct-text-muted)] mt-1">
+                반영 후 네이버 캘린더 앱을 아래로 당겨 새로고침하면 바로 표시됩니다.
+              </p>
+            )}
           </div>
 
           {/* 진행률 바 */}
           <div className="relative h-2.5 bg-[var(--ct-bg-subtle)] rounded-full overflow-hidden mb-4 border border-[var(--ct-border-hairline)]">
-            <motion.div
-              className={cn('absolute top-0 left-0 h-full rounded-full', progressBarClass)}
-              initial={{ width: 0 }}
-              animate={{ width: `${percentage}%` }}
-              transition={{ duration: 0.25, ease: 'easeOut' }}
-            />
+            {job.total === 0 && inFlight ? (
+              <motion.div
+                className={cn('absolute top-0 left-0 h-full w-1/3 rounded-full', progressBarClass)}
+                animate={{ x: ['-100%', '300%'] }}
+                transition={{ duration: 1.35, repeat: Infinity, ease: 'easeInOut' }}
+              />
+            ) : (
+              <motion.div
+                className={cn('absolute top-0 left-0 h-full rounded-full', progressBarClass)}
+                initial={{ width: 0 }}
+                animate={{ width: `${percentage}%` }}
+                transition={{ duration: 0.25, ease: 'easeOut' }}
+              />
+            )}
           </div>
 
           {/* 4-stat grid */}
@@ -299,7 +314,6 @@ export function SyncProgressModal() {
                   </div>
                 )
               })}
-              <div ref={logEndRef} />
             </SurfaceWell>
           )}
 

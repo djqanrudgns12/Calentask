@@ -21,6 +21,7 @@ export interface UnifiedSyncJob {
   total: number
   processed: number
   synced: number
+  unchanged?: number
   skipped: number
   failed: number
   not_bumped?: number

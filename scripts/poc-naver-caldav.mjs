@@ -18,17 +18,20 @@ const REQUEST_TIMEOUT_MS = 15_000
 
 const HELP_TEXT = `
 사용법:
-  node scripts/poc-naver-caldav.mjs [--read-only | --write | --extended] [--help]
+  node scripts/poc-naver-caldav.mjs [--read-only | --write | --extended] [--probe-alarm] [--probe-parallel] [--probe-color] [--probe-color-reset] [--help]
 
 옵션:
-  --read-only   (기본값) 100% 읽기 전용 프로브만 실행합니다.
-                principal, calendar-home-set, 멀티 캘린더, CTag/sync-token,
-                7일 이내 calendar-query(ETag 개수만)를 점검합니다.
-  --write       읽기 프로브 + 고유 테스트 일정 1건(calentask-poc-<uuid>) 왕복 검증 후
-                finally 블록에서 무조건 DELETE로 원복합니다.
-  --extended    --write + P3-0 확장 프로브(P-1~P-8: PROPFIND getetag, VALARM/LOCATION/ATTENDEE 보존,
-                반복 RRULE+EXDATE+RECURRENCE-ID+time-range, 유효 If-Match, multiget, 메타) 후 원복합니다.
-  -h, --help    이 도움말을 표시하고 종료합니다.
+  --read-only          (기본값) 100% 읽기 전용 프로브만 실행합니다.
+                       principal, calendar-home-set, 멀티 캘린더, CTag/sync-token,
+                       7일 이내 calendar-query(ETag 개수만)를 점검합니다.
+  --write              읽기 프로브 + 고유 테스트 일정 1건(calentask-poc-<uuid>) 왕복 검증 후
+                       finally 블록에서 무조건 DELETE로 원복합니다.
+  --extended           --write + P3-0 확장 프로브(P-1~P-8) 후 원복합니다.
+  --probe-alarm        시간(-PT10M)·종일(-PT15H)·VALUE=DATE-TIME VALARM PUT→GET 변형 여부를 검증 후 원복합니다.
+  --probe-parallel     동일 컬렉션 다른 UID .ics 3건 동시 PUT 시 429/500 여부를 검증 후 모두 삭제합니다.
+  --probe-color        X-NAVER-CATEGORY-COLOR:1..10 PUT→GET 보존 여부를 검증 후 원복합니다.
+  --probe-color-reset  (Google API) GOOGLE_TEST_ACCESS_TOKEN 환경변수로 colorId null/"" 초기화 수용 여부를 검증 후 삭제합니다.
+  -h, --help           이 도움말을 표시하고 종료합니다.
 
 인증 입력:
   실행 시 터미널에서 네이버 ID와 애플리케이션 비밀번호(2단계 인증용)를 직접 입력받습니다.
@@ -43,10 +46,16 @@ function parseCliArgs(argv) {
   let mode = 'read-only'
   let sawReadOnly = false
   let sawWrite = false
+  const probes = {
+    alarm: false,
+    parallel: false,
+    color: false,
+    colorReset: false,
+  }
 
   for (const arg of argv) {
     if (arg === '-h' || arg === '--help') {
-      return { help: true, mode }
+      return { help: true, mode, probes, hasProbes: false }
     }
     if (arg === '--read-only') {
       sawReadOnly = true
@@ -57,16 +66,30 @@ function parseCliArgs(argv) {
     } else if (arg === '--extended') {
       sawWrite = true
       mode = 'extended'
+    } else if (arg === '--probe-alarm') {
+      probes.alarm = true
+    } else if (arg === '--probe-parallel') {
+      probes.parallel = true
+    } else if (arg === '--probe-color') {
+      probes.color = true
+    } else if (arg === '--probe-color-reset') {
+      probes.colorReset = true
     } else {
       throw new Error(`알 수 없는 옵션입니다: ${arg}`)
     }
   }
 
-  if (sawReadOnly && sawWrite) {
-    throw new Error('--read-only 와 --write/--extended 는 동시에 지정할 수 없습니다.')
+  const hasNaverWriteProbe = probes.alarm || probes.parallel || probes.color
+  if (sawReadOnly && (sawWrite || hasNaverWriteProbe)) {
+    throw new Error('--read-only 와 쓰기 프로브(--write/--extended/--probe-*)는 동시에 지정할 수 없습니다.')
   }
 
-  return { help: false, mode }
+  return {
+    help: false,
+    mode,
+    probes,
+    hasProbes: hasNaverWriteProbe || probes.colorReset,
+  }
 }
 
 function promptLine(question) {
@@ -403,10 +426,116 @@ function buildPocExtendedIcs({ uid, summary, ymdMaster, ymdSecond, ymdExdate, se
   ].join('\r\n')
 }
 
+async function runGoogleColorResetProbe() {
+  const token = process.env.GOOGLE_TEST_ACCESS_TOKEN?.trim()
+  const calendarId = encodeURIComponent(process.env.GOOGLE_TEST_CALENDAR_ID?.trim() || 'primary')
+  if (!token) {
+    return {
+      skipped: true,
+      reason: 'GOOGLE_TEST_ACCESS_TOKEN 미설정 (Google colorId reset 검증은 해당 토큰 제공 시 실행)',
+    }
+  }
+
+  const base = `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events`
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  }
+  let createdEventId = null
+  const result = {
+    createStatus: null,
+    initialColorId: null,
+    patchNullStatus: null,
+    colorIdAfterNullPatch: undefined,
+    patchEmptyStringStatus: null,
+    colorIdAfterEmptyPatch: undefined,
+    deleteStatus: null,
+    deletedVerified: false,
+    error: null,
+  }
+
+  try {
+    const startDay = new Date(Date.now() + 31 * 86_400_000).toISOString().slice(0, 10)
+    const endDay = new Date(Date.now() + 32 * 86_400_000).toISOString().slice(0, 10)
+    const createRes = await fetch(base, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        summary: '[Calentask PoC] Google colorId reset test',
+        start: { date: startDay },
+        end: { date: endDay },
+        colorId: '11',
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+    result.createStatus = createRes.status
+    const createdJson = await createRes.json().catch(() => null)
+    createdEventId = createdJson?.id || null
+    result.initialColorId = createdJson?.colorId ?? null
+
+    if (createdEventId) {
+      const patchNullRes = await fetch(`${base}/${encodeURIComponent(createdEventId)}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ colorId: null }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+      result.patchNullStatus = patchNullRes.status
+      const afterNull = await patchNullRes.json().catch(() => null)
+      result.colorIdAfterNullPatch = afterNull?.colorId ?? null
+
+      // 다시 colorId='11' 설정 후 빈 문자열 테스트
+      await fetch(`${base}/${encodeURIComponent(createdEventId)}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ colorId: '11' }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }).catch(() => {})
+
+      const patchEmptyRes = await fetch(`${base}/${encodeURIComponent(createdEventId)}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ colorId: '' }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+      result.patchEmptyStringStatus = patchEmptyRes.status
+      const afterEmpty = await patchEmptyRes.json().catch(() => null)
+      result.colorIdAfterEmptyPatch = afterEmpty?.colorId ?? null
+    }
+  } catch (err) {
+    result.error = err instanceof Error ? err.message : String(err)
+  } finally {
+    if (createdEventId) {
+      try {
+        const delRes = await fetch(`${base}/${encodeURIComponent(createdEventId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        })
+        result.deleteStatus = delRes.status
+        result.deletedVerified = delRes.status === 204 || delRes.status === 200 || delRes.status === 410
+      } catch (delErr) {
+        result.error = `${result.error ? `${result.error} | ` : ''}cleanup: ${delErr instanceof Error ? delErr.message : String(delErr)}`
+      }
+    }
+  }
+
+  return result
+}
+
 async function run() {
-  const { help, mode } = parseCliArgs(process.argv.slice(2))
+  const { help, mode, probes } = parseCliArgs(process.argv.slice(2))
   if (help) {
     console.log(HELP_TEXT)
+    return
+  }
+
+  const hasNaverProbe = probes.alarm || probes.parallel || probes.color
+  if (probes.colorReset && !hasNaverProbe && mode === 'read-only') {
+    console.error('\n[Calentask PoC] Google colorId reset 검증(--probe-color-reset) 실행')
+    const probeColorReset = await runGoogleColorResetProbe()
+    console.log('\n=== POC SUMMARY (공유 안전 — 비밀/개인일정 없음) ===')
+    console.log(JSON.stringify({ mode: 'probe-color-reset', probeColorReset }, null, 2))
     return
   }
 
@@ -416,7 +545,9 @@ async function run() {
         ? '읽기 + P-1~P-8 확장 왕복 후 자동 삭제(--extended)'
         : mode === 'write'
           ? '읽기 + 1건 쓰기 왕복 후 자동 삭제(--write)'
-          : '100% 읽기 전용(--read-only)'
+          : hasNaverProbe
+            ? '선택형 신규 PoC 프로브 후 자동 삭제'
+            : '100% 읽기 전용(--read-only)'
     }`
   )
 
@@ -948,6 +1079,211 @@ async function run() {
           }
         }
       }
+
+      // ── 6. (--probe-alarm) 시간/종일/ABSOLUTE VALARM 보존·변형 프로브 ──
+      if (probes.alarm) {
+        const alarmResults = []
+        const ymd = getKstYmdAfterDays(32)
+        const nextYmd = getKstYmdAfterDays(33)
+        const stamp = formatIcalUtc(new Date())
+        const cases = [
+          {
+            name: 'timed_minus_10m',
+            ics: [
+              'BEGIN:VCALENDAR',
+              'VERSION:2.0',
+              'PRODID:-//Calentask//Naver CalDAV PoC//KO',
+              'BEGIN:VTIMEZONE',
+              'TZID:Asia/Seoul',
+              'BEGIN:STANDARD',
+              'DTSTART:19700101T000000',
+              'TZNAME:KST',
+              'TZOFFSETFROM:+0900',
+              'TZOFFSETTO:+0900',
+              'END:STANDARD',
+              'END:VTIMEZONE',
+              'BEGIN:VEVENT',
+              `UID:calentask-poc-alarm-t-${randomUUID()}`,
+              `DTSTAMP:${stamp}`,
+              `DTSTART;TZID=Asia/Seoul:${ymd}T100000`,
+              `DTEND;TZID=Asia/Seoul:${ymd}T110000`,
+              'SUMMARY:[Calentask PoC] Alarm Timed Test',
+              'BEGIN:VALARM',
+              'ACTION:DISPLAY',
+              'DESCRIPTION:Reminder',
+              'TRIGGER:-PT10M',
+              'END:VALARM',
+              'END:VEVENT',
+              'END:VCALENDAR',
+              '',
+            ].join('\r\n'),
+          },
+          {
+            name: 'allday_minus_15h_and_datetime',
+            ics: [
+              'BEGIN:VCALENDAR',
+              'VERSION:2.0',
+              'PRODID:-//Calentask//Naver CalDAV PoC//KO',
+              'BEGIN:VEVENT',
+              `UID:calentask-poc-alarm-ad-${randomUUID()}`,
+              `DTSTAMP:${stamp}`,
+              `DTSTART;VALUE=DATE:${ymd}`,
+              `DTEND;VALUE=DATE:${nextYmd}`,
+              'SUMMARY:[Calentask PoC] Alarm AllDay Test',
+              'BEGIN:VALARM',
+              'ACTION:DISPLAY',
+              'DESCRIPTION:AllDay Reminder',
+              'TRIGGER:-PT15H',
+              'END:VALARM',
+              'BEGIN:VALARM',
+              'ACTION:DISPLAY',
+              'DESCRIPTION:Absolute Reminder',
+              `TRIGGER;VALUE=DATE-TIME:${ymd}T000000Z`,
+              'END:VALARM',
+              'END:VEVENT',
+              'END:VCALENDAR',
+              '',
+            ].join('\r\n'),
+          },
+        ]
+
+        for (const c of cases) {
+          const uidMatch = c.ics.match(/UID:([^\r\n]+)/)
+          const uid = uidMatch[1]
+          const url = new URL(`${uid}.ics`, ensureTrailingSlash(targetCal.href)).toString()
+          const item = { name: c.name, putStatus: null, getStatus: null, valarmCount: 0, triggers: [], deleteVerified: false, error: null }
+          let createdFlag = false
+          try {
+            const putRes = await davRequest('PUT', url, {
+              headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+              body: c.ics,
+            })
+            item.putStatus = putRes.status
+            createdFlag = putRes.status >= 200 && putRes.status < 300
+            if (createdFlag) {
+              const getRes = await davRequest('GET', url)
+              item.getStatus = getRes.status
+              const unfolded = (getRes.body || '').replace(/\r?\n[ \t]/g, '')
+              const valarmMatches = unfolded.match(/BEGIN:VALARM/gi) || []
+              item.valarmCount = valarmMatches.length
+              item.triggers = [...unfolded.matchAll(/^TRIGGER([^:\r\n]*):([^\r\n]+)/gim)].map(
+                (m) => `${m[1]}:${m[2]}`
+              )
+            }
+          } catch (err) {
+            item.error = maskText(err instanceof Error ? err.message : String(err))
+          } finally {
+            if (createdFlag || item.putStatus) {
+              await davRequest('DELETE', url).catch(() => {})
+              const verify = await davRequest('GET', url).catch(() => ({ status: 0 }))
+              item.deleteVerified = verify.status === 404 || verify.status === 410
+            }
+          }
+          alarmResults.push(item)
+        }
+        summary.probeAlarm = alarmResults
+      }
+
+      // ── 7. (--probe-parallel) 3건 동시 PUT 병렬성 프로브 ──
+      if (probes.parallel) {
+        const ymd = getKstYmdAfterDays(34)
+        const parallelUrls = []
+        const parallelReport = { count: 3, results: [], allDeletedVerified: false, error: null }
+        try {
+          const payloads = Array.from({ length: 3 }, (_, i) => {
+            const uid = `calentask-poc-par-${i}-${randomUUID()}`
+            const url = new URL(`${uid}.ics`, ensureTrailingSlash(targetCal.href)).toString()
+            parallelUrls.push(url)
+            return {
+              idx: i,
+              url,
+              body: buildPocIcs({ uid, summary: `[Calentask PoC] Parallel ${i}`, ymd, sequence: 0 }),
+            }
+          })
+          const responses = await Promise.all(
+            payloads.map(async (p) => {
+              const res = await davRequest('PUT', p.url, {
+                headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+                body: p.body,
+              })
+              return { idx: p.idx, status: res.status, latencyMs: res.latencyMs }
+            })
+          )
+          parallelReport.results = responses
+        } catch (err) {
+          parallelReport.error = maskText(err instanceof Error ? err.message : String(err))
+        } finally {
+          const delStatuses = []
+          for (const url of parallelUrls) {
+            await davRequest('DELETE', url).catch(() => {})
+            const v = await davRequest('GET', url).catch(() => ({ status: 0 }))
+            delStatuses.push(v.status === 404 || v.status === 410)
+          }
+          parallelReport.allDeletedVerified = delStatuses.length === 3 && delStatuses.every(Boolean)
+        }
+        summary.probeParallel = parallelReport
+      }
+
+      // ── 8. (--probe-color) X-NAVER-CATEGORY-COLOR 보존 프로브 ──
+      if (probes.color) {
+        const ymd = getKstYmdAfterDays(35)
+        const stamp = formatIcalUtc(new Date())
+        const uid = `calentask-poc-color-${randomUUID()}`
+        const url = new URL(`${uid}.ics`, ensureTrailingSlash(targetCal.href)).toString()
+        const colorReport = {
+          putStatus: null,
+          getStatus: null,
+          preservedXNaverCategoryColor: false,
+          returnedValue: null,
+          deleteVerified: false,
+          error: null,
+        }
+        let createdFlag = false
+        try {
+          const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Calentask//Naver CalDAV PoC//KO',
+            'BEGIN:VEVENT',
+            `UID:${uid}`,
+            `DTSTAMP:${stamp}`,
+            `DTSTART;VALUE=DATE:${ymd}`,
+            `DTEND;VALUE=DATE:${getKstYmdAfterDays(36)}`,
+            'SUMMARY:[Calentask PoC] Color Header Test',
+            'X-NAVER-CATEGORY-COLOR:1',
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+          ].join('\r\n')
+          const putRes = await davRequest('PUT', url, {
+            headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+            body: ics,
+          })
+          colorReport.putStatus = putRes.status
+          createdFlag = putRes.status >= 200 && putRes.status < 300
+          if (createdFlag) {
+            const getRes = await davRequest('GET', url)
+            colorReport.getStatus = getRes.status
+            const unfolded = (getRes.body || '').replace(/\r?\n[ \t]/g, '')
+            const m = unfolded.match(/^X-NAVER-CATEGORY-COLOR(?:;[^:]*)?:([^\r\n]+)/im)
+            colorReport.preservedXNaverCategoryColor = Boolean(m)
+            colorReport.returnedValue = m ? m[1].trim() : null
+          }
+        } catch (err) {
+          colorReport.error = maskText(err instanceof Error ? err.message : String(err))
+        } finally {
+          if (createdFlag || colorReport.putStatus) {
+            await davRequest('DELETE', url).catch(() => {})
+            const v = await davRequest('GET', url).catch(() => ({ status: 0 }))
+            colorReport.deleteVerified = v.status === 404 || v.status === 410
+          }
+        }
+        summary.probeColor = colorReport
+      }
+    }
+
+    if (probes.colorReset) {
+      summary.probeColorReset = await runGoogleColorResetProbe()
     }
   } catch (err) {
     summary.fatalError = maskText(err instanceof Error ? err.message : String(err))

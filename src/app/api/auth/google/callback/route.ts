@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers'
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
 import { google } from 'googleapis'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
@@ -17,6 +17,7 @@ import {
   type ConnectionSettings,
   type SyncContext,
 } from '@/lib/sync/types'
+import { runConnectionSync } from '@/lib/sync/worker'
 
 function redirectWithClearedCookie(pathAndQuery: string) {
   const response = NextResponse.redirect(buildSafeRedirect(pathAndQuery))
@@ -174,13 +175,24 @@ export async function GET(request: Request) {
               : {}),
           }
 
+          let nextConnStatus: 'active' | 'needs_reauth' = tokens.refresh_token ? 'active' : 'needs_reauth'
+
           if (googleConn) {
-            const nextStatus =
-              accountChanged && !tokens.refresh_token ? 'needs_reauth' : 'active'
+            let hasExistingSecret = Boolean(tokens.refresh_token)
+            if (!hasExistingSecret && !accountChanged) {
+              const { data: secRow } = await adminClient
+                .from('calendar_connection_secrets')
+                .select('connection_id')
+                .eq('connection_id', googleConn.id)
+                .maybeSingle()
+              hasExistingSecret = Boolean(secRow)
+            }
+            nextConnStatus = hasExistingSecret ? 'active' : 'needs_reauth'
+
             await adminClient
               .from('calendar_connections')
               .update({
-                status: nextStatus,
+                status: nextConnStatus,
                 account_display: userInfo.email ?? null,
                 account_ref_hash: accountRefHash,
                 consecutive_failures: 0,
@@ -195,7 +207,7 @@ export async function GET(request: Request) {
               .insert({
                 user_id: user.id,
                 provider: 'google',
-                status: tokens.refresh_token ? 'active' : 'needs_reauth',
+                status: nextConnStatus,
                 engine_version: 2,
                 account_display: userInfo.email ?? null,
                 account_ref_hash: accountRefHash,
@@ -217,6 +229,15 @@ export async function GET(request: Request) {
           if (connectionId && tokens.refresh_token) {
             await saveConnectionSecret(adminClient, connectionId, {
               refresh_token: tokens.refresh_token,
+            })
+          }
+
+          if (connectionId && nextConnStatus === 'active') {
+            const targetConnId = connectionId
+            after(async () => {
+              await runConnectionSync(targetConnId, 'refresh').catch((err) =>
+                console.warn('[Google Callback] initial pull error:', err)
+              )
             })
           }
 

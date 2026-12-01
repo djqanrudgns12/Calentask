@@ -1,5 +1,13 @@
 import 'server-only'
-import { hashComponentProjection, type ProjectionOptions } from '@/lib/sync/projection'
+import pLimit from 'p-limit'
+import {
+  hashComponentProjection,
+  hashProjection,
+  projectRemoteSeries,
+  reprojectSnapshot,
+  type ProjectedSeries,
+  type ProjectionOptions,
+} from '@/lib/sync/projection'
 import {
   canonicalizeCalDavHref,
   type CalendarCursorState,
@@ -99,6 +107,9 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
     const items: Array<{ href: string; etag: string | null; ics: string }> = []
     if (hrefs.length === 0) return { items, complete: true }
 
+    const fetchedHrefs = new Set<string>()
+    const goneHrefs = new Set<string>()
+
     if (supportsMultiget) {
       for (let i = 0; i < hrefs.length; i += MULTIGET_BATCH_SIZE) {
         if (Date.now() > deadlineAt) {
@@ -121,33 +132,66 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
         if (res.status === 207) {
           const parsed = parseMultistatusXml(res.body)
           for (const r of parsed.responses) {
-            if (!r.isNotFound && r.calendarData) {
-              items.push({ href: canonicalizeCalDavHref(r.href), etag: r.etag, ics: r.calendarData })
+            const norm = canonicalizeCalDavHref(r.href)
+            if (r.isNotFound) {
+              if (norm) goneHrefs.add(norm)
+              continue
+            }
+            if (r.calendarData && norm) {
+              fetchedHrefs.add(norm)
+              items.push({ href: norm, etag: r.etag, ics: r.calendarData })
             }
           }
           continue
         }
-        // multiget 실패 시 단건 GET 폴백
         supportsMultiget = false
         break
       }
-      if (supportsMultiget) return { items, complete: true }
     }
 
-    // 단건 GET (p-limit(3)은 CalDavClient 내부에서 보장)
-    const remaining = hrefs.filter((h) => !items.some((x) => x.href === canonicalizeCalDavHref(h)))
-    for (const href of remaining) {
-      if (Date.now() > deadlineAt) return { items, complete: false }
-      const getRes = await client.request('GET', href)
-      if (getRes.status === 200 && getRes.body) {
-        items.push({
-          href: canonicalizeCalDavHref(href),
-          etag: getRes.etag,
-          ics: getRes.body,
-        })
-      }
+    // multiget 미지원 또는 일부 href 응답 결손 시 pLimit(3) 단건 GET으로 fail-closed 보충 (BUG-14)
+    const remaining = hrefs.filter((h) => {
+      const norm = canonicalizeCalDavHref(h)
+      return norm && !fetchedHrefs.has(norm) && !goneHrefs.has(norm)
+    })
+
+    if (remaining.length === 0) {
+      return { items, complete: true }
     }
-    return { items, complete: true }
+
+    const limit = pLimit(3)
+    let hadFailure = false
+
+    await Promise.all(
+      remaining.map((href) =>
+        limit(async () => {
+          if (Date.now() > deadlineAt) {
+            hadFailure = true
+            return
+          }
+          try {
+            const getRes = await client.request('GET', href)
+            if (getRes.status === 200 && getRes.body) {
+              const norm = canonicalizeCalDavHref(href)
+              fetchedHrefs.add(norm)
+              items.push({
+                href: norm,
+                etag: getRes.etag,
+                ics: getRes.body,
+              })
+            } else if (getRes.status === 404 || getRes.status === 410) {
+              goneHrefs.add(canonicalizeCalDavHref(href))
+            } else {
+              hadFailure = true
+            }
+          } catch {
+            hadFailure = true
+          }
+        })
+      )
+    )
+
+    return { items, complete: !hadFailure }
   }
 
   async pullChanges(ctx: SyncContext, calendars: CalendarCursorState[]): Promise<PullBatch> {
@@ -227,7 +271,8 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
           for (const r of parsed.responses) {
             const norm = canonicalizeCalDavHref(r.href)
             if (!norm || norm === ensureTrailingSlash(calHref)) continue
-            if (r.isNotFound) {
+            // RFC 6578 sync-collection 삭제는 <D:response> 직하 <D:status> 404/410만 증거로 인정 (BUG-14)
+            if (r.responseStatus === 404 || r.responseStatus === 410) {
               deletedHrefs.push(norm)
             } else {
               changedHrefs.push(norm)
@@ -379,14 +424,14 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
         }
       }
 
-      // 시드가 complete=true로 끝났을 때만 메모리 선확보 토큰 커밋
+      // 시드가 complete=true로 끝났을 때만 메모리 선확보 토큰·ctag 커밋
       results.push({
         calendarKey: calHref,
         changes,
         nextCursor: extraFetched.complete
           ? {
-              syncToken: tokenInMemory ?? undefined,
-              ctag: ctagInMemory ?? undefined,
+              syncToken: tokenInMemory ?? meta.syncToken ?? undefined,
+              ctag: ctagInMemory ?? meta.ctag ?? cal.ctag ?? undefined,
             }
           : {},
         complete: extraFetched.complete,
@@ -421,35 +466,73 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
         canonicalizeCalDavHref(link.remoteCalendarKey) !== canonicalizeCalDavHref(targetCollection)
     )
 
-    // 기존 링크 갱신 시: 신선도 확인 (getctag 비교 → 다르면 stale 반환 → 허브가 pull 후 재시도)
-    if (link && link.remoteCalendarKey && !isMovingCalendar) {
-      const meta = await this.fetchCollectionMeta(client, canonicalizeCalDavHref(link.remoteCalendarKey))
-      if (meta.status === 401) {
-        return { ok: false, error: classifyCalDavHttpError(401) }
-      }
-      // 만약 DB가 ctag를 갖고 있고 원격 ctag가 이미 바뀌어 있다면 pull 후 3-way 병합하도록 stale 반환
-      const dbCal = await this.findCachedCtag(ctx, link.remoteCalendarKey)
-      if (dbCal && meta.ctag && dbCal !== meta.ctag && !opts.force) {
-        return {
-          ok: false,
-          error: { type: 'stale', message: '원격 Naver 캘린더 ctag가 변경되어 선행 pull이 필요합니다.' },
-        }
-      }
+    const projOpts: ProjectionOptions = {
+      includeReminders: ctx.connection.capabilities?.reminders === true,
+      isPrivate: target.isPrivate,
+      provider: 'naver_caldav',
+      reminderMethodPolicy: 'caldav_display',
+      includeLocation: ctx.includeLocation === true,
     }
 
-    const uid = link?.icalUid || `calentask-${series.activityId}@calentask`
+    const uid = link?.icalUid || series.siblingIcalUid || `calentask-${series.activityId}@calentask`
     const targetHref =
       link && !isMovingCalendar && link.remoteEventId
         ? canonicalizeCalDavHref(link.remoteEventId)
         : canonicalizeCalDavHref(`${targetCollection}${series.activityId}.ics`)
+
+    // C6 / BUG-03: 컬렉션 ctag 대신 대상 리소스(href) 경량 GET 해시 대조로 동시 수정 보호 + 처리량 붕괴 제거
+    const existingBase = (link?.baseSnapshot as ProjectedSeries | null | undefined) ?? null
+    let effectiveExistingRaw = link?.rawPayload ?? null
+    if (link && !isMovingCalendar && link.remoteEventId) {
+      const preGet = await client.request('GET', targetHref)
+      if (preGet.status === 401) {
+        return { ok: false, error: classifyCalDavHttpError(401) }
+      }
+      if (preGet.status === 200 && preGet.body) {
+        try {
+          const parsedRemote = parseIcsBundle(preGet.body, {
+            remoteEventId: targetHref,
+            remoteCalendarKey: canonicalizeCalDavHref(targetCollection),
+            etag: preGet.etag,
+            readOnly: false,
+          })
+          const normEtag = (v: string | null | undefined) =>
+            v ? v.trim().replace(/^W\//i, '').replace(/^"|"$/g, '') : ''
+          const etagMatched = Boolean(
+            preGet.etag && link.etag && normEtag(preGet.etag) === normEtag(link.etag)
+          )
+          if (parsedRemote && !opts.force && link.baseHash && !etagMatched) {
+            const remoteHash = hashProjection(projectRemoteSeries(parsedRemote, projOpts))
+            const reprojectedBaseHash = existingBase
+              ? hashProjection(reprojectSnapshot(existingBase, projOpts))
+              : null
+            if (
+              remoteHash !== link.baseHash &&
+              (!reprojectedBaseHash || remoteHash !== reprojectedBaseHash)
+            ) {
+              return {
+                ok: false,
+                error: { type: 'stale', message: '원격 Naver 일정이 변경되어 선행 pull이 필요합니다.' },
+              }
+            }
+          }
+          effectiveExistingRaw = preGet.body
+        } catch {
+          // 기존 rawPayload 유지
+        }
+      }
+    }
 
     let icsPayload: string
     try {
       icsPayload = patchOrBuildIcsBundle({
         series,
         uid,
-        existingRaw: link?.rawPayload ?? null,
+        existingRaw: effectiveExistingRaw,
         isPrivate: target.isPrivate,
+        includeReminders: projOpts.includeReminders,
+        includeLocation: projOpts.includeLocation,
+        baseSnapshot: existingBase,
         preservedRecurrence: link?.preservedRecurrence ?? [],
       })
     } catch (err) {
@@ -476,7 +559,45 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
       headers['If-Match'] = link.etag
     }
 
-    const putRes = await client.request('PUT', targetHref, { headers, body: icsPayload })
+    let putRes = await client.request('PUT', targetHref, { headers, body: icsPayload })
+
+    // BUG-09: 생성 시 412 반환 -> 대상이 내 활동(UID/X-CALENTASK-ID 일치)이면 덮어쓰기 PUT 1회 복구
+    if (isCreate && putRes.status === 412) {
+      const checkGet = await client.request('GET', targetHref)
+      if (checkGet.status === 200 && checkGet.body) {
+        try {
+          const existing = parseIcsBundle(checkGet.body, {
+            remoteEventId: targetHref,
+            remoteCalendarKey: canonicalizeCalDavHref(targetCollection),
+            etag: checkGet.etag,
+            readOnly: false,
+          })
+          if (
+            existing &&
+            (existing.calentaskTagId === series.activityId || existing.uid === uid)
+          ) {
+            icsPayload = patchOrBuildIcsBundle({
+              series,
+              uid,
+              existingRaw: checkGet.body,
+              isPrivate: target.isPrivate,
+              includeReminders: projOpts.includeReminders,
+              includeLocation: projOpts.includeLocation,
+              preservedRecurrence: existing.preservedRecurrence,
+            })
+            const retryHeaders: Record<string, string> = {
+              'Content-Type': 'text/calendar; charset=utf-8',
+            }
+            putRes = await client.request('PUT', targetHref, {
+              headers: retryHeaders,
+              body: icsPayload,
+            })
+          }
+        } catch {
+          // 412 그대로 반환
+        }
+      }
+    }
 
     if (putRes.status === 412) {
       return {
@@ -508,10 +629,6 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
       }
     }
 
-    const projOpts: ProjectionOptions = {
-      includeReminders: ctx.connection.capabilities?.reminders === true,
-      isPrivate: target.isPrivate,
-    }
     const componentHashes: Record<string, { hash: string }> = {}
     for (const ov of series.overrides) {
       componentHashes[ov.occKey] = {
@@ -530,11 +647,6 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
       // 최초 생성/수정 모두 우리가 보낸 최신 .ics를 raw_payload에 저장(SEQUENCE++ 기점 확보)
       rawPayload: icsPayload,
     }
-  }
-
-  private async findCachedCtag(ctx: SyncContext, remoteKey: string): Promise<string | null> {
-    const norm = canonicalizeCalDavHref(remoteKey)
-    return ctx.calendarCtags?.[norm] ?? ctx.calendarCtags?.[remoteKey] ?? null
   }
 
   async deleteActivity(ctx: SyncContext, link: LinkSnapshot): Promise<DeleteResult> {

@@ -37,6 +37,7 @@ import {
   useUpdateRecurringActivity,
   useCreateCategory,
   useDeleteCategory,
+  useSyncConnections,
 } from '@/hooks/useCalendarQueries'
 import { describeRRuleKo, isSimpleRRule, parseMasterActivityId } from '@/lib/sync/rrule'
 import { toZonedYmd } from '@/lib/google/eventTime'
@@ -125,9 +126,15 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
   const editingEvent = useCalendarStore((s) => s.editingEvent)
   const openEditCategory = useCalendarStore((s) => s.openEditCategory)
   const { dialogRef, scrollRef, handleFocusScroll } = useKeyboardAwareDialog(isAddEventOpen)
+  const { data: hubState } = useSyncConnections(isAddEventOpen)
 
   const [title, setTitle] = useState('')
+  const [location, setLocation] = useState('')
   const [reminderMinutes, setReminderMinutes] = useState<number | null>(null)
+  const [reminderDirty, setReminderDirty] = useState(false)
+  const [preservedReminders, setPreservedReminders] = useState<
+    Array<{ method?: string; minutes?: number }> | null
+  >(null)
   const [isAllDay, setIsAllDay] = useState(false)
   const [startDate, setStartDate] = useState(format(new Date(), 'yyyy-MM-dd'))
   const [startTime, setStartTime] = useState('09:00')
@@ -221,15 +228,18 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       setSelectedCategories(editingEvent.categories?.map((c) => c.id) || [])
       setCustomColor(editingEvent.hex_color)
       setMemo(editingEvent.memo || '')
+      setLocation(editingEvent.location || '')
       setTemplateId(editingEvent.template_id || null)
       setAttachments((editingEvent.attachments as Attachment[]) || [])
       let initialReminder: number | null = null
-      if (
-        editingEvent.reminders &&
-        Array.isArray(editingEvent.reminders) &&
-        editingEvent.reminders.length > 0
-      ) {
-        initialReminder = (editingEvent.reminders[0] as { minutes?: number }).minutes ?? null
+      const rawRems = Array.isArray(editingEvent.reminders)
+        ? (editingEvent.reminders as Array<{ method?: string; minutes?: number }>)
+        : null
+      setPreservedReminders(rawRems)
+      setReminderDirty(false)
+      if (rawRems && rawRems.length > 0) {
+        const popupFirst = rawRems.find((r) => !r.method || r.method === 'popup') ?? rawRems[0]
+        initialReminder = typeof popupFirst?.minutes === 'number' ? popupFirst.minutes : null
       }
       setReminderMinutes(initialReminder)
       setIsAddingCategory(false)
@@ -286,12 +296,15 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       )
       setCustomColor(null)
       setMemo(prefillEventData?.memo || '')
+      setLocation('')
       setTemplateId(null)
       setAttachments([])
       setIsAddingCategory(false)
       setNewCategoryName('')
       setIsTemplateOpen(false)
       setReminderMinutes(null)
+      setReminderDirty(false)
+      setPreservedReminders(null)
       setOriginalRawRRule(null)
       setIsAlsoAgenda(false)
       setRecurrence('NONE')
@@ -441,14 +454,24 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       toast.error('일정 제목을 입력해 주세요.')
       return
     }
-    const sO = isAllDay ? new Date(`${startDate}T00:00:00`) : new Date(`${startDate}T${startTime}:00`)
-    const eO = isAllDay ? new Date(`${endDate}T23:59:59`) : new Date(`${endDate}T${endTime}:00`)
+    const sO = isAllDay
+      ? new Date(`${startDate}T00:00:00+09:00`)
+      : new Date(`${startDate}T${startTime}:00`)
+    const eO = isAllDay
+      ? new Date(`${endDate}T23:59:59+09:00`)
+      : new Date(`${endDate}T${endTime}:00`)
     if (sO.getTime() >= eO.getTime()) {
       toast.error('종료는 시작보다 이후여야 합니다.')
       return
     }
 
-    const reminders = reminderMinutes !== null ? [{ method: 'popup', minutes: reminderMinutes }] : []
+    const reminders =
+      editingEvent && !reminderDirty && Array.isArray(preservedReminders)
+        ? preservedReminders
+        : reminderMinutes !== null
+          ? [{ method: 'popup', minutes: reminderMinutes }]
+          : []
+    const supportsLocation = Boolean(hubState?.locationSupported || editingEvent?.location !== undefined)
     const payload = {
       title,
       start_time: sO.toISOString(),
@@ -456,6 +479,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       is_all_day: isAllDay,
       type: 'EVENT' as const,
       memo,
+      ...(supportsLocation ? { location: location.trim() || null } : {}),
       hex_color: customColor,
       template_id: templateId,
       attachments,
@@ -577,10 +601,19 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                 const exceptionTotal =
                   (editingEvent.overrideCount ?? 0) + (editingEvent.exdateCount ?? 0)
                 const isFirstOcc = Boolean(
-                  !editingEvent.parent_activity_id &&
+                  (!editingEvent.parent_activity_id &&
                     !editingEvent.id.includes('_') &&
-                    editingEvent.start_time ===
-                      (editingEvent.original_start_time || editingEvent.start_time)
+                    toZonedYmd(editingEvent.start_time, 'Asia/Seoul') ===
+                      toZonedYmd(
+                        editingEvent.original_start_time || editingEvent.start_time,
+                        'Asia/Seoul'
+                      )) ||
+                    (editingEvent.master_start_time &&
+                      toZonedYmd(editingEvent.master_start_time, 'Asia/Seoul') ===
+                        toZonedYmd(
+                          editingEvent.original_start_time || editingEvent.start_time,
+                          'Asia/Seoul'
+                        ))
                 )
                 const nextRule =
                   recurrence === 'KEEP_ORIGINAL'
@@ -669,6 +702,20 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                 className="w-full bg-transparent text-[15.5px] font-semibold text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:outline-none"
               />
             </SurfaceWell>
+
+            {/* 장소 (Phase 3 스키마 배포 또는 기존 장소 보유 시) */}
+            {(hubState?.locationSupported || Boolean(editingEvent?.location)) && (
+              <SurfaceWell className="px-4 py-1 flex items-center gap-2.5 focus-within:border-[var(--ct-accent)] focus-within:ring-2 focus-within:ring-[var(--ct-accent-soft)] transition-shadow">
+                <UiIcon name="mapPin" size={14} className="text-[var(--ct-text-muted)] shrink-0" />
+                <input
+                  id="location"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="장소 (예: 강남역, 회의실 B)"
+                  className="w-full min-h-[44px] bg-transparent text-[13.5px] font-medium text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:outline-none"
+                />
+              </SurfaceWell>
+            )}
 
             {/* 날짜 / 시간 */}
             <SurfaceWell className="px-4 py-1 divide-y divide-[var(--ct-border-hairline)]">
@@ -849,20 +896,35 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
 
               {/* 알림 */}
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <span className={FIELD_LABEL}>
-                  <UiIcon name="bell" size={14} className="text-[var(--ct-text-muted)]" />
-                  알림
-                </span>
+                <div className="flex flex-col min-w-0">
+                  <span className={FIELD_LABEL}>
+                    <UiIcon name="bell" size={14} className="text-[var(--ct-text-muted)]" />
+                    알림
+                  </span>
+                  {editingEvent &&
+                    !reminderDirty &&
+                    Array.isArray(preservedReminders) &&
+                    (preservedReminders.length > 1 ||
+                      preservedReminders.some((r) => r.method && r.method !== 'popup')) && (
+                      <span className="text-[11px] text-[var(--ct-accent)] font-medium mt-0.5">
+                        기존 {preservedReminders.length}개(원격/이메일 포함) 알림 보존됨
+                      </span>
+                    )}
+                </div>
                 <Select
                   value={reminderMinutes === null ? 'none' : String(reminderMinutes)}
                   onValueChange={(value) => {
+                    setReminderDirty(true)
                     if (value === null || value === 'none') setReminderMinutes(null)
                     else setReminderMinutes(Number(value))
                   }}
                 >
                   <SelectTrigger size="sm" className="w-[120px] ct-tnum">
                     <SelectValue>
-                      {(val) => REMINDER_LABEL_MAP[val as string] ?? '알림 없음'}
+                      {(val) =>
+                        REMINDER_LABEL_MAP[val as string] ??
+                        (val && val !== 'none' ? `${val}분 전` : '알림 없음')
+                      }
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent align="end" className="z-[120]">
@@ -871,6 +933,12 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                         {opt.label}
                       </SelectItem>
                     ))}
+                    {reminderMinutes !== null &&
+                      !REMINDER_OPTIONS.some((o) => o.value === String(reminderMinutes)) && (
+                        <SelectItem value={String(reminderMinutes)} className="ct-tnum">
+                          {reminderMinutes}분 전 (기존 값)
+                        </SelectItem>
+                      )}
                   </SelectContent>
                 </Select>
               </div>
@@ -960,7 +1028,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                           />
                         )}
                       </button>
-                      <div className="absolute -top-2 -right-1.5 hidden group-hover/cat:flex items-center gap-0.5 rounded-[var(--ct-radius-pill)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-elevated)] px-1 py-0.5 shadow-[var(--ct-shadow-popover)] z-10">
+                      <div className="absolute -top-2 -right-1.5 flex sm:hidden sm:group-hover/cat:flex sm:group-focus-within/cat:flex items-center gap-0.5 rounded-[var(--ct-radius-pill)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-elevated)] px-1 py-0.5 shadow-[var(--ct-shadow-popover)] z-10">
                         <button
                           type="button"
                           onClick={(e) => {

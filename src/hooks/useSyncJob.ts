@@ -10,11 +10,14 @@ import {
   jobSlotKey,
   type UnifiedSyncJob,
 } from '@/store/useSyncJobStore'
+import type { IntegrationsHubState } from '@/app/actions/syncIntegrations'
 import type { ProviderId } from '@/lib/sync/types'
 import { scheduleIdleTask } from '@/lib/scheduleIdleTask'
 
-const STALE_HEARTBEAT_MS = 90_000
+const STALE_HEARTBEAT_MS = 120_000
 const POLL_INTERVAL_MS = 4000
+const PAUSED_AUTO_RESUME_DELAY_MS = 2500
+const LINK_INVALIDATE_THROTTLE_MS = 2500
 
 async function postJob(body: Record<string, unknown>): Promise<UnifiedSyncJob | null> {
   const res = await fetch('/api/calendar/sync/job', {
@@ -77,11 +80,35 @@ export function useSyncJobSubscription() {
   const upsertJob = useSyncJobStore((s) => s.upsertJob)
   const markNotified = useSyncJobStore((s) => s.markNotified)
   const resumingSlotsRef = useRef<Set<string>>(new Set())
+  const pausedTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const lastLinkInvalidateAtRef = useRef(0)
 
   useEffect(() => {
     const supabase = createClient()
     let cancelled = false
     let pollTimer: ReturnType<typeof setInterval> | null = null
+    const pausedTimers = pausedTimersRef.current
+
+    const clearPausedTimer = (slot: string) => {
+      const existingTimer = pausedTimers.get(slot)
+      if (existingTimer) {
+        clearTimeout(existingTimer)
+        pausedTimers.delete(slot)
+      }
+    }
+
+    const triggerResume = (slot: string, item: UnifiedSyncJob) => {
+      if (cancelled || resumingSlotsRef.current.has(slot)) return
+      resumingSlotsRef.current.add(slot)
+      postJob({
+        action: item.connection_id ? 'resume' : 'start',
+        ...(item.connection_id ? { connectionId: item.connection_id } : {}),
+      })
+        .catch((err) => console.warn('동기화 이어하기 실패:', err))
+        .finally(() => {
+          resumingSlotsRef.current.delete(slot)
+        })
+    }
 
     const processJob = (next: UnifiedSyncJob | null, replaceAllList?: UnifiedSyncJob[]) => {
       if (cancelled) return
@@ -101,6 +128,18 @@ export function useSyncJobSubscription() {
         const prev = prevMap[slot]
         const justFinished = isJobInFlight(prev?.status) && !isJobInFlight(item.status)
 
+        if (item.status !== 'PAUSED') {
+          clearPausedTimer(slot)
+        }
+
+        if (isJobInFlight(item.status) && prev && item.processed > prev.processed) {
+          const nowMs = Date.now()
+          if (nowMs - lastLinkInvalidateAtRef.current >= LINK_INVALIDATE_THROTTLE_MS) {
+            lastLinkInvalidateAtRef.current = nowMs
+            queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
+          }
+        }
+
         if (justFinished && !state.notifiedJobIds[item.id]) {
           markNotified(item.id)
           queryClient.invalidateQueries({ queryKey: ['activities'] })
@@ -109,11 +148,22 @@ export function useSyncJobSubscription() {
           queryClient.invalidateQueries({ queryKey: ['userProfile'] })
           queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
           queryClient.invalidateQueries({ queryKey: ['syncHistory'] })
+          queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
 
           const label = providerLabel(item.provider)
           if (item.status === 'SUCCEEDED') {
+            const hasV2Unchanged = item.unchanged !== undefined
+            const unchangedCount = hasV2Unchanged
+              ? (item.unchanged ?? 0)
+              : item.task_skipped !== undefined
+                ? item.skipped
+                : 0
+            const skippedCount = hasV2Unchanged
+              ? (item.skipped ?? 0)
+              : (item.task_skipped ?? item.skipped ?? 0)
             const parts = [`${item.synced}건 반영`]
-            if (item.skipped > 0) parts.push(`${item.skipped}건 최신`)
+            if (unchangedCount > 0) parts.push(`${unchangedCount}건 최신`)
+            if (skippedCount > 0) parts.push(`${skippedCount}건 건너뜀`)
             if (item.failed > 0) parts.push(`${item.failed}건 실패`)
             toast.success(`${label} 동기화 완료 — ${parts.join(', ')}`)
           } else if (item.status === 'FAILED') {
@@ -122,15 +172,17 @@ export function useSyncJobSubscription() {
         }
 
         if (isStalled(item) && !resumingSlotsRef.current.has(slot)) {
-          resumingSlotsRef.current.add(slot)
-          postJob({
-            action: item.connection_id ? 'resume' : 'start',
-            ...(item.connection_id ? { connectionId: item.connection_id } : {}),
-          })
-            .catch((err) => console.warn('동기화 이어하기 실패:', err))
-            .finally(() => {
-              resumingSlotsRef.current.delete(slot)
-            })
+          if (item.status === 'PAUSED') {
+            if (!pausedTimers.has(slot)) {
+              const t = setTimeout(() => {
+                pausedTimers.delete(slot)
+                triggerResume(slot, item)
+              }, PAUSED_AUTO_RESUME_DELAY_MS)
+              pausedTimers.set(slot, t)
+            }
+          } else {
+            triggerResume(slot, item)
+          }
         }
       }
     }
@@ -152,10 +204,14 @@ export function useSyncJobSubscription() {
           const row = payload.new as UnifiedSyncJob | undefined
           if (!row?.id) return
           const existing = useSyncJobStore.getState().jobsByConnection[jobSlotKey(row)]
+          const hubState = queryClient.getQueryData<IntegrationsHubState>(['syncConnections'])
+          const matchedConn = row.connection_id
+            ? hubState?.connections.find((c) => c.id === row.connection_id)
+            : undefined
           processJob({
             ...row,
-            provider: existing?.provider || 'google',
-            account_display: existing?.account_display ?? null,
+            provider: existing?.provider || matchedConn?.provider || 'google',
+            account_display: existing?.account_display ?? matchedConn?.accountDisplay ?? null,
           })
         }
       )
@@ -179,6 +235,8 @@ export function useSyncJobSubscription() {
       cancelled = true
       cancelScheduledInit()
       if (pollTimer) clearInterval(pollTimer)
+      for (const t of pausedTimers.values()) clearTimeout(t)
+      pausedTimers.clear()
       void supabase.removeChannel(legacyChannel)
       void supabase.removeChannel(v2Channel)
     }

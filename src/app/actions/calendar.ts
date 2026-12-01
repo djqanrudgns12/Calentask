@@ -7,6 +7,7 @@ import { after } from 'next/server'
 import { syncActivityToGoogle, deleteActivityFromGoogle } from '@/lib/google-calendar'
 import type { GoogleEventHint } from '@/lib/google-calendar'
 import { isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
+import { hasActivitiesLocationColumn, stripLocationIfUnsupported } from '@/lib/sync/schemaCompat'
 import {
   applyRemainingCountIfPresent,
   normalizeRRuleString,
@@ -140,6 +141,7 @@ export type Activity = {
   end_time: string
   is_all_day: boolean
   memo: string | null
+  location?: string | null
   type: 'EVENT' | 'TASK'
   hex_color: string | null
   template_id: string | null
@@ -150,6 +152,7 @@ export type Activity = {
   recurrence_rule: string | null
   parent_activity_id: string | null
   original_start_time: string | null
+  master_start_time?: string | null
   google_event_id?: string | null
   calendar_source?: 'activity' | 'agenda' | 'anniversary' | 'academic'
   calendar_entity_id?: string
@@ -323,6 +326,8 @@ export async function updateCategory(id: string, name: string, hexColor: string)
           .eq('hex_color', oldColor)
       }
     }
+
+    afterHybridSync(userId, 'UpdateCategoryColor')
   }
 
   return data as Category
@@ -588,12 +593,29 @@ export async function createActivity(
 ) {
   const { supabase, userId } = await requireUserId()
 
-  // 1. 일정(Activity) 생성
-  const { data: activity, error: activityError } = await supabase
+  const admin = createAdminClient()
+  const locationSupported = await hasActivitiesLocationColumn(admin)
+  const insertRow = stripLocationIfUnsupported(
+    { ...payload, user_id: userId } as Record<string, unknown>,
+    locationSupported
+  )
+
+  // 1. 일정(Activity) 생성 (location 컬럼 미배포 과도기 자동 폴백)
+  let { data: activity, error: activityError } = await supabase
     .from('activities')
-    .insert([{ ...payload, user_id: userId }])
+    .insert([insertRow])
     .select()
     .single()
+
+  if (activityError && isMissingRelationError(activityError) && 'location' in insertRow) {
+    const retry = await supabase
+      .from('activities')
+      .insert([stripLocationIfUnsupported(insertRow, false)])
+      .select()
+      .single()
+    activity = retry.data
+    activityError = retry.error
+  }
 
   if (activityError) throw new Error(activityError.message)
 
@@ -639,14 +661,30 @@ export async function updateActivity(
 ) {
   const { supabase, userId } = await requireUserId()
 
-  // 1. 일정(Activity) 업데이트
-  const { data: activity, error: activityError } = await supabase
+  const admin = createAdminClient()
+  const locationSupported = await hasActivitiesLocationColumn(admin)
+  const updateRow = stripLocationIfUnsupported(payload as Record<string, unknown>, locationSupported)
+
+  // 1. 일정(Activity) 업데이트 (location 컬럼 미배포 과도기 자동 폴백)
+  let { data: activity, error: activityError } = await supabase
     .from('activities')
-    .update(payload)
+    .update(updateRow)
     .eq('id', id)
     .eq('user_id', userId)
     .select()
     .single()
+
+  if (activityError && isMissingRelationError(activityError) && 'location' in updateRow) {
+    const retry = await supabase
+      .from('activities')
+      .update(stripLocationIfUnsupported(updateRow, false))
+      .eq('id', id)
+      .eq('user_id', userId)
+      .select()
+      .single()
+    activity = retry.data
+    activityError = retry.error
+  }
 
   if (activityError) throw new Error(activityError.message)
 
@@ -954,7 +992,11 @@ export async function updateRecurringActivity(
   }
 
   if (effectiveMode === 'THIS_EVENT') {
-    const patchPayload = { ...payload, recurrence_rule: null }
+    const locationSupported = await hasActivitiesLocationColumn(createAdminClient())
+    const patchPayload = stripLocationIfUnsupported(
+      { ...payload, recurrence_rule: null } as Record<string, unknown>,
+      locationSupported
+    )
     const { data: rpcId, error: rpcErr } = await supabase.rpc('recurrence_edit_occurrence', {
       p_master_or_item: targetId,
       p_occ: originalStartTime,
@@ -994,23 +1036,30 @@ export async function updateRecurringActivity(
     )
 
     if (matchedOv) {
-      return await updateActivity(matchedOv.id, { ...patchPayload, recurrence_rule: null }, categoryIds)
+      return await updateActivity(matchedOv.id, { ...patchPayload, recurrence_rule: null } as any, categoryIds)
     }
 
-    return await createActivity({
-      title: payload.title ?? masterActivity.title,
-      memo: payload.memo !== undefined ? payload.memo : masterActivity.memo,
-      start_time: payload.start_time ?? occIso,
-      end_time: payload.end_time ?? new Date(Date.parse(occIso) + durMs).toISOString(),
-      is_all_day: payload.is_all_day ?? masterActivity.is_all_day ?? false,
-      reminders: payload.reminders ?? masterActivity.reminders ?? [],
-      attachments: payload.attachments ?? masterActivity.attachments ?? [],
-      hex_color: payload.hex_color !== undefined ? payload.hex_color : masterActivity.hex_color,
-      type: masterActivity.type || 'EVENT',
-      recurrence_rule: null,
-      parent_activity_id: parentId,
-      original_start_time: occIso,
-    } as any, inheritedCats)
+    return await createActivity(
+      stripLocationIfUnsupported(
+        {
+          title: payload.title ?? masterActivity.title,
+          memo: payload.memo !== undefined ? payload.memo : masterActivity.memo,
+          location: payload.location !== undefined ? payload.location : masterActivity.location ?? null,
+          start_time: payload.start_time ?? occIso,
+          end_time: payload.end_time ?? new Date(Date.parse(occIso) + durMs).toISOString(),
+          is_all_day: payload.is_all_day ?? masterActivity.is_all_day ?? false,
+          reminders: payload.reminders ?? masterActivity.reminders ?? [],
+          attachments: payload.attachments ?? masterActivity.attachments ?? [],
+          hex_color: payload.hex_color !== undefined ? payload.hex_color : masterActivity.hex_color,
+          type: masterActivity.type || 'EVENT',
+          recurrence_rule: null,
+          parent_activity_id: parentId,
+          original_start_time: occIso,
+        },
+        locationSupported
+      ) as any,
+      inheritedCats
+    )
   }
 
   if (effectiveMode === 'ALL_EVENTS') {
@@ -1061,13 +1110,17 @@ export async function updateRecurringActivity(
         )
       : nextChildRuleBase
 
+  const locationSupported = await hasActivitiesLocationColumn(createAdminClient())
   const shapeChanged = isPatternOrTimeChanged()
-  const newMasterPayload = {
-    ...payload,
-    recurrence_rule: adjustedNewRRule ?? null,
-    parent_activity_id: null,
-    original_start_time: null,
-  }
+  const newMasterPayload = stripLocationIfUnsupported(
+    {
+      ...payload,
+      recurrence_rule: adjustedNewRRule ?? null,
+      parent_activity_id: null,
+      original_start_time: null,
+    } as Record<string, unknown>,
+    locationSupported
+  )
 
   const { data: newMasterId, error: splitErr } = await supabase.rpc('recurrence_split_series', {
     p_master_or_item: targetId,
@@ -1107,20 +1160,27 @@ export async function updateRecurringActivity(
     ? zonedYmdToUtcIso(toOccKey(originalStartTime, true), 'start', 'Asia/Seoul')
     : originalStartTime
 
-  const createdSeries = await createActivity({
-    title: payload.title ?? masterActivity.title,
-    memo: payload.memo !== undefined ? payload.memo : masterActivity.memo,
-    start_time: payload.start_time ?? splitOccIso,
-    end_time: payload.end_time ?? new Date(Date.parse(splitOccIso) + splitDurMs).toISOString(),
-    is_all_day: payload.is_all_day ?? masterActivity.is_all_day ?? false,
-    reminders: payload.reminders ?? masterActivity.reminders ?? [],
-    attachments: payload.attachments ?? masterActivity.attachments ?? [],
-    hex_color: payload.hex_color !== undefined ? payload.hex_color : masterActivity.hex_color,
-    type: masterActivity.type || 'EVENT',
-    recurrence_rule: adjustedNewRRule ?? null,
-    parent_activity_id: null,
-    original_start_time: null,
-  } as any, await inheritCategoryIds())
+  const createdSeries = await createActivity(
+    stripLocationIfUnsupported(
+      {
+        title: payload.title ?? masterActivity.title,
+        memo: payload.memo !== undefined ? payload.memo : masterActivity.memo,
+        location: payload.location !== undefined ? payload.location : masterActivity.location ?? null,
+        start_time: payload.start_time ?? splitOccIso,
+        end_time: payload.end_time ?? new Date(Date.parse(splitOccIso) + splitDurMs).toISOString(),
+        is_all_day: payload.is_all_day ?? masterActivity.is_all_day ?? false,
+        reminders: payload.reminders ?? masterActivity.reminders ?? [],
+        attachments: payload.attachments ?? masterActivity.attachments ?? [],
+        hex_color: payload.hex_color !== undefined ? payload.hex_color : masterActivity.hex_color,
+        type: masterActivity.type || 'EVENT',
+        recurrence_rule: adjustedNewRRule ?? null,
+        parent_activity_id: null,
+        original_start_time: null,
+      },
+      locationSupported
+    ) as any,
+    await inheritCategoryIds()
+  )
 
   await supabase
     .from('activities')
@@ -1790,28 +1850,47 @@ export async function getPendingActivities() {
     }
   }
 
-  let query = supabase
-    .from('activities')
-    .select(`
-      id, title, start_time, end_time, is_all_day, memo, type, google_event_id,
+  const locationSupported = await hasActivitiesLocationColumn(createAdminClient())
+  const selectCols = locationSupported
+    ? `
+      id, title, start_time, end_time, is_all_day, memo, location, type, google_event_id,
+      reminders, hex_color, recurrence_rule, attachments, template_id,
       activity_category_map(category_id)
-    `)
-    .eq('user_id', userId)
-    .is('parent_activity_id', null)
-    .is('deleted_at', null)
-    .or('type.eq.EVENT,type.is.null')
-    .order('start_time', { ascending: true })
+    `
+    : `
+      id, title, start_time, end_time, is_all_day, memo, type, google_event_id,
+      reminders, hex_color, recurrence_rule, attachments, template_id,
+      activity_category_map(category_id)
+    `
 
   const originIds = [...pendingMeta.keys()]
-  if (originIds.length === 0) {
-    query = query.not('google_event_id', 'is', null)
+  const rows: any[] = []
+  const pageSize = 1000
+
+  for (let offset = 0; offset < 5000; offset += pageSize) {
+    let query = supabase
+      .from('activities')
+      .select(selectCols)
+      .eq('user_id', userId)
+      .is('parent_activity_id', null)
+      .is('deleted_at', null)
+      .or('type.eq.EVENT,type.is.null')
+      .order('start_time', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+
+    if (originIds.length === 0) {
+      query = query.not('google_event_id', 'is', null)
+    }
+
+    const { data, error } = await query
+    if (error) throw new Error(error.message)
+    const batch = (data || []) as any[]
+    rows.push(...batch)
+    if (batch.length < pageSize) break
   }
 
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
-
   // 카테고리가 없는 외부 유입 루트 일정만 필터링 (google_event_id 또는 v2 is_origin 링크 보유)
-  const pending = (data || [])
+  const pending = rows
     .filter((item: any) => {
       if (item.activity_category_map && item.activity_category_map.length > 0) return false
       return Boolean(item.google_event_id) || pendingMeta.has(item.id)

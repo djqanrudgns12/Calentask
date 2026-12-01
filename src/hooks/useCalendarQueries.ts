@@ -64,6 +64,7 @@ export function useCreateCategory() {
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
       queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
+      queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
     }
   })
 }
@@ -92,6 +93,7 @@ export function useUpdateCategory() {
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
       queryClient.invalidateQueries({ queryKey: ['activityTemplates'] })
+      queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
     }
   })
 }
@@ -119,6 +121,7 @@ export function useDeleteCategory() {
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
       queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
+      queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
     }
   })
 }
@@ -235,6 +238,7 @@ export function useCreateActivity() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
+      queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
     }
   })
 }
@@ -268,6 +272,7 @@ export function useUpdateActivity() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
+      queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
     }
   })
 }
@@ -332,6 +337,7 @@ export function useDeleteActivity() {
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
       queryClient.invalidateQueries({ queryKey: ['deleted_activities'] })
       queryClient.invalidateQueries({ queryKey: ['pendingActivities'] })
+      queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
     }
   })
 }
@@ -401,6 +407,7 @@ export function useUpdateRecurringActivity() {
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
       queryClient.invalidateQueries({ queryKey: ['deleted_activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
     },
   })
 }
@@ -417,6 +424,7 @@ export function useDeleteRecurringActivity() {
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['calendar-month'] })
       queryClient.invalidateQueries({ queryKey: ['deleted_activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activitySyncLinks'] })
     },
   })
 }

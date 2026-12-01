@@ -4,6 +4,7 @@ import { canonicalizeCalDavHref } from '@/lib/sync/types'
 export interface DavMultistatusResponse {
   href: string
   status: number | null
+  responseStatus: number | null
   isNotFound: boolean
   etag: string | null
   ctag: string | null
@@ -104,6 +105,7 @@ export function parseMultistatusXml(xmlBody: string): ParsedMultistatus {
     const topStatus = parseHttpStatusLine(resNode.status)
 
     let effectiveStatus: number | null = topStatus
+    let hasOkPropstat = false
     let etag: string | null = null
     let ctag: string | null = null
     let syncToken: string | null = null
@@ -123,7 +125,10 @@ export function parseMultistatusXml(xmlBody: string): ParsedMultistatus {
 
     for (const ps of propstats) {
       const psStatus = parseHttpStatusLine(ps.status)
-      if (psStatus !== null && (effectiveStatus === null || psStatus === 200)) {
+      if (psStatus !== null && psStatus >= 200 && psStatus < 300) {
+        hasOkPropstat = true
+      }
+      if (psStatus !== null && (effectiveStatus === null || (psStatus >= 200 && psStatus < 300))) {
         effectiveStatus = psStatus
       }
       if (psStatus !== null && psStatus >= 400) continue
@@ -169,11 +174,15 @@ export function parseMultistatusXml(xmlBody: string): ParsedMultistatus {
       }
     }
 
-    const isNotFound = effectiveStatus === 404 || effectiveStatus === 410
+    const isNotFound =
+      topStatus === 404 ||
+      topStatus === 410 ||
+      (!hasOkPropstat && (effectiveStatus === 404 || effectiveStatus === 410))
 
     responses.push({
       href,
       status: effectiveStatus,
+      responseStatus: topStatus,
       isNotFound,
       etag,
       ctag,

@@ -58,9 +58,11 @@ export function isMissingRelationError(error: unknown): boolean {
     code === '42703' ||
     code === '42883' ||
     code === 'PGRST205' ||
+    code === 'PGRST204' ||
     code === 'PGRST202' ||
     msg.includes('does not exist') ||
     msg.includes('Could not find the table') ||
-    msg.includes('Could not find the function')
+    msg.includes('Could not find the function') ||
+    msg.includes('Could not find the')
   )
 }

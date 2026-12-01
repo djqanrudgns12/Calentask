@@ -317,25 +317,6 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
             </button>
           )}
 
-          {/* 모바일 캘린더 서브뷰 (월/주/목록/학기) */}
-          {isCalendarView && (
-            <Tabs
-              value={viewMode}
-              onValueChange={(value) => {
-                if (typeof value === 'string') setViewMode(value as ViewMode)
-              }}
-              className="sm:hidden shrink-0"
-            >
-              <TabsList variant="segmented">
-                {CALENDAR_SUB_VIEWS.map((mode) => (
-                  <TabsTrigger key={mode} value={mode} className="px-2 text-[11.5px]">
-                    {SUB_VIEW_LABELS[mode]}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          )}
-
           <button
             type="button"
             onClick={openCommandPalette}
@@ -369,6 +350,27 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
           </div>
         </div>
       </div>
+
+      {/* 모바일 전용 2줄 서브뷰 바 (375px 가로 넘침 방지) */}
+      {isCalendarView && (
+        <div className="sm:hidden flex items-center justify-center border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-3 py-1">
+          <Tabs
+            value={viewMode}
+            onValueChange={(value) => {
+              if (typeof value === 'string') setViewMode(value as ViewMode)
+            }}
+            className="w-full"
+          >
+            <TabsList variant="segmented" className="w-full grid grid-cols-4">
+              {CALENDAR_SUB_VIEWS.map((mode) => (
+                <TabsTrigger key={mode} value={mode} className="text-[11.5px] whitespace-nowrap">
+                  {SUB_VIEW_LABELS[mode]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
+      )}
 
       {/* 모바일 전용 슬림 연동 경고 줄 */}
       {headerAlert && (

@@ -9,7 +9,13 @@ import {
 } from './hubCore'
 import type { MatchableLink } from './merge'
 import {
+  hasActivitiesLocationColumn,
+  hasPresentationHashColumn,
+} from './schemaCompat'
+import { isMissingRelationError } from './flags'
+import {
   redactHref,
+  todayKstMidnightIso,
   toOccKey,
   type CalendarCursorState,
   type ConnectionRow,
@@ -44,36 +50,51 @@ export async function loadConnectionSyncSnapshot(
   localSeriesMap: Map<string, RichLocalSeries>
   allUserLinks: MatchableLink[]
   categories: LocalCategoryInfo[]
+  includeLocation: boolean
+  hasPresentationHash: boolean
 }> {
+  const [includeLocation, hasPresentationHash] = await Promise.all([
+    hasActivitiesLocationColumn(admin),
+    hasPresentationHashColumn(admin),
+  ])
+
   const [calRes, actRes, exRes, linkRes, catRes] = await Promise.all([
     admin
       .from('calendar_calendars')
       .select('remote_key, sync_role, is_default_write, is_writable, sync_token, ctag, full_resync_required')
       .eq('connection_id', connection.id)
       .is('removed_at', null),
-    admin
-      .from('activities')
-      .select(
-        `id, user_id, title, memo, start_time, end_time, is_all_day, recurrence_rule, reminders,
-         type, deleted_at, parent_activity_id, original_start_time, content_updated_at, updated_at,
-         activity_category_map(category_id)`
-      )
-      .eq('user_id', connection.user_id),
+    includeLocation
+      ? admin
+          .from('activities')
+          .select(
+            'id, user_id, title, memo, location, start_time, end_time, is_all_day, recurrence_rule, reminders, hex_color, type, deleted_at, parent_activity_id, original_start_time, content_updated_at, updated_at, activity_category_map(category_id)'
+          )
+          .eq('user_id', connection.user_id)
+      : admin
+          .from('activities')
+          .select(
+            'id, user_id, title, memo, start_time, end_time, is_all_day, recurrence_rule, reminders, hex_color, type, deleted_at, parent_activity_id, original_start_time, content_updated_at, updated_at, activity_category_map(category_id)'
+          )
+          .eq('user_id', connection.user_id),
     admin
       .from('activity_exdates')
       .select('activity_id, original_start_time')
       .eq('user_id', connection.user_id),
-    admin
-      .from('calendar_event_links')
-      .select(
-        `id, connection_id, activity_id, remote_calendar_key, remote_event_id, ical_uid,
-         etag, remote_updated_at, base_snapshot, component_hashes, preserved_recurrence,
-         raw_payload, is_origin, read_only, sync_state, legacy_synced_at,
-         remote_apply_count, remote_apply_window_at,
-         calendar_connections!inner(provider)`
-      )
-      .eq('user_id', connection.user_id),
-    admin.from('categories').select('id, name').eq('user_id', connection.user_id),
+    hasPresentationHash
+      ? admin
+          .from('calendar_event_links')
+          .select(
+            'id, connection_id, activity_id, remote_calendar_key, remote_event_id, ical_uid, etag, remote_updated_at, base_snapshot, base_hash, presentation_hash, component_hashes, preserved_recurrence, raw_payload, is_origin, read_only, sync_state, legacy_synced_at, remote_apply_count, remote_apply_window_at, calendar_connections!inner(provider)'
+          )
+          .eq('user_id', connection.user_id)
+      : admin
+          .from('calendar_event_links')
+          .select(
+            'id, connection_id, activity_id, remote_calendar_key, remote_event_id, ical_uid, etag, remote_updated_at, base_snapshot, base_hash, component_hashes, preserved_recurrence, raw_payload, is_origin, read_only, sync_state, legacy_synced_at, remote_apply_count, remote_apply_window_at, calendar_connections!inner(provider)'
+          )
+          .eq('user_id', connection.user_id),
+    admin.from('categories').select('id, name, hex_color').eq('user_id', connection.user_id),
   ])
 
   if (calRes.error) throw new Error(calRes.error.message)
@@ -97,7 +118,7 @@ export async function loadConnectionSyncSnapshot(
   const applyWindowByAct = new Map<string, Record<string, string | null>>()
   const allUserLinks: MatchableLink[] = []
 
-  for (const l of (linkRes.data || []) as Array<Record<string, unknown>>) {
+  for (const l of (linkRes.data || []) as unknown as Array<Record<string, unknown>>) {
     const connJoin = l.calendar_connections as { provider?: ProviderId } | undefined
     const lProvider = connJoin?.provider || connection.provider
     const actId = String(l.activity_id)
@@ -121,6 +142,8 @@ export async function loadConnectionSyncSnapshot(
     const mapForAct = linksByActivity.get(actId) ?? {}
     mapForAct[connId] = {
       baseSnapshot: (l.base_snapshot as ProjectedSeries | null) ?? null,
+      baseHash: (l.base_hash as string | null) ?? null,
+      presentationHash: hasPresentationHash ? ((l.presentation_hash as string | null) ?? null) : null,
       etag: (l.etag as string | null) ?? null,
       remoteUpdatedAt: (l.remote_updated_at as string | null) ?? null,
       legacySyncedAt: (l.legacy_synced_at as string | null) ?? null,
@@ -145,10 +168,16 @@ export async function loadConnectionSyncSnapshot(
     applyWindowByAct.set(actId, winMap)
   }
 
+  const categoryColorMap: Record<string, string | null> = {}
+  const categories: LocalCategoryInfo[] = ((catRes.data || []) as Array<{ id: string; name: string; hex_color?: string | null }>).map((c) => {
+    categoryColorMap[c.id] = c.hex_color ?? null
+    return { id: c.id, name: c.name, hexColor: c.hex_color ?? null }
+  })
+
   const localSeriesMap = new Map<string, RichLocalSeries>()
   const childRows: Array<Record<string, unknown>> = []
 
-  for (const row of (actRes.data || []) as Array<Record<string, unknown>>) {
+  for (const row of (actRes.data || []) as unknown as Array<Record<string, unknown>>) {
     if (row.type && row.type !== 'EVENT') continue
     if (row.parent_activity_id) {
       childRows.push(row)
@@ -162,10 +191,13 @@ export async function loadConnectionSyncSnapshot(
       userId: String(row.user_id),
       categoryIds: catMaps.map((m) => m.category_id),
       contentUpdatedAt: String(row.content_updated_at || row.updated_at),
+      activityHexColor: (row.hex_color as string | null) ?? null,
+      categoryColors: categoryColorMap,
       deletedAt: (row.deleted_at as string | null) ?? null,
       master: {
         title: String(row.title || ''),
         description: String(row.memo || ''),
+        ...(includeLocation ? { location: (row.location as string | null) ?? null } : {}),
         startTime: String(row.start_time),
         endTime: String(row.end_time),
         isAllDay: Boolean(row.is_all_day),
@@ -212,6 +244,7 @@ export async function loadConnectionSyncSnapshot(
       component: {
         title: String(ch.title || ''),
         description: String(ch.memo || ''),
+        ...(includeLocation ? { location: (ch.location as string | null) ?? null } : {}),
         startTime: String(ch.start_time),
         endTime: String(ch.end_time),
         isAllDay: Boolean(ch.is_all_day),
@@ -225,7 +258,9 @@ export async function loadConnectionSyncSnapshot(
     calendars,
     localSeriesMap,
     allUserLinks,
-    categories: (catRes.data || []) as LocalCategoryInfo[],
+    categories,
+    includeLocation,
+    hasPresentationHash,
   }
 }
 
@@ -237,23 +272,43 @@ export async function loadSingleLocalSeriesForPush(
 ): Promise<{
   series: RichLocalSeries | null
   link: LinkState | null
+  includeLocation: boolean
+  hasPresentationHash: boolean
 }> {
-  const [masterRes, childRes, exRes, linkRes] = await Promise.all([
-    admin
-      .from('activities')
-      .select(
-        `id, user_id, title, memo, start_time, end_time, is_all_day, recurrence_rule, reminders,
-         type, deleted_at, content_updated_at, updated_at,
-         activity_category_map(category_id)`
-      )
-      .eq('id', activityId)
-      .eq('user_id', userId)
-      .maybeSingle(),
-    admin
-      .from('activities')
-      .select('id, title, memo, start_time, end_time, is_all_day, reminders, deleted_at, original_start_time')
-      .eq('parent_activity_id', activityId)
-      .eq('user_id', userId),
+  const [includeLocation, hasPresentationHash] = await Promise.all([
+    hasActivitiesLocationColumn(admin),
+    hasPresentationHashColumn(admin),
+  ])
+
+  const [masterRes, childRes, exRes, linkRes, siblingUidRes] = await Promise.all([
+    includeLocation
+      ? admin
+          .from('activities')
+          .select(
+            'id, user_id, title, memo, location, start_time, end_time, is_all_day, recurrence_rule, reminders, hex_color, type, deleted_at, content_updated_at, updated_at, activity_category_map(category_id, categories(id, hex_color))'
+          )
+          .eq('id', activityId)
+          .eq('user_id', userId)
+          .maybeSingle()
+      : admin
+          .from('activities')
+          .select(
+            'id, user_id, title, memo, start_time, end_time, is_all_day, recurrence_rule, reminders, hex_color, type, deleted_at, content_updated_at, updated_at, activity_category_map(category_id, categories(id, hex_color))'
+          )
+          .eq('id', activityId)
+          .eq('user_id', userId)
+          .maybeSingle(),
+    includeLocation
+      ? admin
+          .from('activities')
+          .select('id, title, memo, location, start_time, end_time, is_all_day, reminders, deleted_at, original_start_time')
+          .eq('parent_activity_id', activityId)
+          .eq('user_id', userId)
+      : admin
+          .from('activities')
+          .select('id, title, memo, start_time, end_time, is_all_day, reminders, deleted_at, original_start_time')
+          .eq('parent_activity_id', activityId)
+          .eq('user_id', userId),
     admin
       .from('activity_exdates')
       .select('original_start_time')
@@ -265,7 +320,21 @@ export async function loadSingleLocalSeriesForPush(
       .eq('connection_id', connectionId)
       .eq('activity_id', activityId)
       .maybeSingle(),
+    admin
+      .from('calendar_event_links')
+      .select('ical_uid')
+      .eq('user_id', userId)
+      .eq('activity_id', activityId)
+      .neq('connection_id', connectionId)
+      .not('ical_uid', 'is', null)
+      .limit(1)
+      .maybeSingle(),
   ])
+
+  if (masterRes.error) throw new Error(masterRes.error.message)
+  if (childRes.error) throw new Error(childRes.error.message)
+  if (linkRes.error) throw new Error(linkRes.error.message)
+  if (exRes.error && !isMissingRelationError(exRes.error)) throw new Error(exRes.error.message)
 
   const lRow = linkRes.data
   const link: LinkState | null = lRow
@@ -280,19 +349,21 @@ export async function loadSingleLocalSeriesForPush(
         remoteUpdatedAt: lRow.remote_updated_at,
         baseSnapshot: lRow.base_snapshot,
         baseHash: lRow.base_hash,
+        presentationHash: hasPresentationHash ? (lRow.presentation_hash ?? null) : null,
         componentHashes: lRow.component_hashes || {},
         rawPayload: lRow.raw_payload,
         preservedRecurrence: lRow.preserved_recurrence || [],
         isOrigin: lRow.is_origin,
         readOnly: lRow.read_only,
         syncState: lRow.sync_state as LinkState['syncState'],
+        lastError: lRow.last_error ?? null,
         legacySyncedAt: lRow.legacy_synced_at,
       }
     : null
 
-  const m = masterRes.data as Record<string, unknown> | null
+  const m = masterRes.data as unknown as Record<string, unknown> | null
   if (!m || m.deleted_at || (m.type && m.type !== 'EVENT')) {
-    return { series: null, link }
+    return { series: null, link, includeLocation, hasPresentationHash }
   }
 
   const isAllDay = Boolean(m.is_all_day)
@@ -302,7 +373,7 @@ export async function loadSingleLocalSeriesForPush(
   }))
 
   const overrides: RichLocalSeries['overrides'] = []
-  for (const ch of (childRes.data || []) as Array<Record<string, unknown>>) {
+  for (const ch of (childRes.data || []) as unknown as Array<Record<string, unknown>>) {
     if (!ch.original_start_time) continue
     const occIso = String(ch.original_start_time)
     const occKey = toOccKey(occIso, isAllDay)
@@ -319,6 +390,7 @@ export async function loadSingleLocalSeriesForPush(
       component: {
         title: String(ch.title || ''),
         description: String(ch.memo || ''),
+        ...(includeLocation ? { location: (ch.location as string | null) ?? null } : {}),
         startTime: String(ch.start_time),
         endTime: String(ch.end_time),
         isAllDay: Boolean(ch.is_all_day),
@@ -328,16 +400,30 @@ export async function loadSingleLocalSeriesForPush(
     })
   }
 
-  const catMaps = (m.activity_category_map as Array<{ category_id: string }> | undefined) || []
+  const catMaps =
+    (m.activity_category_map as
+      | Array<{ category_id: string; categories?: { id: string; hex_color?: string | null } | null }>
+      | undefined) || []
+  const categoryColors: Record<string, string | null> = {}
+  for (const cm of catMaps) {
+    if (cm.categories?.id) {
+      categoryColors[cm.categories.id] = cm.categories.hex_color ?? null
+    }
+  }
+
   const series: RichLocalSeries = {
     activityId: String(m.id),
     userId: String(m.user_id),
     categoryIds: catMaps.map((c) => c.category_id),
     contentUpdatedAt: String(m.content_updated_at || m.updated_at),
+    activityHexColor: (m.hex_color as string | null) ?? null,
+    categoryColors,
+    siblingIcalUid: (siblingUidRes.data?.ical_uid as string | null) ?? null,
     deletedAt: null,
     master: {
       title: String(m.title || ''),
       description: String(m.memo || ''),
+      ...(includeLocation ? { location: (m.location as string | null) ?? null } : {}),
       startTime: String(m.start_time),
       endTime: String(m.end_time),
       isAllDay,
@@ -348,7 +434,7 @@ export async function loadSingleLocalSeriesForPush(
     exdates,
   }
 
-  return { series, link }
+  return { series, link, includeLocation, hasPresentationHash }
 }
 
 export async function applyPullBatchToHub(params: {
@@ -361,6 +447,7 @@ export async function applyPullBatchToHub(params: {
   localSeriesMap: Map<string, RichLocalSeries>
   allUserLinks: MatchableLink[]
   categories: LocalCategoryInfo[]
+  includeLocation?: boolean
 }): Promise<{ needFullConnectionPull: boolean; appliedCount: number; changedActivityIds: string[] }> {
   const { admin, connection, owner, generation, batch } = params
 
@@ -369,12 +456,16 @@ export async function applyPullBatchToHub(params: {
     provider: connection.provider,
     settings: connection.settings,
     includeReminders: connection.capabilities?.reminders === true,
+    includeLocation: params.includeLocation,
+    preferLocalNonEmptyRemindersOnEmptyBase: Boolean(
+      connection.provider === 'google' && connection.capabilities?.reminders === true
+    ),
     batch,
     pulledAllActiveCalendars: params.pulledAllActiveCalendars,
     localSeriesMap: params.localSeriesMap,
     allUserLinks: params.allUserLinks,
     categories: params.categories,
-    importWindowSinceIso: new Date().toISOString(),
+    importWindowSinceIso: todayKstMidnightIso(),
   })
 
   if (plan.needFullConnectionPull) {
@@ -401,6 +492,24 @@ export async function applyPullBatchToHub(params: {
       p_cursors: plan.cursorsToCommit,
     })
     if (curErr) throw new Error(`sync_commit_cursors 실패: ${curErr.message}`)
+
+    // BUG-11: removed: true 캘린더는 구 RPC 호환을 위해 직접 removed_at 확정
+    const removedKeys = plan.cursorsToCommit.filter((c) => c.removed).map((c) => c.remote_key)
+    if (removedKeys.length > 0) {
+      await admin
+        .from('calendar_calendars')
+        .update({
+          removed_at: new Date().toISOString(),
+          sync_role: 'ignore',
+          is_default_write: false,
+          watch_channel_id: null,
+          watch_resource_id: null,
+          watch_token_hash: null,
+          watch_expires_at: null,
+        })
+        .eq('connection_id', connection.id)
+        .in('remote_key', removedKeys)
+    }
   }
 
   await writeSyncHistoryEntries(admin, connection, plan.historyEntries)

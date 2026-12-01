@@ -336,6 +336,9 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
           debounce('activities', () => invalidate([['activities'], ['calendar-month'], ['pendingActivities']])))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_exdates' }, () =>
           debounce('exdates', () => invalidate([['activities'], ['calendar-month']])))
+        // 외부 동기화 링크 상태
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_event_links' }, () =>
+          debounce('sync-links', () => invalidate([['activitySyncLinks'], ['syncConnections'], ['syncHistory']])))
         // 카테고리
         .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () =>
           debounce('categories', () => invalidate([['categories'], ['activities'], ['calendar-month']])))
