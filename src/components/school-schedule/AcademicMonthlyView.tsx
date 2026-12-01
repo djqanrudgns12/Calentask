@@ -1,15 +1,17 @@
 'use client'
 
-import React from 'react'
-import { format, eachDayOfInterval, isSameMonth, isSameDay, startOfWeek, endOfWeek } from 'date-fns'
+import React, { useMemo } from 'react'
+import { eachDayOfInterval, startOfWeek, endOfWeek } from 'date-fns'
 import { Activity } from '@/app/actions/calendar'
-import { isEventOnDay } from '@/lib/calendarUtils'
+import { fastDateKey, indexEventsByDay } from '@/lib/calendarUtils'
 import { getEventBarGradient, getEventBgColor } from '@/lib/eventColor'
 import { useCalendarStore } from '@/store/useCalendarStore'
-import { useSpecialDays } from '@/hooks/useSpecialDays'
+import { useSpecialDaysForYears } from '@/hooks/useSpecialDays'
 import { getCalendarFontClasses, getWeekdayHeaders } from '@/lib/calendarFontSize'
 
-function DayCell({ day, children, isCurrentMonth, onClick }: any) {
+const EMPTY_EVENTS: Activity[] = []
+
+function DayCell({ children, isCurrentMonth, onClick }: any) {
   return (
     <div
       onClick={onClick}
@@ -40,14 +42,28 @@ export const AcademicMonthlyView = React.memo(function AcademicMonthlyView({ cur
   const weekdayHeaders = getWeekdayHeaders(weekStartsOn)
   
   const year = currentDate.getFullYear()
-  const { data: specialDaysMap = {} } = useSpecialDays(year)
+  const month = currentDate.getMonth()
 
-  const monthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
-  const monthEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0)
-  const startDate = startOfWeek(monthStart, { weekStartsOn })
-  const endDate = endOfWeek(monthEnd, { weekStartsOn })
+  const { startDate, endDate, days, gridYears } = useMemo(() => {
+    const mStart = new Date(year, month, 1)
+    const mEnd = new Date(year, month + 1, 0)
+    const gStart = startOfWeek(mStart, { weekStartsOn })
+    const gEnd = endOfWeek(mEnd, { weekStartsOn })
+    return {
+      startDate: gStart,
+      endDate: gEnd,
+      days: eachDayOfInterval({ start: gStart, end: gEnd }),
+      gridYears: [gStart.getFullYear(), gEnd.getFullYear()],
+    }
+  }, [year, month, weekStartsOn])
 
-  const days = eachDayOfInterval({ start: startDate, end: endDate })
+  const { data: specialDaysMap = {} } = useSpecialDaysForYears(gridYears)
+
+  const eventsByDay = useMemo(
+    () => indexEventsByDay(events, startDate, endDate),
+    [events, startDate, endDate],
+  )
+  const todayKey = fastDateKey(new Date())
 
   return (
     <div className="flex-1 flex flex-col min-h-0 h-full p-2 md:p-4">
@@ -65,12 +81,11 @@ export const AcademicMonthlyView = React.memo(function AcademicMonthlyView({ cur
       {/* Calendar Grid */}
       <div className="grid grid-cols-7 gap-[1px] md:gap-3 flex-1 auto-rows-fr pb-4 bg-muted md:bg-transparent border-l border-border md:border-none">
         {days.map((day, idx) => {
-          const isCurrentMonth = isSameMonth(day, currentDate)
-          const isToday = isSameDay(day, new Date())
+          const isCurrentMonth = day.getFullYear() === year && day.getMonth() === month
+          const dateStr = fastDateKey(day)
+          const isToday = dateStr === todayKey
 
-          const dayEvents = events.filter(e => isEventOnDay(e, day))
-          
-          const dateStr = format(day, 'yyyy-MM-dd')
+          const dayEvents = eventsByDay.get(dateStr) ?? EMPTY_EVENTS
           const specialDays = specialDaysMap[dateStr] || []
           
           const holidays = specialDays.filter(d => d.type === 'holiday')
@@ -106,7 +121,7 @@ export const AcademicMonthlyView = React.memo(function AcademicMonthlyView({ cur
                 </div>
                 <span className={`${fontClasses.dateNumber} font-bold w-3.5 h-3.5 md:w-8 md:h-8 flex items-center justify-center rounded-full shrink-0 ${isToday ? 'bg-sky-600 text-white shadow-sm md:shadow-lg shadow-sky-500/40' : isHolidayDay || day.getDay() === 0 ? 'text-red-500' : (showSaturdayBlue && day.getDay() === 6) ? 'text-blue-500' : 'text-foreground'
                   }`}>
-                  {format(day, 'd')}
+                  {day.getDate()}
                 </span>
               </div>
 
