@@ -6,6 +6,7 @@ import { Plus, Trash2, Pencil, LayoutGrid, List } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { createClient } from '@/lib/supabase/client';
 import type { Anniversary } from '@/utils/anniversaryCalculator';
+import { parseBaseDate } from '@/utils/anniversaryDate';
 
 export function AnniversarySettingsView() {
   const [viewMode, setViewMode] = useState<'grid' | 'timeline'>('grid');
@@ -14,24 +15,38 @@ export function AnniversarySettingsView() {
   const supabase = createClient();
   const queryClient = useQueryClient();
 
+  // 인증 서버 왕복 없이 로컬 세션에서 사용자 ID를 얻는다(권한은 RLS가 판단).
+  const getSessionUserId = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user?.id) throw new Error('다시 로그인해 주세요.');
+    return session.user.id;
+  };
+
+  // 기념일이 바뀌면 설정 목록·오버레이·다가오는 기념일(['anniversaries'] 아래)과 월 보기 스냅샷을 함께 갱신한다.
+  const invalidateAnniversaryViews = () => {
+    queryClient.invalidateQueries({ queryKey: ['anniversaries_list'] });
+    queryClient.invalidateQueries({ queryKey: ['anniversaries'] });
+    queryClient.invalidateQueries({ queryKey: ['calendar-month'] });
+  };
+
   const { data: anniversaries } = useQuery({
     queryKey: ['anniversaries_list'],
     queryFn: async () => {
-      const { data: userData } = await supabase.auth.getUser();
-      const { data } = await supabase.from('anniversaries').select('*').eq('user_id', userData.user?.id).is('deleted_at', null);
+      const userId = await getSessionUserId();
+      const { data, error } = await supabase.from('anniversaries').select('*').eq('user_id', userId).is('deleted_at', null);
+      if (error) throw error;
       return data as Anniversary[];
     }
   });
 
   const addMutation = useMutation({
     mutationFn: async (newAnn: Partial<Anniversary>) => {
-      const { data: userData } = await supabase.auth.getUser();
-      const { error } = await supabase.from('anniversaries').insert([{ ...newAnn, user_id: userData.user?.id }]);
+      const userId = await getSessionUserId();
+      const { error } = await supabase.from('anniversaries').insert([{ ...newAnn, user_id: userId }]);
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['anniversaries_list'] });
-      queryClient.invalidateQueries({ queryKey: ['anniversaries'] }); // overlay query
+      invalidateAnniversaryViews();
       setIsAdding(false);
     },
     onError: (err) => {
@@ -42,30 +57,32 @@ export function AnniversarySettingsView() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      await supabase.from('anniversaries').update({ deleted_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await supabase.from('anniversaries').update({ deleted_at: new Date().toISOString() }).eq('id', id);
+      if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['anniversaries_list'] });
-      queryClient.invalidateQueries({ queryKey: ['anniversaries'] });
+      invalidateAnniversaryViews();
+    },
+    onError: (err) => {
+      alert('삭제 중 오류가 발생했습니다: ' + err.message);
     }
   });
 
   const editMutation = useMutation({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mutationFn: async (updatedAnn: any) => {
-      const { data: userData } = await supabase.auth.getUser();
+      const userId = await getSessionUserId();
       const { error } = await supabase.from('anniversaries').update({
         preset_type: updatedAnn.preset_type,
         title: updatedAnn.title,
         base_date: updatedAnn.base_date,
         is_lunar: updatedAnn.is_lunar,
         calculation_rule: updatedAnn.calculation_rule
-      }).eq('id', updatedAnn.id).eq('user_id', userData.user?.id);
+      }).eq('id', updatedAnn.id).eq('user_id', userId);
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['anniversaries_list'] });
-      queryClient.invalidateQueries({ queryKey: ['anniversaries'] });
+      invalidateAnniversaryViews();
       setEditingAnn(null);
     },
     onError: (err) => {
@@ -92,6 +109,8 @@ export function AnniversarySettingsView() {
                 <DynamicAnniversaryForm 
                   initialData={editingAnn}
                   onSubmit={(data) => {
+                    // 저장 중 다시 누르면 같은 기념일이 두 번 만들어졌다.
+                    if (addMutation.isPending || editMutation.isPending) return;
                     if (editingAnn) editMutation.mutate(data);
                     else addMutation.mutate(data);
                   }} 
@@ -164,8 +183,7 @@ export function AnniversarySettingsView() {
                     }
 
                     // Simple Hero text logic
-                    const baseDate = new Date(ann.base_date);
-                    baseDate.setHours(0,0,0,0);
+                    const baseDate = parseBaseDate(ann.base_date);
                     const today = new Date();
                     today.setHours(0,0,0,0);
                     const diffDays = Math.floor((today.getTime() - baseDate.getTime()) / (1000 * 60 * 60 * 24));
