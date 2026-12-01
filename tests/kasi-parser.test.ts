@@ -4,6 +4,10 @@ import {
   parseHolidayYearParam,
   parseKasiSpecialDaysResponse,
 } from '@/lib/kasiSpecialDaysParser'
+import {
+  isSpecialDaysMap,
+  specialDaysQueryOptions,
+} from '@/hooks/useSpecialDays'
 
 test('정상 KASI 배열·단건 응답을 정확히 파싱하고 잘림 여부를 감지한다', () => {
   const arrayJson = JSON.stringify({
@@ -140,4 +144,69 @@ test('parseHolidayYearParam은 누락 시 올해를 반환하고 범위 밖·비
   assert.equal(parseHolidayYearParam('2029', now).ok, false)
   assert.equal(parseHolidayYearParam('2026.5', now).ok, false)
   assert.equal(parseHolidayYearParam('abc', now).ok, false)
+})
+
+test('isSpecialDaysMap은 유효한 특일 맵만 허용하고 오류 객체·배열·원시값을 거부한다', () => {
+  assert.equal(
+    isSpecialDaysMap({
+      '2026-05-01': [{ name: '근로자의 날', isHoliday: true, type: 'holiday' }],
+    }),
+    true,
+  )
+  assert.equal(isSpecialDaysMap({}), true)
+  assert.equal(isSpecialDaysMap(null), false)
+  assert.equal(isSpecialDaysMap([]), false)
+  assert.equal(isSpecialDaysMap({ error: '실패' }), false)
+  assert.equal(isSpecialDaysMap({ '2026-05-01': [{ title: '이름 누락' }] }), false)
+})
+
+test('specialDaysQueryOptions는 503 부분 공휴일을 60초 staleTime으로 수용하고 200 복구 시 24시간으로 복원한다', async () => {
+  const originalFetch = globalThis.fetch
+  const partialPayload = {
+    '2026-05-01': [{ name: '근로자의 날', isHoliday: true, type: 'holiday' as const }],
+  }
+  let currentStatus = 503
+  let currentBody = JSON.stringify(partialPayload)
+
+  globalThis.fetch = (async () =>
+    new Response(currentBody, {
+      status: currentStatus,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch
+
+  try {
+    const opts = specialDaysQueryOptions(2099)
+    const runQuery = async () => {
+      if (typeof opts.queryFn !== 'function') {
+        throw new Error('queryFn missing')
+      }
+      return await opts.queryFn({} as never)
+    }
+    const readStaleTime = () =>
+      typeof opts.staleTime === 'function' ? opts.staleTime({} as never) : opts.staleTime
+
+    const partialResult = await runQuery()
+    assert.deepEqual(partialResult, partialPayload)
+    assert.equal(readStaleTime(), 60_000)
+
+    // 동일한 payload로 200 복구되어도 연도 상태가 24시간 캐시로 돌아와야 한다.
+    currentStatus = 200
+    const recoveredResult = await runQuery()
+    assert.deepEqual(recoveredResult, partialPayload)
+    assert.equal(readStaleTime(), 86_400_000)
+
+    // 503 + HTML/에러 JSON 및 400은 예외를 던져야 한다.
+    currentStatus = 503
+    currentBody = '<html>Service Unavailable</html>'
+    await assert.rejects(runQuery, /Failed to fetch special days/)
+
+    currentBody = JSON.stringify({ error: 'temporary' })
+    await assert.rejects(runQuery, /Failed to fetch special days/)
+
+    currentStatus = 400
+    currentBody = JSON.stringify({ error: '유효한 연도 범위가 아닙니다.' })
+    await assert.rejects(runQuery, /Failed to fetch special days/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

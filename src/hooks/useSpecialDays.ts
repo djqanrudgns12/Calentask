@@ -2,18 +2,60 @@ import { queryOptions, useQueries, useQuery, type UseQueryResult } from '@tansta
 import type { SpecialDay, SpecialDaysMap } from '@/types/calendarMonth'
 
 const SPECIAL_DAYS_STALE_TIME = 1000 * 60 * 60 * 24 // 24 hours (data rarely changes)
+const SPECIAL_DAYS_PARTIAL_STALE_TIME = 1000 * 60 // 1분: 부분 실패(503) 시 캐시 고착 방지
+const partialSpecialDaysYears = new Set<number>()
+
+export function isSpecialDaysMap(value: unknown): value is SpecialDaysMap {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  return Object.values(value as Record<string, unknown>).every(
+    items =>
+      Array.isArray(items) &&
+      items.every(
+        item =>
+          item !== null &&
+          typeof item === 'object' &&
+          !Array.isArray(item) &&
+          typeof (item as { name?: unknown }).name === 'string',
+      ),
+  )
+}
 
 export function specialDaysQueryOptions(year: number) {
   return queryOptions({
     queryKey: ['special-days', year] as const,
     queryFn: async (): Promise<SpecialDaysMap> => {
       const res = await fetch(`/api/holidays?year=${year}`)
-      if (!res.ok) {
-        throw new Error('Failed to fetch special days')
+      if (res.ok) {
+        const data: unknown = await res.json()
+        if (!isSpecialDaysMap(data)) {
+          throw new Error('Invalid special days response')
+        }
+        partialSpecialDaysYears.delete(year)
+        return data
       }
-      return res.json()
+
+      if (res.status === 503) {
+        let data: unknown
+        try {
+          data = await res.json()
+        } catch {
+          throw new Error('Failed to fetch special days')
+        }
+        if (!isSpecialDaysMap(data)) {
+          throw new Error('Failed to fetch special days')
+        }
+        partialSpecialDaysYears.add(year)
+        return data
+      }
+
+      throw new Error('Failed to fetch special days')
     },
-    staleTime: SPECIAL_DAYS_STALE_TIME,
+    staleTime: () =>
+      partialSpecialDaysYears.has(year)
+        ? SPECIAL_DAYS_PARTIAL_STALE_TIME
+        : SPECIAL_DAYS_STALE_TIME,
     refetchOnWindowFocus: false,
   })
 }

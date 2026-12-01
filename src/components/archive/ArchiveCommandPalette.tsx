@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useArchiveStore } from '@/store/useArchiveStore';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 // Note: We will replace this with shadcn Command when it finishes installing
 // import {
 //   CommandDialog,
@@ -14,23 +14,29 @@ import { useRouter } from 'next/navigation';
 // } from "@/components/ui/command"
 
 export function ArchiveCommandPalette() {
-  const { isCommandPaletteOpen, setCommandPaletteOpen } = useArchiveStore();
+  const { isCommandPaletteOpen, setCommandPaletteOpen, isPinLocked } = useArchiveStore();
+  const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
-    if (!isCommandPaletteOpen) return;
     const down = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (isPinLocked) return;
+        e.preventDefault();
+        setCommandPaletteOpen(!isCommandPaletteOpen);
+        return;
+      }
+      if (e.key === 'Escape' && isCommandPaletteOpen) {
         setCommandPaletteOpen(false);
       }
     };
 
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);
-  }, [isCommandPaletteOpen, setCommandPaletteOpen]);
+  }, [isCommandPaletteOpen, isPinLocked, setCommandPaletteOpen]);
 
   // Dummy implementation until shadcn component is ready
-  if (!isCommandPaletteOpen) return null;
+  if (!isCommandPaletteOpen || isPinLocked || pathname === '/archive/notes') return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center pt-[20vh]">

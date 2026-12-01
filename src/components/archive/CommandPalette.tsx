@@ -7,7 +7,7 @@ import { FileText, Database, Columns, Layout, Video, Settings, Search, Plus, Cal
 import { motion, AnimatePresence } from 'framer-motion';
 
 export function CommandPalette() {
-  const { isCommandPaletteOpen, setCommandPaletteOpen, tabs, setActiveTabId } = useArchiveStore();
+  const { isCommandPaletteOpen, setCommandPaletteOpen, isPinLocked, tabs, setActiveTabId } = useArchiveStore();
 
   useEffect(() => {
     if (!isCommandPaletteOpen) return;
@@ -21,7 +21,7 @@ export function CommandPalette() {
     return () => document.removeEventListener('keydown', down);
   }, [isCommandPaletteOpen, setCommandPaletteOpen]);
 
-  if (!isCommandPaletteOpen) return null;
+  if (!isCommandPaletteOpen || isPinLocked) return null;
 
   const getIconForType = (type: string) => {
     switch (type) {

@@ -7,7 +7,7 @@ export function useUpcomingAnniversary() {
   const supabase = createClient();
 
   return useQuery({
-    queryKey: ['upcoming-anniversary'],
+    queryKey: ['anniversaries', 'upcoming'],
     queryFn: async () => {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) return null;

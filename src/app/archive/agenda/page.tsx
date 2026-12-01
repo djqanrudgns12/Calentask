@@ -8,6 +8,7 @@ import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
 import { DndContext, useSensor, useSensors, PointerSensor, DragEndEvent, useDraggable, useDroppable } from '@dnd-kit/core';
 import { useArchiveStore } from '@/store/useArchiveStore';
+import { PinPadOverlay } from '@/components/archive/PinPadOverlay';
 
 interface Task {
   id: string;
@@ -85,6 +86,14 @@ function DraggableTask({ task, onToggle }: { task: Task, onToggle: (id: string) 
 }
 
 export default function AgendaPage() {
+  return (
+    <PinPadOverlay>
+      <AgendaPageContent />
+    </PinPadOverlay>
+  );
+}
+
+function AgendaPageContent() {
   const [tasks, setTasks] = useState<Task[]>([
     { id: '1', title: 'Buy groceries', status: 'inbox', completed: false, date: null },
     { id: '2', title: 'Draft final PRD', status: 'inbox', completed: false, date: null },
