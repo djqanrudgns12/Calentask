@@ -1,4 +1,8 @@
 import { createClient } from '@/lib/supabase/client';
+import type { Database } from '@/types/supabase';
+
+type NoteUpdate = Database['public']['Tables']['notes']['Update'];
+type ArchiveTabUpdate = Database['public']['Tables']['archive_tabs']['Update'];
 
 // ============================================================
 // 클라이언트 직접 Supabase 쿼리 (Server Action 우회)
@@ -44,26 +48,6 @@ export async function fetchNotesDirect(tabId: string) {
   return data;
 }
 
-/**
- * 모든 탭의 노트를 한 번의 쿼리로 일괄 가져옵니다.
- * tab_id별로 그룹핑하여 반환합니다.
- */
-export async function fetchAllNotesDirect() {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('notes')
-    .select('*')
-    .is('deleted_at', null)
-    .limit(5000)
-    .abortSignal(AbortSignal.timeout(15_000));
-
-  if (error) {
-    console.error('[archive-queries] fetchAllNotesDirect failed:', error);
-    return null;
-  }
-  return data;
-}
-
 export interface RecentNotePreview {
   id: string;
   tabId: string;
@@ -80,6 +64,8 @@ export async function fetchRecentNotesDirect(): Promise<RecentNotePreview[]> {
     .from('notes')
     .select('id, tab_id, content_data, created_at, updated_at, archive_tabs!inner(name)')
     .is('deleted_at', null)
+    // 삭제(휴지통)한 탭에 남아 있는 노트는 최근 노트에 보이지 않게 한다.
+    .is('archive_tabs.deleted_at', null)
     .order('updated_at', { ascending: false })
     .limit(3);
 
@@ -110,4 +96,46 @@ export async function fetchRecentNotesDirect(): Promise<RecentNotePreview[]> {
       updatedAt: note.updated_at ?? note.created_at ?? new Date(0).toISOString(),
     };
   });
+}
+
+async function requireSessionUserId(): Promise<string> {
+  const supabase = createClient();
+  const { data: { session } } = await supabase.auth.getSession();
+  const userId = session?.user?.id;
+  if (!userId) throw new Error('다시 로그인해 주세요.');
+  return userId;
+}
+
+/**
+ * 노트 수정을 브라우저에서 직접 저장한다(RLS: 본인 행만).
+ * 서버 액션은 클라이언트에서 한 줄로 처리되고 배포 직후에는 이전 빌드 ID로 실패하므로, 잦은 자동 저장은 이 경로를 쓴다.
+ * 바뀐 행이 없으면(삭제된 노트 등) 실패로 본다. 응답은 id만 받는다.
+ */
+export async function updateNoteDirect(id: string, updates: NoteUpdate): Promise<void> {
+  const userId = await requireSessionUserId();
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('notes')
+    .update(updates)
+    .eq('id', id)
+    .eq('user_id', userId)
+    .select('id')
+    .abortSignal(AbortSignal.timeout(15_000));
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('저장할 노트를 찾지 못했습니다.');
+}
+
+/** 탭 이름·순서 등 수정을 브라우저에서 직접 저장한다(RLS: 본인 행만). */
+export async function updateTabDirect(id: string, updates: ArchiveTabUpdate): Promise<void> {
+  const userId = await requireSessionUserId();
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('archive_tabs')
+    .update(updates)
+    .eq('id', id)
+    .eq('user_id', userId)
+    .select('id')
+    .abortSignal(AbortSignal.timeout(15_000));
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('저장할 탭을 찾지 못했습니다.');
 }

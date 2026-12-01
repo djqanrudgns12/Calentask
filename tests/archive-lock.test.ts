@@ -154,13 +154,16 @@ function describeStoreIsolationTests() {
 
     initial.setLockPhase('unlocked')
     assert.equal(useArchiveStore.getState().isPinLocked, false)
+    // 영속 기록은 잠시 모아서 쓴다. 영속 필드를 하나 바꾸고 실제로 기록된 뒤에 잠금 필드가 빠졌는지 본다.
+    useArchiveStore.getState().setActiveTabId('tab-persist-check')
+    await new Promise(resolve => setTimeout(resolve, 600))
     const persistedRaw = saved.get('archive-store')
-    if (persistedRaw) {
-      const parsed = JSON.parse(persistedRaw)
-      assert.equal(parsed.state?.isPinLocked, undefined)
-      assert.equal(parsed.state?.lockPhase, undefined)
-      assert.equal(parsed.state?.hasInitializedLock, undefined)
-    }
+    assert.ok(persistedRaw, '영속 기록이 쓰여야 잠금 필드 제외를 검증할 수 있다')
+    const parsed = JSON.parse(persistedRaw)
+    assert.equal(parsed.state?.activeTabId, 'tab-persist-check')
+    assert.equal(parsed.state?.isPinLocked, undefined)
+    assert.equal(parsed.state?.lockPhase, undefined)
+    assert.equal(parsed.state?.hasInitializedLock, undefined)
 
     useArchiveStore.getState().setPinLocked(true)
     assert.equal(useArchiveStore.getState().lockPhase, 'locked')

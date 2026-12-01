@@ -11,6 +11,7 @@ import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
 
 // ============================================================
 // 헬퍼: data(2D 밀집 배열) → celldata(희소 배열) 변환
@@ -44,7 +45,7 @@ function normalizeSheetForInit(sheet: any): any {
   return normalized;
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const SHEET_SAVE_DELAY_MS = 1500;
 
 export function SpreadsheetBoard() {
   const { activeTabId, tabs, spreadsheetData, updateSpreadsheetData, updateTab } = useArchiveStore();
@@ -71,6 +72,23 @@ export function SpreadsheetBoard() {
   };
 
   const [zoom, setZoom] = useState(100);
+  // 파일을 가져오면 Workbook을 새 내용으로 다시 띄운다(FortuneSheet는 처음 마운트할 때만 data를 읽는다).
+  const [importVersion, setImportVersion] = useState(0);
+
+  // 저장 예약은 인스턴스마다 따로 둔다(모듈 전역 타이머는 다른 시트의 예약을 지워 편집이 유실됐다).
+  const pendingSaveRef = useRef<{ tabId: string; data: unknown[] } | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 예약된 편집을 바로 스토어에 저장한다. 확대 단계를 바꿔 시트를 다시 마운트하기 직전·화면을 떠날 때 부른다.
+  const flushPendingSave = useCallback(() => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    if (pending) updateSpreadsheetData(pending.tabId, pending.data);
+  }, [updateSpreadsheetData]);
 
   // Zoom Logic (Wheel + Touch)
   useEffect(() => {
@@ -80,6 +98,7 @@ export function SpreadsheetBoard() {
         const zoomChange = Math.abs(e.deltaY) >= 50 
           ? -Math.sign(e.deltaY) * 10 // 일반 마우스 휠: 10%씩 조절
           : -e.deltaY * 0.5;          // 트랙패드 핀치 줌: 부드러운 조절
+        flushPendingSave();
         setZoom(z => Math.min(200, Math.max(50, Math.round(z + zoomChange))));
       } else {
         const target = e.target as HTMLElement;
@@ -129,6 +148,7 @@ export function SpreadsheetBoard() {
         );
         
         const ratio = currentDistance / initialPinchDistance;
+        flushPendingSave();
         setZoom(currentZoom => Math.min(200, Math.max(50, Math.round(currentZoom * ratio))));
         
         // Update distance for next move
@@ -154,28 +174,8 @@ export function SpreadsheetBoard() {
       document.removeEventListener('touchmove', handleTouchMove, { capture: true });
       document.removeEventListener('touchend', handleTouchEnd, { capture: true });
     };
-  }, []);
+  }, [flushPendingSave]);
 
-  // Dropdown Click-away Fix: By adding a global click listener that triggers a click on a non-toolbar area
-  // to force FortuneSheet to close its open dropdowns.
-  useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      // If clicking inside the fortune-sheet editable area or formula bar, it should naturally close,
-      // but sometimes the toolbar items stop propagation.
-      // We check if the click target is NOT a toolbar item.
-      const target = e.target as HTMLElement;
-      if (!target.closest('.fortune-toolbar-item')) {
-        // Dispatch a custom click to the fortune canvas to force close if needed
-        const canvas = document.querySelector('.fortune-workarea canvas');
-        if (canvas && e.target !== canvas) {
-           // We don't want to infinite loop, so only dispatch if necessary or just let native events handle it.
-           // However, for now, we just rely on the patch-package we did or the native behavior.
-        }
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, []);
 
   const defaultData = useMemo(() => [{
     name: 'Sheet1',
@@ -202,17 +202,13 @@ export function SpreadsheetBoard() {
 
   const handleOnChange = useCallback((updatedData: any) => {
     if (!activeTabId) return;
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      updateSpreadsheetData(activeTabId, updatedData);
-    }, 1500);
-  }, [activeTabId, updateSpreadsheetData]);
+    pendingSaveRef.current = { tabId: activeTabId, data: updatedData };
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(flushPendingSave, SHEET_SAVE_DELAY_MS);
+  }, [activeTabId, flushPendingSave]);
 
-  useEffect(() => {
-    return () => {
-      if (saveTimer) clearTimeout(saveTimer);
-    };
-  }, []);
+  // 탭 전환·잠금·화면 이동으로 사라질 때 예약된 편집을 버리지 않고 바로 저장한다.
+  useEffect(() => flushPendingSave, [flushPendingSave]);
 
   const handleImport = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -223,7 +219,14 @@ export function SpreadsheetBoard() {
         alert("파일을 읽을 수 없습니다. 올바른 .xlsx 파일인지 확인해 주세요.");
         return;
       }
+      // 가져온 시트가 대기 중이던 이전 편집 저장에 덮이지 않게 예약을 지운다.
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      pendingSaveRef.current = null;
       updateSpreadsheetData(activeTabId, exportJson.sheets);
+      setImportVersion(version => version + 1);
     });
     e.target.value = '';
   }, [activeTabId, updateSpreadsheetData]);
@@ -281,7 +284,8 @@ export function SpreadsheetBoard() {
 
     const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     const blob = new Blob([wbout], { type: 'application/octet-stream' });
-    saveAs(blob, `spreadsheet_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    // toISOString()은 UTC라 한국 시간 0~9시에는 전날 날짜가 된다. 로컬 날짜로 이름을 붙인다.
+    saveAs(blob, `spreadsheet_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
   }, [sheetData]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -311,9 +315,9 @@ export function SpreadsheetBoard() {
            <div className="flex gap-4 items-center">
              {/* Zoom Controls */}
              <div className="hidden md:flex items-center gap-1 bg-muted rounded-lg px-1.5 py-0.5 border border-border/60">
-               <Tooltip><TooltipTrigger onClick={() => setZoom(z => Math.max(50, z - 10))} className="p-0.5 hover:bg-card hover:shadow-sm rounded text-muted-foreground transition-colors"><ZoomOut className="w-3.5 h-3.5" /></TooltipTrigger><TooltipContent className="text-xs font-bold text-white bg-slate-800 border-none">축소</TooltipContent></Tooltip>
+               <Tooltip><TooltipTrigger onClick={() => { flushPendingSave(); setZoom(z => Math.max(50, z - 10)); }} className="p-0.5 hover:bg-card hover:shadow-sm rounded text-muted-foreground transition-colors"><ZoomOut className="w-3.5 h-3.5" /></TooltipTrigger><TooltipContent className="text-xs font-bold text-white bg-slate-800 border-none">축소</TooltipContent></Tooltip>
                <span className="text-[11px] font-bold w-9 text-center text-foreground tabular-nums">{zoom}%</span>
-               <Tooltip><TooltipTrigger onClick={() => setZoom(z => Math.min(200, z + 10))} className="p-0.5 hover:bg-card hover:shadow-sm rounded text-muted-foreground transition-colors"><ZoomIn className="w-3.5 h-3.5" /></TooltipTrigger><TooltipContent className="text-xs font-bold text-white bg-slate-800 border-none">확대</TooltipContent></Tooltip>
+               <Tooltip><TooltipTrigger onClick={() => { flushPendingSave(); setZoom(z => Math.min(200, z + 10)); }} className="p-0.5 hover:bg-card hover:shadow-sm rounded text-muted-foreground transition-colors"><ZoomIn className="w-3.5 h-3.5" /></TooltipTrigger><TooltipContent className="text-xs font-bold text-white bg-slate-800 border-none">확대</TooltipContent></Tooltip>
              </div>
              
              <div className="flex gap-2">
@@ -339,7 +343,7 @@ export function SpreadsheetBoard() {
         >
           <div className="fortune-sheet-wrapper w-full h-full relative">
             <Workbook 
-              key={`workbook-${zoom}`}
+              key={`workbook-${zoom}-${importVersion}`}
               ref={workbookRef}
               data={sheetData} 
               onChange={handleOnChange}

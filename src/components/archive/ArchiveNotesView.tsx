@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useArchiveStore } from '@/store/useArchiveStore';
 import { PinPadOverlay } from '@/components/archive/PinPadOverlay';
 import dynamic from 'next/dynamic';
@@ -224,7 +225,24 @@ export function ArchiveNotesView() {
 }
 
 function ArchiveNotesViewContent() {
-  const { tabs, activeTabId, setActiveTabId, fetchTabs, fetchItems, updateTab, deleteTab, reorderTabs, isPrefetched, loadError, itemLoadErrors, items, focusModeTabId, flushPendingUpdates } = useArchiveStore();
+  // 필요한 필드만 얕게 비교해 구독한다(다른 탭의 노트 변경 등으로 화면 전체가 다시 그려지지 않게).
+  const { tabs, activeTabId, setActiveTabId, fetchTabs, fetchItems, updateTab, deleteTab, reorderTabs, isPrefetched, loadError, itemLoadErrors, focusModeTabId, flushPendingUpdates } = useArchiveStore(useShallow(state => ({
+    tabs: state.tabs,
+    activeTabId: state.activeTabId,
+    setActiveTabId: state.setActiveTabId,
+    fetchTabs: state.fetchTabs,
+    fetchItems: state.fetchItems,
+    updateTab: state.updateTab,
+    deleteTab: state.deleteTab,
+    reorderTabs: state.reorderTabs,
+    isPrefetched: state.isPrefetched,
+    loadError: state.loadError,
+    itemLoadErrors: state.itemLoadErrors,
+    focusModeTabId: state.focusModeTabId,
+    flushPendingUpdates: state.flushPendingUpdates,
+  })));
+  // 활성 탭의 본문이 도착했는지만 본다(본문 내용 변경으로는 이 화면이 다시 그려지지 않음).
+  const hasActiveItems = useArchiveStore(state => (state.activeTabId ? state.items[state.activeTabId] !== undefined : false));
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isSynapseOpen, setIsSynapseOpen] = useState(false);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
@@ -264,7 +282,7 @@ function ArchiveNotesViewContent() {
   }, [activeTabId, fetchItems, flushPendingUpdates]);
 
   const boardError = activeTabId ? itemLoadErrors[activeTabId] : undefined;
-  const loadingBoard = !isPrefetched || (!!activeTabId && items[activeTabId] === undefined);
+  const loadingBoard = !isPrefetched || (!!activeTabId && !hasActiveItems);
 
   const handleAddNewTab = () => {
     setIsAddDialogOpen(true);
@@ -450,7 +468,7 @@ function ArchiveNotesViewContent() {
       </AnimatePresence>
 
       <AddNoteDialog isOpen={isAddDialogOpen} onClose={() => setIsAddDialogOpen(false)} />
-      <CommandPalette />
+      <CommandPalette onCreateTab={handleAddNewTab} />
     </>
   );
 }

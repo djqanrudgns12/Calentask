@@ -2,10 +2,12 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Database } from '@/types/supabase';
 import { 
-  getArchiveTabs, createArchiveTab, updateArchiveTab, deleteArchiveTab,
-  getArchiveNotes, createArchiveNote, updateArchiveNote, deleteArchiveNote 
+  getArchiveTabs, createArchiveTab, deleteArchiveTab,
+  getArchiveNotes, createArchiveNote, deleteArchiveNote 
 } from '@/app/actions/archive';
-import { fetchTabsDirect, fetchNotesDirect, fetchAllNotesDirect } from '@/lib/archive-queries';
+import { fetchTabsDirect, fetchNotesDirect, updateNoteDirect, updateTabDirect } from '@/lib/archive-queries';
+import { handleDeploymentSkew } from '@/lib/deploymentSkew';
+import { toast } from 'sonner';
 import type { ArchiveLockPhase } from '@/lib/archiveLockState';
 
 // Debounce timers for updateItem and updateTab to avoid flooding the server during typing
@@ -13,6 +15,12 @@ const updateTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 const tabUpdateTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 let tabsRequest: Promise<void> | undefined;
 const itemsRequests = new Map<string, Promise<boolean>>();
+// 생성 중인 노트. 생성(서버 액션)이 끝나기 전에 직접 저장(updateNoteDirect)이 먼저 도착하면 0행 갱신으로 첫 입력이 사라진다.
+const pendingNoteCreates = new Map<string, Promise<unknown>>();
+async function waitForNoteCreate(noteId: string) {
+  const pending = pendingNoteCreates.get(noteId);
+  if (pending) await pending.catch(() => undefined);
+}
 
 // 서버 조회 폴백도 제한 시간을 두어 연결이 멈춰도 재시도 화면으로 복구한다.
 async function withReadTimeout<T>(request: Promise<T>): Promise<T> {
@@ -45,7 +53,7 @@ export interface BoardItem {
 export type EditorViewMode = 'page' | 'wide';
 
 interface ArchiveState {
-  // Security
+  // Security (잠금 단계 전이는 src/lib/archiveLockState.ts의 resolveArchiveLockTransition이 정한다)
   lockPhase: ArchiveLockPhase;
   setLockPhase: (phase: ArchiveLockPhase) => void;
   isPinLocked: boolean;
@@ -58,7 +66,8 @@ interface ArchiveState {
   setActiveTabId: (id: string | null) => void;
   tabs: ArchiveTab[];
   fetchTabs: () => Promise<void>;
-  addTab: (tab: Partial<ArchiveTab>) => Promise<void>;
+  /** 성공하면 true. 실패하면 알림을 띄우고 false(호출부는 입력을 유지한다). */
+  addTab: (tab: Partial<ArchiveTab>) => Promise<boolean>;
   updateTab: (id: string, updates: Partial<ArchiveTab>) => Promise<void>;
   deleteTab: (id: string) => Promise<void>;
   reorderTabs: (newTabs: ArchiveTab[]) => Promise<void>;
@@ -91,7 +100,6 @@ interface ArchiveState {
   flushPendingUpdates: () => Promise<void>;
   
   isPrefetched: boolean;
-  prefetchArchive: () => Promise<void>;
 
   // 에디터 뷰 설정 (탭별 저장, localStorage 영속화)
   tabViewModes: Record<string, EditorViewMode>;
@@ -100,6 +108,19 @@ interface ArchiveState {
   // 집중 모드 (전역 일시 상태, 탭 전환 시 자동 해제, 비영속화)
   focusModeTabId: string | null;
   setFocusMode: (tabId: string | null) => void;
+}
+
+// ============================================================
+// 헬퍼: 저장 실패 알림 — 콘솔에만 남기면 사용자는 저장된 줄 안다(연속 실패는 10초에 한 번만 알림)
+// ============================================================
+let lastSaveErrorToastAt = 0;
+function reportSaveFailure(context: string, error: unknown) {
+  console.error(context, error);
+  if (handleDeploymentSkew(error)) return;
+  const now = Date.now();
+  if (now - lastSaveErrorToastAt < 10_000) return;
+  lastSaveErrorToastAt = now;
+  toast.error('변경 내용을 저장하지 못했습니다. 연결을 확인한 뒤 다시 편집하면 저장됩니다.');
 }
 
 // ============================================================
@@ -129,6 +150,80 @@ function hasPendingUpdatesForBoard(boardId: string): boolean {
   return Object.keys(updateTimers).some(k => k.startsWith(boardId + ':'));
 }
 
+// ============================================================
+// 영속 저장소(localStorage)
+// - persist는 set()마다 기록을 요청한다. 영속 대상 필드의 참조가 그대로면 직렬화 자체를 건너뛴다.
+// - 기록은 짧게 모아서 하고(PERSIST_WRITE_DELAY_MS), 페이지를 떠나거나 숨길 때는 즉시 쓴다.
+// - 용량 초과 시 기존 저장본을 지우지 않는다(스프레드시트의 유일한 사본일 수 있음). 사용자에게 한 번 알린다.
+// ============================================================
+type PersistedArchiveFields = Pick<ArchiveState, 'tabs' | 'activeTabId' | 'boardConfigs' | 'tabViewModes' | 'spreadsheetData'>;
+type PersistedArchiveValue = { state: PersistedArchiveFields; version?: number };
+
+const PERSIST_WRITE_DELAY_MS = 400;
+let lastPersistedValue: PersistedArchiveValue | null = null;
+let pendingPersist: { name: string; value: PersistedArchiveValue } | null = null;
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
+let quotaWarningShown = false;
+
+function isSamePersistedValue(a: PersistedArchiveValue | null, b: PersistedArchiveValue): boolean {
+  if (!a || a.version !== b.version) return false;
+  return a.state.tabs === b.state.tabs
+    && a.state.activeTabId === b.state.activeTabId
+    && a.state.boardConfigs === b.state.boardConfigs
+    && a.state.tabViewModes === b.state.tabViewModes
+    && a.state.spreadsheetData === b.state.spreadsheetData;
+}
+
+function writePendingPersist() {
+  if (persistTimer) { clearTimeout(persistTimer); persistTimer = undefined; }
+  const pending = pendingPersist;
+  pendingPersist = null;
+  if (!pending || typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(pending.name, JSON.stringify(pending.value));
+    lastPersistedValue = pending.value;
+  } catch (error) {
+    // 저장 실패 시 이전 저장본을 그대로 둔다. 다음 변경 때 다시 시도한다.
+    console.warn('[archive-store] localStorage 저장 실패:', error);
+    if (!quotaWarningShown) {
+      quotaWarningShown = true;
+      toast.error('브라우저 저장 공간이 부족해 아카이브 설정·스프레드시트 변경을 이 기기에 저장하지 못했습니다.');
+    }
+  }
+}
+
+const archivePersistStorage = {
+  getItem: (name: string) => {
+    try {
+      const str = localStorage.getItem(name);
+      const parsed = str ? JSON.parse(str) : null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name: string, value: PersistedArchiveValue) => {
+    if (isSamePersistedValue(pendingPersist?.value ?? lastPersistedValue, value)) return;
+    pendingPersist = { name, value };
+    if (!persistTimer) persistTimer = setTimeout(writePendingPersist, PERSIST_WRITE_DELAY_MS);
+  },
+  removeItem: (name: string) => {
+    try {
+      localStorage.removeItem(name);
+    } catch {
+      // 무시
+    }
+  },
+};
+
+if (typeof window !== 'undefined') {
+  // 탭을 닫거나 다른 앱으로 전환할 때 모아 둔 기록을 즉시 쓴다.
+  window.addEventListener('pagehide', writePendingPersist);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') writePendingPersist();
+  });
+}
+
 export const useArchiveStore = create<ArchiveState>()(
   persist(
     (set, get) => ({
@@ -147,62 +242,26 @@ export const useArchiveStore = create<ArchiveState>()(
   loadError: null,
   itemLoadErrors: {},
   
-  // ============================================================
-  // 전략 1+2+4: 직접 호출 + 병렬 프리패칭 + 일괄 로딩
-  // ============================================================
-  prefetchArchive: async () => {
-    await get().fetchTabs();
-    if (!get().isPrefetched) return;
-    
-    try {
-      const tabs = get().tabs;
-      
-      if (tabs.length > 0) {
-        // 전략 4: 모든 노트를 한 번의 쿼리로 일괄 로딩
-        const allNotes = await fetchAllNotesDirect();
-        if (allNotes) {
-          // tab_id별 그룹핑
-          const grouped: Record<string, BoardItem[]> = {};
-          for (const note of allNotes) {
-            const tabId = note.tab_id;
-            if (!grouped[tabId]) grouped[tabId] = [];
-            grouped[tabId].push(parseNoteToBoardItem(note));
-          }
-          // 각 그룹을 position 순으로 정렬
-          for (const key of Object.keys(grouped)) {
-            grouped[key].sort((a, b) => a.position - b.position);
-          }
-          
-          // Race condition 방어: 수정 중인 탭은 서버 데이터로 덮어쓰지 않음
-          const safeItems = { ...get().items };
-          for (const [tabId, items] of Object.entries(grouped)) {
-            if (!hasPendingUpdatesForBoard(tabId) && !itemsRequests.has(tabId)) {
-              safeItems[tabId] = items;
-            }
-          }
-          set({ items: safeItems });
-        }
-      } else {
-        set({ tabs, isPrefetched: true });
-      }
-    } catch (error) {
-      console.error('Failed to prefetch archive:', error);
-    }
-  },
-
   fetchTabs: async () => {
+    // 잠금을 풀기 전에는 노트를 불러오지 않는다(아카이브를 열지 않은 화면의 Realtime 재조회도 여기서 막힌다).
+    if (get().lockPhase !== 'unlocked') return;
     if (tabsRequest) return tabsRequest;
     const task = (async () => {
       set({ loadError: null });
+      // 활성 탭 ID는 localStorage에 남아 있으므로 탭 목록과 본문을 동시에 요청한다.
+      const rememberedTabId = get().activeTabId;
+      const earlyItems = rememberedTabId ? get().fetchItems(rememberedTabId) : undefined;
       try {
         let data = await fetchTabsDirect();
         if (!data) data = await withReadTimeout(getArchiveTabs());
         let newActiveTabId = get().activeTabId;
         if (!data.some(tab => tab.id === newActiveTabId)) newActiveTabId = data[0]?.id ?? null;
-        set({ tabs: data, activeTabId: newActiveTabId });
-        if (newActiveTabId && !await get().fetchItems(newActiveTabId)) throw new Error('노트 내용 조회 실패');
-        // 홈 사전 로딩 여부와 무관하게 직접 진입에서도 초기화를 완료한다.
-        set({ isPrefetched: true });
+        // 탭 바는 본문 결과와 무관하게 먼저 연다. 본문 실패는 그 탭에만 오류로 표시한다(itemLoadErrors).
+        set({ tabs: data, activeTabId: newActiveTabId, isPrefetched: true });
+        // 호출부(새로고침 등)가 본문까지 받은 뒤 끝나도록 활성 탭 본문 조회를 기다린다(실패는 위 오류 표시로 끝).
+        if (newActiveTabId) {
+          await (newActiveTabId === rememberedTabId && earlyItems ? earlyItems : get().fetchItems(newActiveTabId));
+        }
       } catch (error) {
         console.error('Failed to fetch tabs:', error);
         set({ loadError: '노트를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.' });
@@ -225,8 +284,11 @@ export const useArchiveStore = create<ArchiveState>()(
         tabs: [...state.tabs, created],
         activeTabId: created.id
       }));
+      return true;
     } catch (error) {
       console.error('Failed to create tab:', error);
+      if (!handleDeploymentSkew(error)) toast.error('새 노트를 만들지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.');
+      return false;
     }
   },
 
@@ -239,11 +301,11 @@ export const useArchiveStore = create<ArchiveState>()(
     // Debounced server sync
     if (tabUpdateTimers[id]) clearTimeout(tabUpdateTimers[id]);
     
-    tabUpdateTimers[id] = setTimeout(async () => {
+    const tabTimer = setTimeout(async () => {
       try {
         const updatedTab = get().tabs.find(t => t.id === id);
         if (updatedTab) {
-          await updateArchiveTab(id, {
+          await updateTabDirect(id, {
             name: updatedTab.name,
             icon: updatedTab.icon,
             position: updatedTab.position,
@@ -252,10 +314,12 @@ export const useArchiveStore = create<ArchiveState>()(
           });
         }
       } catch (error) {
-        console.error('Failed to update tab:', error);
+        reportSaveFailure('Failed to update tab:', error);
       }
-      delete tabUpdateTimers[id];
+      // 저장하는 동안 새 입력으로 다음 타이머가 걸렸으면 그 타이머는 남겨 둔다.
+      if (tabUpdateTimers[id] === tabTimer) delete tabUpdateTimers[id];
     }, 500);
+    tabUpdateTimers[id] = tabTimer;
   },
 
   deleteTab: async (id) => {
@@ -298,11 +362,11 @@ export const useArchiveStore = create<ArchiveState>()(
       // 서버에 변경된 순서 반영
       await Promise.all(
         reorderedTabs.map(tab => 
-          updateArchiveTab(tab.id, { position: tab.position })
+          updateTabDirect(tab.id, { position: tab.position })
         )
       );
     } catch (error) {
-      console.error('Failed to reorder tabs:', error);
+      reportSaveFailure('Failed to reorder tabs:', error);
       set({ tabs: prevTabs }); // 롤백
     }
   },
@@ -334,6 +398,7 @@ export const useArchiveStore = create<ArchiveState>()(
   })),
 
   fetchItems: async (boardId) => {
+    if (get().lockPhase !== 'unlocked') return false;
     const running = itemsRequests.get(boardId);
     if (running) return running;
     const task = (async () => {
@@ -381,7 +446,7 @@ export const useArchiveStore = create<ArchiveState>()(
     set(state => ({ items: { ...state.items, [boardId]: [...(state.items[boardId] || []), newItem] } }));
     
     try {
-      const created = await createArchiveNote({
+      const createRequest = createArchiveNote({
         id: tempId, // 생성한 UUID를 DB에 그대로 전달
         tab_id: boardId,
         tags: newItem.tags,
@@ -394,6 +459,8 @@ export const useArchiveStore = create<ArchiveState>()(
           data: newItem.data
         }
       });
+      pendingNoteCreates.set(tempId, createRequest);
+      const created = await createRequest.finally(() => { pendingNoteCreates.delete(tempId); });
       
       set(state => {
         const currentItems = state.items[boardId] || [];
@@ -436,11 +503,12 @@ export const useArchiveStore = create<ArchiveState>()(
     const timerKey = `${boardId}:${itemId}`;
     if (updateTimers[timerKey]) clearTimeout(updateTimers[timerKey]);
     
-    updateTimers[timerKey] = setTimeout(async () => {
+    const itemTimer = setTimeout(async () => {
       try {
+        await waitForNoteCreate(itemId);
         const updatedItem = get().items[boardId]?.find(i => i.id === itemId);
         if (updatedItem) {
-          await updateArchiveNote(itemId, {
+          await updateNoteDirect(itemId, {
             tags: updatedItem.tags,
             content_data: {
               title: updatedItem.title,
@@ -452,10 +520,12 @@ export const useArchiveStore = create<ArchiveState>()(
           });
         }
       } catch (error) {
-        console.error('Failed to update item:', error);
+        reportSaveFailure('Failed to update item:', error);
       }
-      delete updateTimers[timerKey];
+      // 저장하는 동안 새 입력으로 다음 타이머가 걸렸으면 그 타이머는 남겨 둔다.
+      if (updateTimers[timerKey] === itemTimer) delete updateTimers[timerKey];
     }, 500);
+    updateTimers[timerKey] = itemTimer;
   },
 
   deleteItem: async (boardId, itemId) => {
@@ -499,7 +569,8 @@ export const useArchiveStore = create<ArchiveState>()(
 
     try {
       for (const item of reordered) {
-        await updateArchiveNote(item.id, {
+        await waitForNoteCreate(item.id);
+        await updateNoteDirect(item.id, {
           content_data: {
             title: item.title,
             content: item.content,
@@ -510,7 +581,7 @@ export const useArchiveStore = create<ArchiveState>()(
         });
       }
     } catch (error) {
-      console.error('Failed to reorder items:', error);
+      reportSaveFailure('Failed to reorder items:', error);
       set({ items: prevItems });
     }
   },
@@ -523,13 +594,13 @@ export const useArchiveStore = create<ArchiveState>()(
       clearTimeout(tabUpdateTimers[id]);
       const updatedTab = get().tabs.find(t => t.id === id);
       if (updatedTab) {
-        promises.push(updateArchiveTab(id, {
+        promises.push(updateTabDirect(id, {
           name: updatedTab.name,
           icon: updatedTab.icon,
           position: updatedTab.position,
           is_secure: updatedTab.is_secure,
           board_type: updatedTab.board_type
-        }).catch(console.error).then(() => {}));
+        }).catch(error => reportSaveFailure('Failed to flush pending update:', error)));
       }
       delete tabUpdateTimers[id];
     }
@@ -538,19 +609,21 @@ export const useArchiveStore = create<ArchiveState>()(
     for (const key of Object.keys(updateTimers)) {
       clearTimeout(updateTimers[key]);
       const [boardId, itemId] = key.split(':');
-      const updatedItem = get().items[boardId]?.find(i => i.id === itemId);
-      if (updatedItem) {
-        promises.push(updateArchiveNote(itemId, {
-          tags: updatedItem.tags,
+      // 생성 요청이 끝나기를 기다리는 동안 내용이 더 바뀔 수 있으므로 기다린 뒤의 최신 값을 보낸다.
+      promises.push(waitForNoteCreate(itemId).then(() => {
+        const latestItem = get().items[boardId]?.find(i => i.id === itemId);
+        if (!latestItem) return;
+        return updateNoteDirect(itemId, {
+          tags: latestItem.tags,
           content_data: {
-            title: updatedItem.title,
-            content: updatedItem.content,
-            status: updatedItem.status,
-            position: updatedItem.position,
-            data: updatedItem.data
+            title: latestItem.title,
+            content: latestItem.content,
+            status: latestItem.status,
+            position: latestItem.position,
+            data: latestItem.data
           }
-        }).catch(console.error).then(() => {}));
-      }
+        });
+      }).catch(error => reportSaveFailure('Failed to flush pending update:', error)));
       delete updateTimers[key];
     }
     
@@ -578,38 +651,8 @@ export const useArchiveStore = create<ArchiveState>()(
         isPrefetched: false, // 매 로드마다 서버에서 노트를 새로 가져오도록 강제
         items: {},           // 캐시된 노트 데이터 무시 → 서버 데이터만 사용
       }),
-      // localStorage 용량 초과 시 graceful 처리
-      storage: {
-        getItem: (name) => {
-          try {
-            const str = localStorage.getItem(name);
-            return str ? JSON.parse(str) : null;
-          } catch {
-            return null;
-          }
-        },
-        setItem: (name, value) => {
-          try {
-            localStorage.setItem(name, JSON.stringify(value));
-          } catch (e) {
-            // QuotaExceededError 등: 캐시 저장 실패해도 앱은 정상 작동
-            console.warn('[archive-store] localStorage save failed, clearing old cache:', e);
-            try {
-              localStorage.removeItem(name);
-              localStorage.setItem(name, JSON.stringify(value));
-            } catch {
-              // 완전히 실패해도 무시 — 캐시 없이 서버만 사용
-            }
-          }
-        },
-        removeItem: (name) => {
-          try {
-            localStorage.removeItem(name);
-          } catch {
-            // 무시
-          }
-        },
-      },
+      // localStorage 기록: 바뀐 항목이 없으면 건너뛰고, 잦은 기록은 모아서 쓴다(노트 타이핑마다 시트 전체를 직렬화하지 않음).
+      storage: archivePersistStorage,
     }
   )
 );

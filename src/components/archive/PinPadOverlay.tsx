@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useArchiveStore } from '@/store/useArchiveStore';
-import { useSecurityPinStatus, useSetupSecurityPin, useVerifyPin, useVerifySecurityAnswer } from '@/hooks/useSecurityQueries';
+import { useSecurityPinStatus, useSetupSecurityPin, useVerifySecurityAnswer } from '@/hooks/useSecurityQueries';
 import { useAutoLock } from '@/hooks/useAutoLock';
 import { Lock, Delete, ShieldAlert, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -17,6 +17,7 @@ import {
   withPinVerifyTimeout,
   type PinPadMode,
 } from '@/lib/archiveLockState';
+import { ArchiveUnlockError, verifyArchivePin } from '@/lib/archiveUnlock';
 
 const PRESET_QUESTIONS = [
   "졸업한 초등학교 이름은?",
@@ -56,7 +57,6 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
   } = useSecurityPinStatus();
 
   const setupMutation = useSetupSecurityPin();
-  const verifyPinMutation = useVerifyPin();
   const verifyAnswerMutation = useVerifySecurityAnswer();
 
   // 30분 방치 자동 잠금: PIN 설정이 정상 확인된 사용자만 활성화
@@ -165,20 +165,16 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
 
     try {
       const hashedPin = await hashText(inputPin);
-      const result = await withPinVerifyTimeout(
-        verifyPinMutation.mutateAsync(hashedPin),
-        PIN_VERIFY_TIMEOUT_MS,
-      );
+      // 서버 액션은 클라이언트에서 한 줄로 처리되어 다른 조회가 밀리면 PIN 확인도 기다렸다.
+      // 대기열 밖 Route Handler로 확인하고, 제한 시간(8초)이 지나면 요청을 실제로 끊는다.
+      const matched = await verifyArchivePin(hashedPin);
 
       if (!isMountedRef.current || verifySeqRef.current !== seq) return;
 
-      if (result.success) {
+      if (matched) {
         setLockPhase('unlocked');
         setPin('');
         setAttempts(0);
-      } else if (result.error) {
-        toast.error('보안 확인 중 오류가 발생했습니다. 다시 입력해 주세요.');
-        setPin('');
       } else {
         const newAttempts = attempts + 1;
         setAttempts(newAttempts);
@@ -193,9 +189,11 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
       if (!isMountedRef.current || verifySeqRef.current !== seq) return;
       console.error('handleVerifyPin error:', err);
       const message =
-        err instanceof Error && err.message === 'PIN_VERIFY_TIMEOUT'
-          ? '응답 시간이 초과되었습니다. 다시 입력해 주세요.'
-          : '확인 중 연결이 끊겼습니다. 다시 입력해 주세요.';
+        err instanceof ArchiveUnlockError
+          ? err.message
+          : err instanceof Error && err.message === 'CRYPTO_UNAVAILABLE'
+            ? '보안 연결(HTTPS)에서만 2차 비밀번호를 확인할 수 있습니다.'
+            : '확인 중 연결이 끊겼습니다. 다시 입력해 주세요.';
       toast.error(message);
       setPin('');
     } finally {
@@ -204,7 +202,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
         setIsProcessing(false);
       }
     }
-  }, [lockoutTime, verifyPinMutation, setLockPhase, attempts, triggerError]);
+  }, [lockoutTime, setLockPhase, attempts, triggerError]);
 
   const handleKeyPress = useCallback((num: string) => {
     // Add haptic feedback for mobile devices

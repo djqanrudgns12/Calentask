@@ -5,6 +5,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 
 // Supabase 파일 업로드 헬퍼
 const uploadImageToSupabase = async (file: File): Promise<{ url: string, path: string } | null> => {
@@ -14,13 +15,19 @@ const uploadImageToSupabase = async (file: File): Promise<{ url: string, path: s
   const fileName = `doc_${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
   const filePath = `doc_images/${fileName}`;
 
-  const { error } = await supabase.storage.from('archive_media').upload(filePath, file);
-  if (error) {
+  try {
+    const { error } = await supabase.storage.from('archive_media').upload(filePath, file);
+    if (error) {
+      console.error('Error uploading image:', error);
+      return null;
+    }
+    const { data } = supabase.storage.from('archive_media').getPublicUrl(filePath);
+    return { url: data.publicUrl, path: filePath };
+  } catch (error) {
+    // 오프라인 등으로 업로드 자체가 거부되어도 호출부가 스피너를 정리할 수 있게 null로 돌려준다.
     console.error('Error uploading image:', error);
     return null;
   }
-  const { data } = supabase.storage.from('archive_media').getPublicUrl(filePath);
-  return { url: data.publicUrl, path: filePath };
 };
 
 const ImageComponent = (props: any) => {
@@ -28,6 +35,9 @@ const ImageComponent = (props: any) => {
   const [inputUrl, setInputUrl] = useState(src || '');
   const [isEditing, setIsEditing] = useState(!src);
   const [isUploading, setIsUploading] = useState(false);
+  // 크기 조절 중 노드가 사라지면(탭 전환·삭제) document 리스너가 남지 않도록 해제 함수를 보관한다.
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => { resizeCleanupRef.current?.(); }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   // 리사이즈 관련 상태
@@ -53,12 +63,17 @@ const ImageComponent = (props: any) => {
     if (!file) return;
     
     setIsUploading(true);
-    const result = await uploadImageToSupabase(file);
-    setIsUploading(false);
-    
-    if (result) {
-      props.updateAttributes({ src: result.url, path: result.path });
-      setIsEditing(false);
+    try {
+      const result = await uploadImageToSupabase(file);
+      if (result) {
+        props.updateAttributes({ src: result.url, path: result.path });
+        setIsEditing(false);
+      } else {
+        toast.error('이미지를 올리지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.');
+      }
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
     }
   };
 
@@ -132,10 +147,15 @@ const ImageComponent = (props: any) => {
       if (direction.includes('n') || direction.includes('s') || direction.length === 2) setCurrentHeight(newHeight);
     };
 
-    const handlePointerUp = () => {
-      setIsResizing(false);
+    const removeListeners = () => {
       document.removeEventListener('pointermove', handlePointerMove);
       document.removeEventListener('pointerup', handlePointerUp);
+      if (resizeCleanupRef.current === removeListeners) resizeCleanupRef.current = null;
+    };
+
+    const handlePointerUp = () => {
+      setIsResizing(false);
+      removeListeners();
       // 최종 크기 저장
       if (imageRef.current) {
         props.updateAttributes({ 
@@ -145,6 +165,8 @@ const ImageComponent = (props: any) => {
       }
     };
 
+    resizeCleanupRef.current?.();
+    resizeCleanupRef.current = removeListeners;
     document.addEventListener('pointermove', handlePointerMove);
     document.addEventListener('pointerup', handlePointerUp);
   };

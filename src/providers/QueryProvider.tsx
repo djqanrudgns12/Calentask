@@ -1,13 +1,17 @@
 'use client'
 
-import { QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { MutationCache, QueryCache, QueryClientProvider } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { AppQueryClient } from '@/lib/queryDependencies'
+import { handleDeploymentSkew } from '@/lib/deploymentSkew'
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
       new AppQueryClient({
+        // 배포 직후 열려 있던 탭은 이전 빌드의 서버 액션 ID로 호출해 실패한다. 이때는 새로고침 안내를 한 번 띄운다.
+        queryCache: new QueryCache({ onError: error => { handleDeploymentSkew(error) } }),
+        mutationCache: new MutationCache({ onError: error => { handleDeploymentSkew(error) } }),
         defaultOptions: {
           queries: {
             staleTime: 60 * 1000, // 1 minute
@@ -19,6 +23,13 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
         },
       })
   )
+
+  // React Query 밖(스토어 등)에서 처리되지 않은 서버 액션 실패도 같은 안내로 받는다.
+  useEffect(() => {
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => { handleDeploymentSkew(event.reason) }
+    window.addEventListener('unhandledrejection', onUnhandledRejection)
+    return () => window.removeEventListener('unhandledrejection', onUnhandledRejection)
+  }, [])
 
   return (
     <QueryClientProvider client={queryClient}>

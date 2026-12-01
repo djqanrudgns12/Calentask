@@ -182,16 +182,6 @@ export function DocumentBoard() {
   const [pageCount, setPageCount] = useState(1);
   const pageContainerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!pageContainerRef.current) return;
-    const observer = new ResizeObserver((entries) => {
-      const el = entries[0].target as HTMLElement;
-      // 1056 is the height of an A4 page
-      setPageCount(Math.max(1, Math.ceil(el.offsetHeight / 1056)));
-    });
-    observer.observe(pageContainerRef.current);
-    return () => observer.disconnect();
-  }, []);
 
   // Dropdown states
   const [showFontFamily, setShowFontFamily] = useState(false);
@@ -370,22 +360,40 @@ export function DocumentBoard() {
     },
   });
 
+  // 문서·에디터가 준비되기 전에는 컨테이너가 그려지지 않는다(return null). 준비된 뒤에 관찰을 붙여야 쪽수가 1로 고정되지 않는다.
+  useEffect(() => {
+    if (!pageContainerRef.current) return;
+    const observer = new ResizeObserver((entries) => {
+      const el = entries[0].target as HTMLElement;
+      // 1056 is the height of an A4 page
+      setPageCount(Math.max(1, Math.ceil(el.offsetHeight / 1056)));
+    });
+    observer.observe(pageContainerRef.current);
+    return () => observer.disconnect();
+  }, [docItem?.id, editor]);
+
   const initializedDocId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!editor || !docItem) return;
+    const targetDocId = docItem.id;
+    let initTimer: ReturnType<typeof setTimeout> | undefined;
+    let syncTimer: ReturnType<typeof setTimeout> | undefined;
     
     // Force sync if docItem changes (hydration or tab switch)
-    if (initializedDocId.current !== docItem.id) {
-      initializedDocId.current = docItem.id;
+    if (initializedDocId.current !== targetDocId) {
+      initializedDocId.current = targetDocId;
       // We use a small timeout to ensure Tiptap has fully initialized its schema
-      setTimeout(() => {
-        if (!editor.isDestroyed) {
+      initTimer = setTimeout(() => {
+        initTimer = undefined;
+        // 그사이 다른 문서로 바뀌었으면 이전 문서 내용을 새 문서 에디터에 넣지 않는다.
+        if (!editor.isDestroyed && initializedDocId.current === targetDocId) {
           editor.commands.setContent(getValidContent(), { emitUpdate: false });
         }
       }, 50);
-    } else {
+    } else if (!editor.isFocused) {
       // Handle background sync updates (where docItem ID is the same, but content changed from server)
+      // 입력 중(포커스)에는 비교 자체를 하지 않는다(키 입력마다 전체 JSON을 두 번 직렬화하지 않게).
       const storeJson = JSON.stringify(docItem.data?.contentJSON || {});
       const editorJson = JSON.stringify(editor.getJSON());
       
@@ -393,14 +401,23 @@ export function DocumentBoard() {
       const editorText = editor.getText() || '';
 
       // If store JSON differs from editor JSON (or text differs for raw text), and it's not a local update
-      if (!editor.isFocused && storeJson !== editorJson && (storeJson !== '{}' || storeText !== editorText)) {
-        setTimeout(() => {
-          if (!editor.isDestroyed) {
+      if (storeJson !== editorJson && (storeJson !== '{}' || storeText !== editorText)) {
+        syncTimer = setTimeout(() => {
+          if (!editor.isDestroyed && !editor.isFocused && initializedDocId.current === targetDocId) {
             editor.commands.setContent(getValidContent(), { emitUpdate: false });
           }
         }, 10);
       }
     }
+
+    return () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      if (initTimer) {
+        clearTimeout(initTimer);
+        // 초기 내용 적용 전에 다시 실행되면 다음 실행에서 다시 초기화한다.
+        if (initializedDocId.current === targetDocId) initializedDocId.current = null;
+      }
+    };
   }, [editor, docItem?.id, docItem?.data?.contentJSON, docItem?.content]);
 
   if (!docItem || !editor) return null;

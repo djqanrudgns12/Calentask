@@ -68,13 +68,14 @@ export async function deleteArchiveTab(id: string) {
 
   const now = new Date().toISOString();
 
-  // 하위 노트도 함께 소프트 삭제
-  await supabase
+  // 하위 노트도 함께 소프트 삭제(탭과 같은 시각을 써서, 복구 때 함께 지운 노트만 되살린다)
+  const { error: notesError } = await supabase
     .from('notes')
     .update({ deleted_at: now })
     .eq('tab_id', id)
     .eq('user_id', user.id)
     .is('deleted_at', null);
+  if (notesError) throw notesError;
 
   // 탭 소프트 삭제
   const { error } = await supabase
@@ -178,7 +179,9 @@ export async function getDeletedArchiveNotes() {
     .from('notes')
     .select('*, archive_tabs!inner(name, board_type, deleted_at)')
     .eq('user_id', user.id)
-    .not('deleted_at', 'is', null);
+    .not('deleted_at', 'is', null)
+    // 탭째 삭제된 노트는 탭 항목으로만 보여 준다(같은 노트가 휴지통에 두 번 나오지 않게).
+    .is('archive_tabs.deleted_at', null);
 
   if (error) throw error;
   return data;
@@ -190,12 +193,25 @@ export async function restoreArchiveTab(id: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
 
-  // 하위 노트 복구
-  await supabase
-    .from('notes')
-    .update({ deleted_at: null })
-    .eq('tab_id', id)
-    .eq('user_id', user.id);
+  // 하위 노트 복구: 탭과 함께 삭제된 노트만 되살린다(그 전에 따로 지운 노트는 휴지통에 남긴다).
+  const { data: tab, error: tabError } = await supabase
+    .from('archive_tabs')
+    .select('deleted_at')
+    .eq('id', id)
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (tabError) throw tabError;
+  if (!tab) throw new Error('복구할 탭을 찾지 못했습니다.');
+
+  if (tab.deleted_at) {
+    const { error: notesError } = await supabase
+      .from('notes')
+      .update({ deleted_at: null })
+      .eq('tab_id', id)
+      .eq('user_id', user.id)
+      .eq('deleted_at', tab.deleted_at);
+    if (notesError) throw notesError;
+  }
 
   // 탭 복구
   const { error } = await supabase

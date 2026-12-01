@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { NotebookPen, FileText, ArrowRight } from 'lucide-react'
+import { NotebookPen, FileText, ArrowRight, Lock } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useArchiveStore, BoardItem } from '@/store/useArchiveStore'
 import { useCalendarStore } from '@/store/useCalendarStore'
@@ -9,10 +9,19 @@ import { formatDistanceToNow } from 'date-fns'
 import { ko } from 'date-fns/locale'
 import { useQuery } from '@tanstack/react-query'
 import { fetchRecentNotesDirect } from '@/lib/archive-queries'
+import { useSecurityPinStatus } from '@/hooks/useSecurityQueries'
 
 export function RecentNotes() {
-  const { tabs, items, setActiveTabId } = useArchiveStore()
+  const tabs = useArchiveStore(s => s.tabs)
+  const items = useArchiveStore(s => s.items)
+  const setActiveTabId = useArchiveStore(s => s.setActiveTabId)
+  const lockPhase = useArchiveStore(s => s.lockPhase)
   const setViewMode = useCalendarStore(s => s.setViewMode)
+
+  // 2차 비밀번호를 쓰는 사용자는 아카이브에서 잠금을 풀기 전까지 홈에서도 노트를 불러오거나 보여 주지 않는다.
+  // 상태를 확인하지 못했을 때도 잠긴 것으로 본다(fail-closed).
+  const { data: pinStatus, isLoading: isPinStatusLoading, isError: isPinStatusError } = useSecurityPinStatus()
+  const isLockedByPin = isPinStatusLoading || isPinStatusError || (!!pinStatus?.isSetup && lockPhase !== 'unlocked')
 
   // 모든 탭의 아이템을 수집하여 수정일 기준 내림차순 정렬
   const cachedRecentNotes = useMemo(() => {
@@ -38,8 +47,9 @@ export function RecentNotes() {
     queryKey: ['recent-archive-notes'],
     queryFn: fetchRecentNotesDirect,
     staleTime: 5 * 60 * 1000,
+    enabled: !isLockedByPin,
   })
-  const recentNotes = recentNotesQuery.data ?? cachedRecentNotes
+  const recentNotes = isLockedByPin ? [] : (recentNotesQuery.data ?? cachedRecentNotes)
 
   const handleNoteClick = (tabId: string) => {
     setActiveTabId(tabId)
@@ -69,7 +79,7 @@ export function RecentNotes() {
           <div>
             <h2 className="text-base font-extrabold text-foreground tracking-tight">최근 노트</h2>
             <p className="text-xs text-muted-foreground font-medium">
-              {recentNotes.length > 0 ? '최근 수정한 노트' : '작성된 노트 없음'}
+              {isLockedByPin ? '잠긴 노트' : recentNotes.length > 0 ? '최근 수정한 노트' : '작성된 노트 없음'}
             </p>
           </div>
         </div>
@@ -86,7 +96,24 @@ export function RecentNotes() {
 
       {/* 노트 리스트 */}
       <div className="px-5 pb-5 space-y-2">
-        {recentNotes.length === 0 ? (
+        {isLockedByPin ? (
+          <div className="flex flex-col items-center justify-center py-8 text-center">
+            <div className="w-12 h-12 bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl flex items-center justify-center mb-3 shadow-inner border border-amber-100/50">
+              <Lock className="w-5 h-5 text-amber-300" />
+            </div>
+            <p className="text-sm font-bold text-muted-foreground">
+              {isPinStatusLoading ? '노트를 확인하는 중이에요' : '2차 비밀번호로 잠겨 있어요'}
+            </p>
+            {!isPinStatusLoading && (
+              <button
+                onClick={handleViewAll}
+                className="mt-3 px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-lg shadow-amber-500/20 transition-all hover:scale-105"
+              >
+                노트 열기
+              </button>
+            )}
+          </div>
+        ) : recentNotes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <div className="w-12 h-12 bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl flex items-center justify-center mb-3 shadow-inner border border-amber-100/50">
               <FileText className="w-5 h-5 text-amber-300" />

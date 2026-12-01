@@ -8,14 +8,18 @@ import { useCalendarStore } from '@/store/useCalendarStore'
 
 export function useGlobalShortcuts() {
   const router = useRouter()
-  const { toggleShortcutsModal, closeShortcutsModal } = useGlobalUIStore()
-  const { isPinLocked } = useArchiveStore()
+  // 필요한 값만 구독한다(루트 레이아웃에 상주하므로 노트 입력마다 다시 그리지 않게).
+  const toggleShortcutsModal = useGlobalUIStore(s => s.toggleShortcutsModal)
+  const closeShortcutsModal = useGlobalUIStore(s => s.closeShortcutsModal)
+  const isPinLocked = useArchiveStore(s => s.isPinLocked)
   const openAddEvent = useCalendarStore(s => s.openAddEvent)
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // 1. Block shortcuts if security PIN is locked AND we are on a protected route
-      const isProtectedRoute = window.location.pathname.startsWith('/archive') || window.location.pathname.startsWith('/profile')
+      // SPA 아카이브는 '/' 경로에서 viewMode로 열리므로 경로만 보면 잠금 중 단축키가 새어 나간다.
+      const isSpaArchive = window.location.pathname === '/' && useCalendarStore.getState().viewMode === 'archive_notes'
+      const isProtectedRoute = isSpaArchive || window.location.pathname.startsWith('/archive') || window.location.pathname.startsWith('/profile')
       
       if (isPinLocked && isProtectedRoute) {
         // Except Escape to close any modals if somehow open
@@ -53,6 +57,8 @@ export function useGlobalShortcuts() {
             break
           
           case 'n':
+            // 아카이브 노트 보기에서는 Cmd+N이 '새 노트'다(ArchiveNotesView가 처리). 일정 추가 창을 함께 열지 않는다.
+            if (isSpaArchive) break
             e.preventDefault()
             // Depending on current route, we might do different things.
             // For now, if we are in calendar, open Add Event.

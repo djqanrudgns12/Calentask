@@ -6,12 +6,16 @@ import { Upload, X, Maximize2, Image as ImageIcon, Trash2, Heart, Search, Downlo
 import { useArchiveStore } from '@/store/useArchiveStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
+import { toast } from 'sonner';
 
 const EMPTY_ARRAY: any[] = [];
 
 export function MasonryBoard() {
-  const { activeTabId, items: storeItems, updateItem, addItem, deleteItem } = useArchiveStore();
-  const items = activeTabId ? (storeItems[activeTabId] || EMPTY_ARRAY) : EMPTY_ARRAY;
+  const activeTabId = useArchiveStore(state => state.activeTabId);
+  const items = useArchiveStore(state => (state.activeTabId ? (state.items[state.activeTabId] || EMPTY_ARRAY) : EMPTY_ARRAY));
+  const updateItem = useArchiveStore(state => state.updateItem);
+  const addItem = useArchiveStore(state => state.addItem);
+  const deleteItem = useArchiveStore(state => state.deleteItem);
   
   const [isUploading, setIsUploading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -30,47 +34,60 @@ export function MasonryBoard() {
   // Supabase Storage로 파일 업로드 후 public URL 저장
   const processFiles = async (files: FileList | null) => {
     if (!files || !activeTabId) return;
+    const targetTabId = activeTabId;
     setIsUploading(true);
-    
-    const supabase = createClient();
+    let failedCount = 0;
 
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith('image/')) continue;
-      
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
-      const filePath = `${activeTabId}/${fileName}`;
+    // 업로드 중 예외가 나도 오버레이가 남지 않게 finally에서 항상 정리하고, 실패는 알린다.
+    try {
+      const supabase = createClient();
 
-      const { data, error } = await supabase.storage
-        .from('archive_media')
-        .upload(filePath, file);
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith('image/')) continue;
 
-      if (error) {
-        console.error('Error uploading image:', error);
-        continue;
-      }
+        try {
+          const fileExt = file.name.split('.').pop();
+          const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
+          const filePath = `${targetTabId}/${fileName}`;
 
-      const { data: { publicUrl } } = supabase.storage
-        .from('archive_media')
-        .getPublicUrl(filePath);
+          const { error } = await supabase.storage
+            .from('archive_media')
+            .upload(filePath, file);
 
-      addItem(activeTabId, {
-        title: file.name.split('.')[0],
-        data: {
-          image: publicUrl,
-          likes: 0,
-          originalName: file.name
+          if (error) {
+            console.error('Error uploading image:', error);
+            failedCount += 1;
+            continue;
+          }
+
+          const { data: { publicUrl } } = supabase.storage
+            .from('archive_media')
+            .getPublicUrl(filePath);
+
+          void addItem(targetTabId, {
+            title: file.name.split('.')[0],
+            data: {
+              image: publicUrl,
+              likes: 0,
+              originalName: file.name
+            }
+          });
+        } catch (error) {
+          console.error('Error uploading image:', error);
+          failedCount += 1;
         }
-      });
+      }
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setIsUploading(false);
+      if (failedCount > 0) toast.error(`이미지 ${failedCount}개를 올리지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.`);
     }
-    
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    setIsUploading(false);
   };
 
   const handleDownload = async (imageUrl: string, fileName: string) => {
     try {
       const response = await fetch(imageUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -82,6 +99,7 @@ export function MasonryBoard() {
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Error downloading image:', error);
+      toast.error('이미지를 내려받지 못했습니다.');
     }
   };
 

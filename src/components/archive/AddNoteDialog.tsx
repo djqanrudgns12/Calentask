@@ -21,18 +21,24 @@ export function AddNoteDialog({ isOpen, onClose }: { isOpen: boolean; onClose: (
   const [name, setName] = useState('');
   const [selectedType, setSelectedType] = useState('list');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { addTab } = useArchiveStore();
+  const addTab = useArchiveStore(state => state.addTab);
 
   const handleAdd = async () => {
     if (!name.trim() || isSubmitting) return;
     setIsSubmitting(true);
-    
-    await addTab({ 
-      name: name.trim(), 
-      board_type: selectedType, 
-    });
-    
-    setIsSubmitting(false);
+
+    let created = false;
+    try {
+      created = await addTab({
+        name: name.trim(),
+        board_type: selectedType,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+
+    // 만들지 못했으면 대화상자와 입력을 그대로 둔다(스토어가 오류를 알린다).
+    if (!created) return;
     onClose();
     setName('');
     setSelectedType('list');
