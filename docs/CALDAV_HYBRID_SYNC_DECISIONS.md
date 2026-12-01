@@ -60,6 +60,121 @@
 
 ## 4. 실측 결과 기록
 
-- **상태**: **미실측** (스크립트 및 Aside 보안 설정 페이지 준비 완료, 사용자 실측 대기 중)
-- **판정**: 미정 (`GO` / `NO-GO`는 `POC SUMMARY` 확인 후 결정)
-- **요약 JSON**: _(실측 완료 후 비밀·개인정보 없는 `POC SUMMARY` 블록만 이 섹션에 기록한 뒤 세부 로직 보완 계획을 수립한다.)_
+- **상태**: **실측 완료** (2026-12-01, `--write` 모드)
+- **판정**: **GO** *(채택 가능 · 아래 네이버 서버 특이점 2건 본 설계 반영 필수)*
+
+### 4.1 확인된 핵심 성과
+
+1. **자동 탐색 성공**: `/` → `/principals/users/<NAVER_ID>/` → `/caldav/<NAVER_ID>/calendar/` (인증 포맷: `shortId`)
+2. **멀티 캘린더 및 변경 감지 지원**: 캘린더 3개(이 중 `VEVENT` 쓰기 가능 2개) 식별, `CS:getctag`·`DAV:sync-token`·RFC 6578 `REPORT sync-collection`(207 + 토큰 반환) 모두 지원
+3. **쓰기 왕복 100% 성공**: `PUT 201` (`If-None-Match: *`) → `GET 200` (한글 `SUMMARY`, `TZID=Asia/Seoul`, `X-CALENTASK-ID` 모두 보존) → `PUT 200` 수정 → `DELETE 204` → `GET 404` 삭제 확인 완료
+4. **성능 및 안정성 우수**: 11회 요청 평균 `152ms` / 최대 `525ms`, `403`·`429` 차단 0건
+
+### 4.2 실측으로 발견한 네이버 서버 특이점 2건 (본 설계 반영 필수)
+
+1. **`GET`/`PUT` 응답 헤더에 `ETag` 미반환 + `If-Match` 불일치 시 `500` 반환** (`getEtagPresent: false`, `staleEtagPutStatus: 500`)
+   - `PUT`/`DELETE`에 무작정 `If-Match` 헤더를 붙이면 500 오류 위험이 있다.
+   - ETag는 `PROPFIND`/`REPORT`의 `<D:getetag>`에서 수집하되, 충돌 방어는 **`CTag`/`sync-token` 선행 체크 + `content_updated_at`/`content_hash`/`SEQUENCE` 기반 낙관적 병합**으로 처리한다.
+2. **초기 동기화 시 `sync-collection` 단독 의존 금지** (`syncCollectionItemCount: 0`)
+   - 빈 `sync-token` 요청에서 항목 수 `0`이 관측되었다(빈 캘린더이거나 초기 토큰만 발급하는 서버 구현 가능성).
+   - 초기 시드는 반드시 `REPORT calendar-query`(기간 창) + `sync-token`/`ctag` 확보로 수행하고, 증분 단계부터 `sync-collection`을 사용한다.
+
+### 4.3 실측 요약 JSON (`POC SUMMARY`)
+
+<details>
+<summary>POC SUMMARY 원본 보기 (2026-12-01 --write)</summary>
+
+```json
+{
+  "mode": "write",
+  "origin": "https://caldav.calendar.naver.com",
+  "authFormatAccepted": "shortId",
+  "discovery": {
+    "principalFound": true,
+    "principalEndpointUsed": "/",
+    "principalPath": "/principals/users/<NAVER_ID>/",
+    "calendarHomeSetFound": true,
+    "calendarHomeSetPath": "/caldav/<NAVER_ID>/calendar/",
+    "calendarCount": 3,
+    "veventCalendarCount": 2,
+    "calendars": [
+      {
+        "alias": "calendar_1",
+        "supportsVevent": true,
+        "hasPrivilegeSet": true,
+        "canWrite": true,
+        "hasCtag": true,
+        "hasPropfindSyncToken": true
+      },
+      {
+        "alias": "calendar_2",
+        "supportsVevent": true,
+        "hasPrivilegeSet": true,
+        "canWrite": true,
+        "hasCtag": true,
+        "hasPropfindSyncToken": true
+      },
+      {
+        "alias": "calendar_3",
+        "supportsVevent": false,
+        "hasPrivilegeSet": true,
+        "canWrite": true,
+        "hasCtag": true,
+        "hasPropfindSyncToken": true
+      }
+    ]
+  },
+  "changeDetection": {
+    "targetCalendarAlias": "calendar_1",
+    "hasCtag": true,
+    "propfindSyncTokenPresent": true,
+    "syncCollectionStatus": 207,
+    "syncCollectionSupported": true,
+    "syncCollectionTokenReturned": true,
+    "syncCollectionItemCount": 0
+  },
+  "readQuery": {
+    "calendarQueryStatus": 207,
+    "calendarQuery7dSupported": true,
+    "calendarQuery7dEtagCount": 0
+  },
+  "writeRoundTrip": {
+    "attempted": true,
+    "targetCalendarAlias": "calendar_1",
+    "createStatus": 201,
+    "createdWithIfNoneMatch": true,
+    "getStatus": 200,
+    "getEtagPresent": false,
+    "preservedKoreanSummary": true,
+    "preservedAsiaSeoulTz": true,
+    "preservedXCalentaskId": true,
+    "staleEtagPutStatus": 500,
+    "ifMatchRejectsStaleEtag412": false,
+    "updateStatus": 200,
+    "updateSucceeded": true,
+    "etagChangedAfterUpdate": false,
+    "deleteStatus": 204,
+    "deleteVerifyGetStatus": 404,
+    "deletedVerified": true,
+    "error": null
+  },
+  "stability": {
+    "requestsCount": 11,
+    "avgLatencyMs": 152,
+    "maxLatencyMs": 525,
+    "httpStatuses": {
+      "200": 3,
+      "201": 1,
+      "204": 1,
+      "207": 4,
+      "404": 1,
+      "500": 1
+    },
+    "rateLimited429": false,
+    "blocked403": false
+  },
+  "fatalError": null
+}
+```
+
+</details>
