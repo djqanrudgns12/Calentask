@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 const NEIS_BASE = 'https://open.neis.go.kr/hub'
-// 환경변수 미설정 배포에서도 무중단이도록 기존 키를 fallback으로 유지 (서버 전용 — 클라이언트 번들에 노출되지 않음)
-const API_KEY = process.env.NEIS_API_KEY || '07f9fb76f9724f199ade78f4f9a1cde1'
-
+// 키는 서버 환경 변수로만 받는다(예전 하드코딩 대체 키는 공개 저장소에 노출되어 폐기 — 2026-12-02).
 const ALLOWED_ENDPOINTS = new Set(['schoolInfo', 'mealServiceDietInfo'])
 const ALLOWED_PARAMS = ['SCHUL_NM', 'ATPT_OFCDC_SC_CODE', 'SD_SCHUL_CODE', 'MLSV_YMD', 'pIndex', 'pSize'] as const
 // 값 형식을 제한해 외부 API로 임의 문자열이 그대로 넘어가지 않게 한다.
@@ -25,7 +23,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: '허용되지 않은 endpoint입니다.' }, { status: 400 })
   }
 
-  const params = new URLSearchParams({ KEY: API_KEY, Type: 'json' })
+  const apiKey = process.env.NEIS_API_KEY?.trim()
+  if (!apiKey) {
+    console.error('[neis] NEIS_API_KEY 환경 변수가 없습니다.')
+    return NextResponse.json({ error: '급식·학교 정보 설정이 아직 준비되지 않았습니다.' }, { status: 503 })
+  }
+
+  const params = new URLSearchParams({ KEY: apiKey, Type: 'json' })
   for (const name of ALLOWED_PARAMS) {
     const value = searchParams.get(name)
     if (!value) continue
