@@ -1,7 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
-import { revalidatePath } from 'next/cache'
+import { requireUserId } from '@/lib/supabase/auth'
 import {
   extractSheetIdGid,
   toCsvExportUrl,
@@ -62,10 +61,7 @@ export type ResyncPreview = {
 
 // ── 내부 유틸 ──
 async function getAuthed() {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-  return { supabase, userId: userData.user.id }
+  return requireUserId()
 }
 
 async function getKeywords(supabase: any, userId: string): Promise<string[]> {
@@ -197,7 +193,6 @@ export async function registerAcademicSource(input: {
 
   await supabase.from('academic_sources').update({ event_count: addedCount }).eq('id', sourceId)
 
-  revalidatePath('/')
   return { sourceId, addedCount, crossDupCount, excludedCount: excluded.length }
 }
 
@@ -308,7 +303,6 @@ export async function applyResyncAcademicSource(
     .update({ event_count: count || 0, last_synced_at: new Date().toISOString() })
     .eq('id', sourceId)
 
-  revalidatePath('/')
   return { addedCount, removedCount }
 }
 
@@ -336,7 +330,6 @@ export async function updateAcademicSource(
     .eq('id', sourceId)
     .eq('user_id', userId)
   if (error) throw new Error(error.message)
-  revalidatePath('/')
   return { success: true }
 }
 
@@ -349,7 +342,6 @@ export async function deleteAcademicSource(sourceId: string): Promise<{ success:
     .eq('id', sourceId)
     .eq('user_id', userId)
   if (error) throw new Error(error.message)
-  revalidatePath('/')
   return { success: true }
 }
 
@@ -466,7 +458,6 @@ export async function updateAcademicEvent(
     if (error.code === '23505') throw new Error('같은 소스에 동일한 날짜·제목의 일정이 이미 있습니다.')
     throw new Error(error.message)
   }
-  revalidatePath('/')
   return { success: true }
 }
 
@@ -480,7 +471,6 @@ export async function deleteAcademicEvents(ids: string[]): Promise<{ success: tr
     .in('id', ids)
     .eq('user_id', userId)
   if (error) throw new Error(error.message)
-  revalidatePath('/')
   return { success: true }
 }
 

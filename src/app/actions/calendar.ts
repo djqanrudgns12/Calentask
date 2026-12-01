@@ -2,7 +2,7 @@
 'use server'
 
 import { createAdminClient, createClient } from '@/lib/supabase/server'
-import { revalidatePath } from 'next/cache'
+import { requireUserId } from '@/lib/supabase/auth'
 import { after } from 'next/server'
 import { syncActivityToGoogle, deleteActivityFromGoogle } from '@/lib/google-calendar'
 import type { GoogleEventHint } from '@/lib/google-calendar'
@@ -192,14 +192,12 @@ export async function getCategories() {
 
 // 카테고리 생성
 export async function createCategory(name: string, hexColor: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   const { data, error } = await supabase
     .from('categories')
     .insert([
-      { user_id: userData.user.id, name, hex_color: hexColor }
+      { user_id: userId, name, hex_color: hexColor }
     ])
     .select()
     .single()
@@ -210,38 +208,34 @@ export async function createCategory(name: string, hexColor: string) {
 
 // 카테고리 삭제
 export async function deleteCategory(id: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   // DELETE 전에 routes 배열에서 먼저 제거해 고아 라우트 생성 방지
-  await removeCategoryFromConnectionRoutes(userData.user.id, id)
+  await removeCategoryFromConnectionRoutes(userId, id)
 
   const { error } = await supabase
     .from('categories')
     .delete()
     .eq('id', id)
-    .eq('user_id', userData.user.id) // 본인 것만 삭제 가능
+    .eq('user_id', userId) // 본인 것만 삭제 가능
     .eq('is_default', false) // 기본은 삭제 불가
 
   if (error) throw new Error(error.message)
 
-  afterHybridSync(userData.user.id, 'DeleteCategory')
+  afterHybridSync(userId, 'DeleteCategory')
   return true
 }
 
 // 카테고리 수정 (색상 변경 시 연관 일정/템플릿도 동기화)
 export async function updateCategory(id: string, name: string, hexColor: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   // 1. 기존 카테고리의 색상 조회 (변경 전 색상 기억)
   const { data: oldCategory } = await supabase
     .from('categories')
     .select('hex_color')
     .eq('id', id)
-    .eq('user_id', userData.user.id)
+    .eq('user_id', userId)
     .single()
 
   const oldColor = oldCategory?.hex_color
@@ -251,7 +245,7 @@ export async function updateCategory(id: string, name: string, hexColor: string)
     .from('categories')
     .update({ name, hex_color: hexColor })
     .eq('id', id)
-    .eq('user_id', userData.user.id) // 본인 것만 수정 가능 (기본 카테고리도 포함)
+    .eq('user_id', userId) // 본인 것만 수정 가능 (기본 카테고리도 포함)
     .select()
     .single()
 
@@ -280,14 +274,34 @@ export async function updateCategory(id: string, name: string, hexColor: string)
       // hex_color가 이미 null인 일정은 이미 카테고리 색을 따르므로 추가 작업 불필요
     }
 
-    // 4. 연관 템플릿의 색상도 동기화
-    // 템플릿의 hex_color가 이전 카테고리 색과 같으면 null로 초기화
-    await supabase
-      .from('activity_templates')
-      .update({ hex_color: null })
-      .eq('user_id', userData.user.id)
-      .eq('hex_color', oldColor)
-      .contains('category_ids', [id])
+    // 4. 연관 템플릿의 색상도 동기화 (template_category_map + 레거시 category_id 모두 포함)
+    const [{ data: mappedTemplates }, { data: legacyTemplates }] = await Promise.all([
+      supabase
+        .from('template_category_map')
+        .select('template_id')
+        .eq('category_id', id),
+      supabase
+        .from('activity_templates')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('category_id', id),
+    ])
+
+    const templateIds = Array.from(
+      new Set([
+        ...(mappedTemplates ?? []).map((t) => t.template_id),
+        ...(legacyTemplates ?? []).map((t) => t.id),
+      ]),
+    )
+
+    if (templateIds.length > 0) {
+      await supabase
+        .from('activity_templates')
+        .update({ hex_color: null })
+        .in('id', templateIds)
+        .eq('user_id', userId)
+        .eq('hex_color', oldColor)
+    }
   }
 
   return data as Category
@@ -307,13 +321,11 @@ export async function getCategoryPresets() {
 
 // 카테고리 프리셋 생성
 export async function createCategoryPreset(name: string, categoryIds: string[]) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   const { data, error } = await supabase
     .from('category_presets')
-    .insert([{ user_id: userData.user.id, name, category_ids: categoryIds }])
+    .insert([{ user_id: userId, name, category_ids: categoryIds }])
     .select()
     .single()
 
@@ -323,15 +335,13 @@ export async function createCategoryPreset(name: string, categoryIds: string[]) 
 
 // 카테고리 프리셋 수정
 export async function updateCategoryPreset(id: string, name: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   const { data, error } = await supabase
     .from('category_presets')
     .update({ name })
     .eq('id', id)
-    .eq('user_id', userData.user.id)
+    .eq('user_id', userId)
     .select()
     .single()
 
@@ -341,15 +351,13 @@ export async function updateCategoryPreset(id: string, name: string) {
 
 // 카테고리 프리셋 삭제
 export async function deleteCategoryPreset(id: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   const { error } = await supabase
     .from('category_presets')
     .delete()
     .eq('id', id)
-    .eq('user_id', userData.user.id)
+    .eq('user_id', userId)
 
   if (error) throw new Error(error.message)
   return true
@@ -357,15 +365,19 @@ export async function deleteCategoryPreset(id: string) {
 
 // 일정 가져오기 (해당 월 기준 필터링을 위해 start, end 파라미터 사용)
 export async function getActivities(startDate: string, endDate: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   // 날짜가 .or() 필터 문자열에 직접 보간되므로 형식을 사전 검증 (호출원은 모두 toISOString() 사용)
   const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/
   if (!ISO_DATE.test(startDate) || !ISO_DATE.test(endDate)) {
     throw new Error('Invalid date range')
   }
+
+  const EXDATE_BUFFER_MS = 24 * 60 * 60 * 1000
+  const paddedStartMs = Date.parse(startDate) - EXDATE_BUFFER_MS
+  const paddedEndMs = Date.parse(endDate) + EXDATE_BUFFER_MS
+  const paddedStartIso = new Date(paddedStartMs).toISOString()
+  const paddedEndIso = new Date(paddedEndMs).toISOString()
 
   const [actRes, exRes, linkRes, academic] = await Promise.all([
     supabase
@@ -379,18 +391,20 @@ export async function getActivities(startDate: string, endDate: string) {
         )
       `)
       // RLS 위에 이중 방어로 user_id를 명시 필터
-      .eq('user_id', userData.user.id)
+      .eq('user_id', userId)
       // 반복(rrule) 마스터·예외 일정은 클라이언트 전개에 항상 필요하므로 날짜 범위와 무관하게 조회 (의도된 동작)
       .or(`and(start_time.lte.${endDate},end_time.gte.${startDate},deleted_at.is.null),and(recurrence_rule.not.is.null,deleted_at.is.null),and(parent_activity_id.not.is.null,deleted_at.is.null)`),
     supabase
       .from('activity_exdates')
       .select('activity_id, original_start_time')
-      .eq('user_id', userData.user.id),
+      .eq('user_id', userId)
+      .gte('original_start_time', paddedStartIso)
+      .lte('original_start_time', paddedEndIso),
     isSyncV2Enabled()
       ? supabase
           .from('calendar_event_links')
           .select('activity_id, read_only')
-          .eq('user_id', userData.user.id)
+          .eq('user_id', userId)
           .eq('read_only', true)
       : Promise.resolve({ data: [] as Array<{ activity_id: string; read_only: boolean }>, error: null }),
     getAcademicEventsForCalendar(supabase, startDate, endDate),
@@ -408,7 +422,7 @@ export async function getActivities(startDate: string, endDate: string) {
           categories(id, name, hex_color, is_default, user_id)
         )
       `)
-      .eq('user_id', userData.user.id)
+      .eq('user_id', userId)
       .or(`and(start_time.lte.${endDate},end_time.gte.${startDate},deleted_at.is.null),and(recurrence_rule.not.is.null,deleted_at.is.null),and(parent_activity_id.not.is.null,deleted_at.is.null)`)
     if (legacyRes.error) throw new Error(legacyRes.error.message)
     data = legacyRes.data as any[] | null
@@ -417,14 +431,47 @@ export async function getActivities(startDate: string, endDate: string) {
   }
 
   const exdatesByMaster = new Map<string, string[]>()
+  const seenExdates = new Set<string>()
+  const pushExdateRow = (row: { activity_id: string; original_start_time: string }) => {
+    const key = `${row.activity_id}:${row.original_start_time}`
+    if (seenExdates.has(key)) return
+    seenExdates.add(key)
+    const list = exdatesByMaster.get(row.activity_id) ?? []
+    list.push(row.original_start_time)
+    exdatesByMaster.set(row.activity_id, list)
+  }
+
   if (!exRes.error && exRes.data) {
     for (const row of exRes.data as Array<{ activity_id: string; original_start_time: string }>) {
-      const list = exdatesByMaster.get(row.activity_id) ?? []
-      list.push(row.original_start_time)
-      exdatesByMaster.set(row.activity_id, list)
+      pushExdateRow(row)
     }
   } else if (exRes.error && !isMissingRelationError(exRes.error)) {
     console.warn('[getActivities] activity_exdates query error:', exRes.error.message)
+  }
+
+  const outOfWindowMasterIds = Array.from(
+    new Set(
+      (data || [])
+        .filter((row: any) => {
+          if (!row.parent_activity_id || !row.original_start_time) return false
+          const origMs = Date.parse(row.original_start_time)
+          return !Number.isFinite(origMs) || origMs < paddedStartMs || origMs > paddedEndMs
+        })
+        .map((row: any) => row.parent_activity_id as string),
+    ),
+  )
+
+  if (outOfWindowMasterIds.length > 0 && !exRes.error) {
+    const extraExRes = await supabase
+      .from('activity_exdates')
+      .select('activity_id, original_start_time')
+      .eq('user_id', userId)
+      .in('activity_id', outOfWindowMasterIds)
+    if (!extraExRes.error && extraExRes.data) {
+      for (const row of extraExRes.data as Array<{ activity_id: string; original_start_time: string }>) {
+        pushExdateRow(row)
+      }
+    }
   }
 
   const readOnlyIds = new Set<string>()
@@ -494,14 +541,12 @@ export async function createActivity(
   payload: Omit<Activity, 'id' | 'user_id' | 'deleted_at' | 'categories'>,
   categoryIds: string[]
 ) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   // 1. 일정(Activity) 생성
   const { data: activity, error: activityError } = await supabase
     .from('activities')
-    .insert([{ ...payload, user_id: userData.user.id }])
+    .insert([{ ...payload, user_id: userId }])
     .select()
     .single()
 
@@ -521,13 +566,11 @@ export async function createActivity(
   }
 
   // Google/Naver 동기화는 응답 이후에 수행 (등록 체감 속도 확보)
-  const userId = userData.user.id
   afterHybridSync(userId, 'Create', async () => {
     const categoryObjects = await loadCategoryObjects(userId, categoryIds)
     await syncActivityToGoogle(userId, activity, categoryObjects)
   })
 
-  revalidatePath('/')
   return activity
 }
 
@@ -549,16 +592,14 @@ export async function updateActivity(
   payload: Partial<Omit<Activity, 'id' | 'user_id' | 'deleted_at' | 'categories'>>,
   categoryIds?: string[]
 ) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   // 1. 일정(Activity) 업데이트
   const { data: activity, error: activityError } = await supabase
     .from('activities')
     .update(payload)
     .eq('id', id)
-    .eq('user_id', userData.user.id)
+    .eq('user_id', userId)
     .select()
     .single()
 
@@ -587,7 +628,6 @@ export async function updateActivity(
   }
 
   // Google/Naver 동기화는 응답 이후에 수행 (수정 체감 속도 확보)
-  const userId = userData.user.id
   afterHybridSync(userId, 'Update', async () => {
     // 카테고리를 넘기지 않았다면 DB의 현재 상태를 읽어 라우팅 근거를 잃지 않게 한다.
     const categoryObjects = categoryIds === undefined
@@ -596,17 +636,12 @@ export async function updateActivity(
     await syncActivityToGoogle(userId, activity, categoryObjects)
   })
 
-  revalidatePath('/')
   return activity
 }
 
 // 일정 소프트 삭제 (휴지통)
 export async function deleteActivity(id: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId()
 
   const { error } = await supabase
     .from('activities')
@@ -619,20 +654,17 @@ export async function deleteActivity(id: string) {
   // 휴지통으로 이동 시 외부 캘린더에서는 완전 삭제 (정책 반영)
   afterHybridSync(userId, 'Soft Delete', () => deleteActivityFromGoogle(userId, id))
 
-  revalidatePath('/')
   return true
 }
 
 // 휴지통 항목 가져오기 (D1: 루트 일정만 노출해 EXDATE 마커 오삭제 차단)
 export async function getDeletedActivities() {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   const { data, error } = await supabase
     .from('activities')
     .select('*')
-    .eq('user_id', userData.user.id)
+    .eq('user_id', userId)
     .is('parent_activity_id', null)
     .not('deleted_at', 'is', null)
     .order('deleted_at', { ascending: false })
@@ -643,11 +675,7 @@ export async function getDeletedActivities() {
 
 // 휴지통 항목 복구하기
 export async function restoreActivity(id: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId()
 
   const { data: activity, error } = await supabase
     .from('activities')
@@ -670,17 +698,12 @@ export async function restoreActivity(id: string) {
     await syncActivityToGoogle(userId, activity, categoryObjects)
   })
 
-  revalidatePath('/')
   return true
 }
 
 // 휴지통 영구 삭제
 export async function hardDeleteActivity(id: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId()
 
   const { data: link } = await supabase
     .from('activities')
@@ -705,17 +728,12 @@ export async function hardDeleteActivity(id: string) {
   }
   afterHybridSync(userId, 'Hard Delete', () => deleteActivityFromGoogle(userId, id, hint))
 
-  revalidatePath('/')
   return true
 }
 
 // 휴지통 비우기 (전체 삭제, D1: 루트 휴지통만 삭제 + Google 삭제 확인 사살 + v2 킥)
 export async function emptyTrash() {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId()
 
   const { data: trashRoots, error: fetchErr } = await supabase
     .from('activities')
@@ -750,15 +768,12 @@ export async function emptyTrash() {
     }
   })
 
-  revalidatePath('/')
   return true
 }
 
 // 통합 검색 (Spotlight Search)을 위한 전역 일정 검색
 export async function searchActivities(query: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   if (!query || query.trim() === '') return []
 
@@ -770,7 +785,7 @@ export async function searchActivities(query: string) {
         categories(*)
       )
     `)
-    .eq('user_id', userData.user.id)
+    .eq('user_id', userId)
     .is('deleted_at', null)
     .or(`title.ilike.%${query}%,memo.ilike.%${query}%`)
     .order('start_time', { ascending: false })
@@ -789,15 +804,13 @@ export async function searchActivities(query: string) {
 }
 
 export async function hardDeleteAllActivities() {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   // Hard delete all activities
   const { error: actError } = await supabase
     .from('activities')
     .delete()
-    .eq('user_id', userData.user.id)
+    .eq('user_id', userId)
 
   if (actError) throw new Error(actError.message)
 
@@ -805,7 +818,7 @@ export async function hardDeleteAllActivities() {
   const { error: histError } = await supabase
     .from('upload_history')
     .delete()
-    .eq('user_id', userData.user.id)
+    .eq('user_id', userId)
 
   if (histError) throw new Error(histError.message)
 }
@@ -820,10 +833,7 @@ export async function updateRecurringActivity(
   editMode: 'THIS_EVENT' | 'THIS_AND_FOLLOWING' | 'ALL_EVENTS',
   originalStartTime: string
 ) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId()
 
   const targetId = parseMasterActivityId(originalActivityId)
   const { data: originalActivity, error: fetchErr } = await supabase
@@ -909,7 +919,6 @@ export async function updateRecurringActivity(
 
     if (!rpcErr) {
       afterHybridSync(userId, 'RecurrenceEditOcc', () => resyncMasterToGoogle(userId, parentId))
-      revalidatePath('/')
       const { data: ov } = await supabase.from('activities').select('*').eq('id', rpcId).maybeSingle()
       return ov
     }
@@ -1034,7 +1043,6 @@ export async function updateRecurringActivity(
         await syncActivityToGoogle(userId, created, cats)
       }
     })
-    revalidatePath('/')
     const { data: createdRow } = await supabase.from('activities').select('*').eq('id', newMasterId).maybeSingle()
     return createdRow
   }
@@ -1085,10 +1093,7 @@ export async function deleteRecurringActivity(
   editMode: 'THIS_EVENT' | 'THIS_AND_FOLLOWING' | 'ALL_EVENTS',
   originalStartTime: string
 ) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId()
 
   const targetId = parseMasterActivityId(originalActivityId)
   const { data: originalActivity } = await supabase
@@ -1121,7 +1126,6 @@ export async function deleteRecurringActivity(
 
     if (!delOccErr) {
       afterHybridSync(userId, 'RecurrenceDeleteOcc', () => resyncMasterToGoogle(userId, parentId))
-      revalidatePath('/')
       return
     }
 
@@ -1173,8 +1177,6 @@ export async function deleteRecurringActivity(
       throw new Error(delFolErr.message)
     }
   }
-
-  revalidatePath('/')
 }
 
 // 구글 캘린더 관련 액션
@@ -1214,7 +1216,6 @@ export async function startGoogleSyncAction(calendarId?: string, calendarName?: 
     // Watch 실패해도 동기화 자체는 계속 진행
   }
 
-  revalidatePath('/')
   return { success: true }
 }
 
@@ -1327,7 +1328,6 @@ export async function forceSyncActivityAction(activityId: string) {
     // 사용자가 명시적으로 누른 '다시 보내기'다. 내용이 그대로여도 구글이 변경으로
     // 인식하도록 강제해야 네이버 등 외부 캘린더가 이 일정을 다시 가져간다.
     await syncActivityToGoogle(userData.user.id, activity, categories, { force: true })
-    revalidatePath('/')
     return { success: true }
   } catch (e: any) {
     console.error('Manual Sync Error:', e)
@@ -1704,10 +1704,7 @@ export async function getCleanedSyncTimelineAction() {
 
 // 분류 대기 중인 일정 가져오기 (루트 EVENT만, Google + Naver 외부 유입 포함)
 export async function getPendingActivities() {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId()
 
   const pendingMeta = new Map<string, { sourceProvider?: 'google' | 'naver_caldav'; sourceCalendarName?: string; isReadOnly?: boolean }>()
 
@@ -1789,10 +1786,7 @@ export async function getPendingActivities() {
 
 // 분류 대기 중인 일정에 카테고리 할당하기
 export async function assignCategoryToPendingActivity(activityId: string, categoryId: string) {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId()
 
   const { error: mappingError } = await supabase
     .from('activity_category_map')
@@ -1808,7 +1802,6 @@ export async function assignCategoryToPendingActivity(activityId: string, catego
     await syncActivityToGoogle(userId, activity, cats)
   })
 
-  revalidatePath('/')
   return true
 }
 

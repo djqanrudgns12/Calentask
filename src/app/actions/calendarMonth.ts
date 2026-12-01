@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { requireUserId } from '@/lib/supabase/auth'
 import { expandActivities, type ActivityExdateRow } from '@/lib/expandActivities'
 import { getCalendarMonthRange, sortCalendarEventSummaries } from '@/lib/calendarMonth'
 import { getSpecialDaysForYear } from '@/lib/specialDays.server'
@@ -137,10 +137,15 @@ function activityToSummary(activity: Activity): CalendarEventSummary {
 
 export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Promise<CalendarMonthSnapshot> {
   const range = getCalendarMonthRange(monthKey)
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('로그인이 필요합니다.')
-  const userId = userData.user.id
+  const { supabase, userId } = await requireUserId('로그인이 필요합니다.')
+
+  const EXDATE_BUFFER_MS = 24 * 60 * 60 * 1000
+  const rangeStartMs = Date.parse(range.startIso)
+  const rangeEndMs = Date.parse(range.endIso)
+  const paddedStartMs = rangeStartMs - EXDATE_BUFFER_MS
+  const paddedEndMs = rangeEndMs + EXDATE_BUFFER_MS
+  const paddedStartIso = new Date(paddedStartMs).toISOString()
+  const paddedEndIso = new Date(paddedEndMs).toISOString()
 
   const buildSnapshotActivityQueries = (selectCols: string) => ({
     overlapQuery: supabase
@@ -180,6 +185,8 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
     .from('activity_exdates')
     .select('activity_id, original_start_time')
     .eq('user_id', userId)
+    .gte('original_start_time', paddedStartIso)
+    .lte('original_start_time', paddedEndIso)
 
   const readOnlyLinksQuery = isSyncV2Enabled()
     ? supabase
@@ -274,8 +281,39 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
       ? (exdatesRes.data as ActivityExdateRow[])
       : []
 
-  const rangeStartMs = Date.parse(range.startIso)
-  const rangeEndMs = Date.parse(range.endIso)
+  const outOfWindowMasterIds = Array.from(
+    new Set(
+      ((movedExceptions.data ?? []) as unknown as Array<{
+        parent_activity_id?: string | null
+        original_start_time?: string | null
+      }>)
+        .filter((row) => {
+          if (!row.parent_activity_id || !row.original_start_time) return false
+          const origMs = Date.parse(row.original_start_time)
+          return !Number.isFinite(origMs) || origMs < paddedStartMs || origMs > paddedEndMs
+        })
+        .map((row) => row.parent_activity_id as string),
+    ),
+  )
+
+  if (outOfWindowMasterIds.length > 0) {
+    const extraExdatesRes = await supabase
+      .from('activity_exdates')
+      .select('activity_id, original_start_time')
+      .eq('user_id', userId)
+      .in('activity_id', outOfWindowMasterIds)
+    if (!extraExdatesRes.error && extraExdatesRes.data) {
+      const seen = new Set(exdateRows.map((r) => `${r.activity_id}:${r.original_start_time}`))
+      for (const row of extraExdatesRes.data as ActivityExdateRow[]) {
+        const key = `${row.activity_id}:${row.original_start_time}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          exdateRows.push(row)
+        }
+      }
+    }
+  }
+
   const activities = expandActivities(
     Array.from(activityRows.values()).map((row) => {
       const act = toActivity(row)
@@ -369,9 +407,7 @@ export async function getCalendarEventDetail(
   entityId: string,
   instanceStart?: string,
 ): Promise<Activity | null> {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('로그인이 필요합니다.')
+  const { supabase, userId } = await requireUserId('로그인이 필요합니다.')
 
   if (source === 'activity') {
     const cleanId = parseMasterActivityId(entityId)
@@ -379,7 +415,7 @@ export async function getCalendarEventDetail(
       .from('activities')
       .select(`*, activity_category_map(categories(*))`)
       .eq('id', cleanId)
-      .eq('user_id', userData.user.id)
+      .eq('user_id', userId)
       .single()
     if (error || !data) return null
 
@@ -389,19 +425,19 @@ export async function getCalendarEventDetail(
         .from('activities')
         .select('id', { count: 'exact', head: true })
         .eq('parent_activity_id', masterId)
-        .eq('user_id', userData.user.id)
+        .eq('user_id', userId)
         .is('deleted_at', null),
       supabase
         .from('activity_exdates')
         .select('id', { count: 'exact', head: true })
         .eq('activity_id', masterId)
-        .eq('user_id', userData.user.id),
+        .eq('user_id', userId),
       isSyncV2Enabled()
         ? supabase
             .from('calendar_event_links')
             .select('read_only')
             .eq('activity_id', masterId)
-            .eq('user_id', userData.user.id)
+            .eq('user_id', userId)
             .eq('read_only', true)
             .limit(1)
         : Promise.resolve({ data: [] as Array<{ read_only: boolean }>, error: null }),
@@ -432,7 +468,7 @@ export async function getCalendarEventDetail(
       .from('agenda_tasks')
       .select('*')
       .eq('id', entityId)
-      .eq('user_id', userData.user.id)
+      .eq('user_id', userId)
       .single()
     if (error || !data || !data.deadline) return null
     const start = new Date(data.deadline)

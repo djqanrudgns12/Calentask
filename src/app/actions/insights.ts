@@ -3,6 +3,7 @@
 import { indexTemplateActivities, type TemplateActivityRow } from '@/lib/insightsAggregation'
 import { readAllQueryRows } from '@/lib/readAllQueryRows'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { requireUserId } from '@/lib/supabase/auth'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { isSyncV2Enabled } from '@/lib/sync/flags'
@@ -27,10 +28,7 @@ function kickSyncAfterTemplateMutation(userId: string) {
 type ReadContext = { supabase: Awaited<ReturnType<typeof createClient>>; userId: string }
 
 async function getReadContext(): Promise<ReadContext> {
-  const supabase = await createClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) throw new Error('로그인이 필요합니다.')
-  return { supabase, userId: user.id }
+  return requireUserId('로그인이 필요합니다.')
 }
 
 export type ActivityTemplate = {
@@ -510,9 +508,7 @@ export async function getAllTemplatesSummary(
   prevEndDate: string,
   trendType: 'daily' | 'weekly' | 'monthly' = 'daily'
 ): Promise<TemplateSummary[]> {
-  const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) throw new Error('Not authenticated')
+  const { supabase, userId } = await requireUserId()
 
   // 기간 계산
   const currentMonthStart = startDate
@@ -527,25 +523,25 @@ export async function getAllTemplatesSummary(
     links,
     { data: allCategories, error: categoryError }
   ] = await Promise.all([
-    readActivityTemplates({ supabase, userId: userData.user.id }),
+    readActivityTemplates({ supabase, userId }),
     readAllQueryRows((from, to) => supabase
       .from('activities')
       .select('id, template_id, start_time, end_time')
-      .eq('user_id', userData.user.id)
+      .eq('user_id', userId)
       .not('template_id', 'is', null)
       .is('deleted_at', null)
       .order('id').range(from, to)),
     readAllQueryRows((from, to) => supabase
       .from('template_activity_links')
       .select('template_id, activity_id, activity_templates!inner(user_id), activities!inner(id, user_id, start_time, end_time, deleted_at)')
-      .eq('activity_templates.user_id', userData.user.id)
-      .eq('activities.user_id', userData.user.id)
+      .eq('activity_templates.user_id', userId)
+      .eq('activities.user_id', userId)
       .is('activities.deleted_at', null)
       .order('id').range(from, to)),
     supabase
       .from('categories')
       .select('id, name')
-      .eq('user_id', userData.user.id)
+      .eq('user_id', userId)
   ])
 
   if (categoryError) throw new Error(categoryError.message)
@@ -629,17 +625,9 @@ export async function getAllTemplatesSummary(
         currentMonthMinutes += mins
         currentMonthCount++
         currentMonthUnits += units
-      }
-      if (a.startMs >= previousStartMs && a.startMs <= previousEndMs) {
-        prevMonthMinutes += mins
-        prevMonthCount++
-        prevMonthUnits += units
-      }
-      if (mins > maxSession) maxSession = mins
 
-      // 트렌드 데이터 (선택된 기간 내)
-      if (a.startMs >= currentStartMs && a.startMs <= currentEndMs) {
-        const actKST = getKSTDate(a.start_time)
+        // 트렌드 데이터 (이미 파싱된 startMs 재사용)
+        const actKST = new Date(a.startMs + KST_OFFSET_MS)
         const key = getTrendKey(actKST)
         const bucketIndex = bucketMap.get(key)
         if (bucketIndex !== undefined) {
@@ -647,6 +635,12 @@ export async function getAllTemplatesSummary(
           trendBuckets[bucketIndex].units += units
         }
       }
+      if (a.startMs >= previousStartMs && a.startMs <= previousEndMs) {
+        prevMonthMinutes += mins
+        prevMonthCount++
+        prevMonthUnits += units
+      }
+      if (mins > maxSession) maxSession = mins
     })
 
     const dailyTrend = trendBuckets.map(b => ({ date: b.date, minutes: b.minutes }))
