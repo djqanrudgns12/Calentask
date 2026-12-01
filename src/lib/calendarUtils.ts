@@ -2,6 +2,16 @@ import { startOfDay, endOfDay, isSameDay } from 'date-fns'
 import { Activity } from '@/app/actions/calendar'
 
 /**
+ * 로컬 Date를 'YYYY-MM-DD' 날짜 키로 포맷한다 (date-fns/format 대비 할당 최소화).
+ */
+export function fastDateKey(date: Date): string {
+  const y = date.getFullYear()
+  const m = date.getMonth() + 1
+  const d = date.getDate()
+  return `${y}-${m < 10 ? '0' : ''}${m}-${d < 10 ? '0' : ''}${d}`
+}
+
+/**
  * 특정 날짜(day)에 해당 일정(event)이 포함되어 렌더링되어야 하는지 검사합니다.
  * 자정(00:00) 종료 일정이 다음 날짜로 이월되는 것을 방지하기 위해 eventEnd > dayStart 초과 조건을 사용합니다.
  */
@@ -12,6 +22,58 @@ export const isEventOnDay = (event: Activity, day: Date) => {
   const dayEnd = endOfDay(day)
   
   return eventStart <= dayEnd && eventEnd > dayStart
+}
+
+/**
+ * [rangeStart, rangeEnd] 범위의 날짜별로 일정을 O(1) 조회 가능하게 사전 색인한다.
+ * - isEventOnDay(event, day)와 100% 동일한 집합 규칙({ D | D >= startOfDay(start) ∧ startOfDay(D) < end })을 따른다.
+ * - 자정(00:00) 종료 미이월, 0분 일정, DST(서머타임) 날짜 이동, 입력 순서 보존을 보장한다.
+ */
+export function indexEventsByDay(
+  events: Activity[],
+  rangeStart: Date,
+  rangeEnd: Date,
+): Map<string, Activity[]> {
+  const byDay = new Map<string, Activity[]>()
+  if (!Number.isFinite(rangeStart.getTime()) || !Number.isFinite(rangeEnd.getTime())) {
+    return byDay
+  }
+
+  const gridStart = startOfDay(rangeStart)
+  const gridEnd = startOfDay(rangeEnd)
+  if (gridStart.getTime() > gridEnd.getTime()) {
+    return byDay
+  }
+
+  for (const event of events) {
+    const startMs = Date.parse(event.start_time)
+    const endMs = Date.parse(event.end_time)
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) continue
+
+    const eventFirstDay = startOfDay(new Date(startMs))
+    // eventEnd > dayStart(D) <-> startOfDay(D).getTime() <= endMs - 1
+    const eventLastDay = startOfDay(new Date(endMs - 1))
+    if (eventFirstDay.getTime() > eventLastDay.getTime()) continue
+
+    const first = eventFirstDay.getTime() > gridStart.getTime() ? eventFirstDay : gridStart
+    const last = eventLastDay.getTime() < gridEnd.getTime() ? eventLastDay : gridEnd
+    if (first.getTime() > last.getTime()) continue
+
+    const cursor = new Date(first.getFullYear(), first.getMonth(), first.getDate())
+    const lastTime = last.getTime()
+    while (cursor.getTime() <= lastTime) {
+      const key = fastDateKey(cursor)
+      let bucket = byDay.get(key)
+      if (!bucket) {
+        bucket = []
+        byDay.set(key, bucket)
+      }
+      bucket.push(event)
+      cursor.setDate(cursor.getDate() + 1)
+    }
+  }
+
+  return byDay
 }
 
 /**
