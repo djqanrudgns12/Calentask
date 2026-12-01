@@ -4,6 +4,7 @@ import type { Activity } from '@/app/actions/calendar'
 import type { CalendarEventSummary } from '@/types/calendarMonth'
 import { expandActivities } from '@/lib/expandActivities'
 import {
+  formatCalendarDateKey,
   getCalendarMonthRange,
   isCalendarEventOnDate,
   sortCalendarEventSummaries,
@@ -101,4 +102,47 @@ test('정렬 결과는 입력 순서와 무관하다', () => {
   const reversed = sortCalendarEventSummaries([...events].reverse()).map(event => event.instanceId)
   assert.deepEqual(forward, reversed)
   assert.deepEqual(forward, ['a', 'c', 'b'])
+})
+
+test('sortCalendarEventSummaries는 시작·종일·기간 내림차순·한글 제목·instanceId 순으로 안정 정렬하고 formatCalendarDateKey를 보존한다', () => {
+  const events = [
+    summary({
+      instanceId: 'z-short-ha',
+      title: '하',
+      start: '2026-08-10T01:00:00.000Z',
+      end: '2026-08-10T02:00:00.000Z',
+    }),
+    summary({
+      instanceId: 'a-short-ga-2',
+      title: '가',
+      start: '2026-08-10T01:00:00.000Z',
+      end: '2026-08-10T02:00:00.000Z',
+    }),
+    summary({
+      instanceId: 'a-short-ga-1',
+      title: '가',
+      start: '2026-08-10T01:00:00.000Z',
+      end: '2026-08-10T02:00:00.000Z',
+    }),
+    summary({
+      instanceId: 'b-long',
+      title: '다',
+      start: '2026-08-10T01:00:00.000Z',
+      end: '2026-08-10T04:00:00.000Z',
+    }),
+    summary({
+      instanceId: 'allday-early',
+      title: '종일',
+      allDay: true,
+      start: '2026-08-10T01:00:00.000Z',
+      end: '2026-08-10T01:30:00.000Z',
+    }),
+  ]
+
+  assert.deepEqual(
+    sortCalendarEventSummaries(events).map(e => e.instanceId),
+    ['allday-early', 'b-long', 'a-short-ga-1', 'a-short-ga-2', 'z-short-ha'],
+  )
+  assert.equal(formatCalendarDateKey(new Date(2026, 7, 5)), '2026-08-05')
+  assert.equal(formatCalendarDateKey(new Date(2026, 11, 31)), '2026-12-31')
 })

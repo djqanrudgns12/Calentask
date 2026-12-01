@@ -1,7 +1,37 @@
-import { RRule, rrulestr } from 'rrule'
+import { RRule, rrulestr, type RRuleSet } from 'rrule'
 import { shiftYmd, toZonedYmd, zonedYmdToUtcIso } from '@/lib/google/eventTime'
 
 export const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000
+const DAY_MS = 86_400_000
+const MAX_RRULE_CACHE = 256
+
+const parsedRuleCache = new Map<string, RRule | RRuleSet>()
+
+function getOrParseRRule(spec: string): RRule | RRuleSet {
+  const cached = parsedRuleCache.get(spec)
+  if (cached) {
+    parsedRuleCache.delete(spec)
+    parsedRuleCache.set(spec, cached)
+    return cached
+  }
+  const parsed = rrulestr(spec, { cache: false })
+  if (parsedRuleCache.size >= MAX_RRULE_CACHE) {
+    const oldestKey = parsedRuleCache.keys().next().value
+    if (oldestKey !== undefined) {
+      parsedRuleCache.delete(oldestKey)
+    }
+  }
+  parsedRuleCache.set(spec, parsed)
+  return parsed
+}
+
+export function clearRRuleParseCacheForTest(): void {
+  parsedRuleCache.clear()
+}
+
+export function getRRuleParseCacheSizeForTest(): number {
+  return parsedRuleCache.size
+}
 
 const SIMPLE_RRULE_REGEX = /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;INTERVAL=1)?(;WKST=(MO|SU))?$/i
 const RRULE_KEY_ORDER = ['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'BYMONTH', 'BYWEEKNO', 'BYYEARDAY', 'BYMONTHDAY', 'BYDAY', 'BYHOUR', 'BYMINUTE', 'BYSECOND', 'BYSETPOS', 'WKST']
@@ -163,9 +193,100 @@ function toFloatingKstRRule(rruleBody: string): string {
     .join(';')
 }
 
+const SIMPLE_ARITHMETIC_KEYS = new Set(['FREQ', 'INTERVAL', 'UNTIL', 'WKST'])
+
+function parseCompactUtcMs(raw: string): number | null {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(raw)
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  const day = Number(m[3])
+  const hour = Number(m[4])
+  const minute = Number(m[5])
+  const second = Number(m[6])
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second)
+  const check = new Date(ms)
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day ||
+    check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute ||
+    check.getUTCSeconds() !== second
+  ) {
+    return null
+  }
+  return ms
+}
+
+function tryExpandSimpleDailyWeeklyKst(
+  adjustedRRule: string,
+  alignedFakeDtstartMs: number,
+  fakeRangeStartMs: number,
+  fakeRangeEndMs: number,
+): Date[] | null {
+  if (!adjustedRRule) return null
+  const parts = adjustedRRule
+    .split(';')
+    .map((p) => p.trim())
+    .filter(Boolean)
+  if (parts.length === 0) return null
+
+  const seenKeys = new Set<string>()
+  let freq: 'DAILY' | 'WEEKLY' | null = null
+  let interval = 1
+  let untilMs: number | null = null
+
+  for (const part of parts) {
+    const eq = part.indexOf('=')
+    if (eq <= 0) return null
+    const key = part.slice(0, eq).toUpperCase()
+    const val = part.slice(eq + 1).trim()
+    if (!SIMPLE_ARITHMETIC_KEYS.has(key) || seenKeys.has(key)) return null
+    seenKeys.add(key)
+
+    if (key === 'FREQ') {
+      const upper = val.toUpperCase()
+      if (upper !== 'DAILY' && upper !== 'WEEKLY') return null
+      freq = upper
+    } else if (key === 'INTERVAL') {
+      if (!/^[1-9]\d*$/.test(val)) return null
+      interval = Number(val)
+      if (!Number.isSafeInteger(interval) || interval <= 0) return null
+    } else if (key === 'UNTIL') {
+      const parsedUntil = parseCompactUtcMs(val.toUpperCase())
+      if (parsedUntil === null) return null
+      untilMs = parsedUntil
+    } else if (key === 'WKST') {
+      if (!/^(MO|TU|WE|TH|FR|SA|SU)$/i.test(val)) return null
+    }
+  }
+
+  if (!freq) return null
+
+  const stepMs = (freq === 'WEEKLY' ? 7 : 1) * interval * DAY_MS
+  const effectiveEndMs = untilMs !== null ? Math.min(fakeRangeEndMs, untilMs) : fakeRangeEndMs
+  if (alignedFakeDtstartMs > effectiveEndMs) return []
+
+  let k = 0
+  if (fakeRangeStartMs > alignedFakeDtstartMs) {
+    const diff = fakeRangeStartMs - alignedFakeDtstartMs
+    const q = Math.floor(diff / stepMs)
+    k = alignedFakeDtstartMs + q * stepMs >= fakeRangeStartMs ? q : q + 1
+  }
+
+  const out: Date[] = []
+  for (let t = alignedFakeDtstartMs + k * stepMs; t <= effectiveEndMs; t += stepMs) {
+    out.push(new Date(t - SEOUL_OFFSET_MS))
+  }
+  return out
+}
+
 /**
  * KST(+09:00 고정) 부동 시각으로 반복 인스턴스 시작 Date(실제 UTC) 목록을 전개한다.
  * DTSTART, UNTIL뿐 아니라 rangeStart, rangeEnd도 모두 +9h 이동해 월초/월말 경계를 정확히 맞춘다.
+ * - 단순 DAILY/WEEKLY 규칙은 O(k) 산술 점프로 직접 전개한다.
+ * - 복합 규칙은 최대 256엔트리 LRU 캐시(`{ cache: false }`)로 재파싱 비용을 줄인다.
  */
 export function expandOccurrencesKst(
   dtstartIso: string,
@@ -174,15 +295,35 @@ export function expandOccurrencesKst(
   rangeEnd: Date
 ): Date[] {
   const startMs = Date.parse(dtstartIso)
-  if (!Number.isFinite(startMs)) return []
+  const rangeStartMs = rangeStart.getTime()
+  const rangeEndMs = rangeEnd.getTime()
+  if (!Number.isFinite(startMs) || !Number.isFinite(rangeStartMs) || !Number.isFinite(rangeEndMs)) {
+    return []
+  }
+  if (rangeStartMs > rangeEndMs || startMs > rangeEndMs) {
+    return []
+  }
 
-  const fakeDtstart = new Date(startMs + SEOUL_OFFSET_MS)
-  const fakeRangeStart = new Date(rangeStart.getTime() + SEOUL_OFFSET_MS)
-  const fakeRangeEnd = new Date(rangeEnd.getTime() + SEOUL_OFFSET_MS)
+  const alignedFakeDtstartMs = Math.floor((startMs + SEOUL_OFFSET_MS) / 1000) * 1000
+  const fakeDtstart = new Date(alignedFakeDtstartMs)
+  const fakeRangeStartMs = rangeStartMs + SEOUL_OFFSET_MS
+  const fakeRangeEndMs = rangeEndMs + SEOUL_OFFSET_MS
   const adjustedRRule = toFloatingKstRRule(rruleBody)
 
-  const rule = rrulestr(`DTSTART:${formatCompactUtc(fakeDtstart)}\nRRULE:${adjustedRRule}`)
-  return rule.between(fakeRangeStart, fakeRangeEnd, true).map((d) => new Date(d.getTime() - SEOUL_OFFSET_MS))
+  const fastResult = tryExpandSimpleDailyWeeklyKst(
+    adjustedRRule,
+    alignedFakeDtstartMs,
+    fakeRangeStartMs,
+    fakeRangeEndMs,
+  )
+  if (fastResult !== null) {
+    return fastResult
+  }
+
+  const rule = getOrParseRRule(`DTSTART:${formatCompactUtc(fakeDtstart)}\nRRULE:${adjustedRRule}`)
+  return rule
+    .between(new Date(fakeRangeStartMs), new Date(fakeRangeEndMs), true)
+    .map((d) => new Date(d.getTime() - SEOUL_OFFSET_MS))
 }
 
 /**

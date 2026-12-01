@@ -1,6 +1,6 @@
 import type { Activity } from '@/app/actions/calendar'
 import { expandOccurrencesKst } from '@/lib/sync/rrule'
-import { toOccKey, type OccKey } from '@/lib/sync/types'
+import { toOccKey, type OccKey } from '@/lib/sync/occKey'
 
 export interface ActivityExdateRow {
   activity_id: string

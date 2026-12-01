@@ -1,11 +1,12 @@
-import { format } from 'date-fns'
 import type {
   CalendarEventSummary,
   CalendarMonthKey,
   CalendarMonthRange,
 } from '@/types/calendarMonth'
 import type { Activity } from '@/app/actions/calendar'
+import { fastDateKey } from '@/lib/calendarUtils'
 
+const KO_COLLATOR = new Intl.Collator('ko')
 const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000
 const MONTH_KEY_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/
 
@@ -115,18 +116,27 @@ export function getAdjacentMonthKey(monthKey: CalendarMonthKey, delta: -1 | 1): 
 }
 
 export function formatCalendarDateKey(date: Date) {
-  return format(date, 'yyyy-MM-dd')
+  return fastDateKey(date)
 }
 
 export function sortCalendarEventSummaries(events: CalendarEventSummary[]) {
-  return [...events].sort((a, b) => {
-    const start = a.start.localeCompare(b.start)
-    if (start) return start
-    const allDay = Number(b.allDay) - Number(a.allDay)
-    if (allDay) return allDay
-    const durationA = new Date(a.end).getTime() - new Date(a.start).getTime()
-    const durationB = new Date(b.end).getTime() - new Date(b.start).getTime()
-    if (durationA !== durationB) return durationB - durationA
-    return a.title.localeCompare(b.title, 'ko') || a.instanceId.localeCompare(b.instanceId)
-  })
+  return events
+    .map(event => {
+      const rawDuration = Date.parse(event.end) - Date.parse(event.start)
+      return {
+        event,
+        duration: Number.isFinite(rawDuration) ? rawDuration : 0,
+      }
+    })
+    .sort((a, b) => {
+      const ea = a.event
+      const eb = b.event
+      const start = ea.start.localeCompare(eb.start)
+      if (start) return start
+      const allDay = Number(eb.allDay) - Number(ea.allDay)
+      if (allDay) return allDay
+      if (a.duration !== b.duration) return b.duration - a.duration
+      return KO_COLLATOR.compare(ea.title, eb.title) || ea.instanceId.localeCompare(eb.instanceId)
+    })
+    .map(entry => entry.event)
 }
