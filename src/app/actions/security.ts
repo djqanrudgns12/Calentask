@@ -1,6 +1,14 @@
 'use server'
 
+import { timingSafeEqual } from 'node:crypto'
 import { createClient } from '@/lib/supabase/server'
+
+function isSameHash(stored: unknown, input: unknown): boolean {
+  if (typeof stored !== 'string' || typeof input !== 'string') return false
+  const a = Buffer.from(stored, 'utf8')
+  const b = Buffer.from(input, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 export async function getSecurityPinStatus() {
   try {
@@ -41,6 +49,21 @@ export async function setupSecurityPin(hashedPin: string, question: string, hash
       return { success: false, error: 'Not authenticated' }
     }
 
+    // 이미 켜진 PIN은 이 경로로 덮어쓰지 않는다(재설정은 보안 질문 확인으로 PIN을 끈 뒤에만 가능).
+    const { data: existing, error: existingError } = await supabase
+      .from('user_security_pin')
+      .select('enabled')
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (existingError) {
+      console.error('Failed to read pin before setup:', existingError)
+      return { success: false, error: existingError.message }
+    }
+    if (existing?.enabled) {
+      return { success: false, error: '이미 2차 비밀번호가 설정되어 있습니다. 재설정은 보안 질문 확인 뒤에 할 수 있습니다.' }
+    }
+
     const { error } = await supabase
       .from('user_security_pin')
       .upsert({
@@ -75,15 +98,19 @@ export async function verifySecurityPin(hashedPin: string) {
 
     const { data, error } = await supabase
       .from('user_security_pin')
-      .select('hashed_pin')
+      .select('hashed_pin, enabled')
       .eq('user_id', user.id)
-      .single()
+      .maybeSingle()
 
-    if (error || !data) {
+    if (error) {
+      console.error('Failed to read pin for verify:', error)
+      return { success: false, error: error.message }
+    }
+    if (!data) {
       return { success: false }
     }
 
-    return { success: data.hashed_pin === hashedPin }
+    return { success: !!data.enabled && isSameHash(data.hashed_pin, hashedPin) }
   } catch (err) {
     console.error('verifySecurityPin unexpected error:', err)
     return { success: false, error: 'Unexpected server error' }
@@ -109,7 +136,7 @@ export async function verifySecurityAnswer(hashedAnswer: string) {
       return { success: false }
     }
 
-    const isValid = data.security_answer === hashedAnswer;
+    const isValid = isSameHash(data.security_answer, hashedAnswer);
     
     if (isValid) {
       // Answer is correct, disable current PIN so they can set a new one
@@ -126,8 +153,18 @@ export async function verifySecurityAnswer(hashedAnswer: string) {
   }
 }
 
-export async function updateSecurityPin(hashedPin: string) {
+const PIN_HASH_PATTERN = /^[0-9a-f]{64}$/
+
+/**
+ * 2차 비밀번호를 바꾼다. 현재 PIN을 서버에서 다시 확인한다(화면의 "현재 PIN 확인" 단계만 믿지 않는다).
+ * 확인과 변경 사이에 PIN이 바뀌었으면 조건부 갱신이 0행이 되어 실패한다.
+ */
+export async function updateSecurityPin(currentHashedPin: string, newHashedPin: string) {
   try {
+    if (!PIN_HASH_PATTERN.test(String(currentHashedPin)) || !PIN_HASH_PATTERN.test(String(newHashedPin))) {
+      return { success: false, error: '현재 2차 비밀번호를 다시 확인해 주세요.' }
+    }
+
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
 
@@ -135,17 +172,41 @@ export async function updateSecurityPin(hashedPin: string) {
       return { success: false, error: 'Not authenticated' }
     }
 
-    const { error } = await supabase
+    const { data: existing, error: readError } = await supabase
+      .from('user_security_pin')
+      .select('hashed_pin, enabled')
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (readError) {
+      console.error('Failed to read pin before update:', readError)
+      return { success: false, error: readError.message }
+    }
+    if (!existing?.enabled) {
+      return { success: false, error: '변경할 2차 비밀번호가 없습니다.' }
+    }
+    if (!isSameHash(existing.hashed_pin, currentHashedPin)) {
+      return { success: false, error: '현재 2차 비밀번호가 올바르지 않습니다.' }
+    }
+
+    const { data: updated, error } = await supabase
       .from('user_security_pin')
       .update({
-        hashed_pin: hashedPin,
+        hashed_pin: newHashedPin,
         updated_at: new Date().toISOString()
       })
       .eq('user_id', user.id)
+      .eq('enabled', true)
+      .eq('hashed_pin', currentHashedPin)
+      .select('user_id')
 
     if (error) {
       console.error('Failed to update pin:', error)
       return { success: false, error: error.message }
+    }
+    // 바뀐 행이 없으면(그사이 PIN이 바뀌거나 꺼짐) 성공으로 보고하지 않는다.
+    if (!updated || updated.length === 0) {
+      return { success: false, error: '현재 2차 비밀번호를 다시 확인해 주세요.' }
     }
 
     return { success: true }

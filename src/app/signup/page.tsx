@@ -4,6 +4,15 @@ import { AuthSubmitButton } from '@/components/auth/AuthSubmitButton'
 import Link from 'next/link'
 import { APP_ICON_URL, APP_VERSION_LABEL } from '@/lib/appVersion'
 
+// 가입 오류 코드 → 사용자 문구. 주소창의 error 값을 그대로 보여 주지 않는다.
+const SIGNUP_ERROR_MESSAGES: Record<string, string> = {
+  missing_fields: '필수 항목을 모두 입력해주세요.',
+  password_too_short: '비밀번호는 8자 이상이어야 합니다.',
+  password_mismatch: '비밀번호가 서로 일치하지 않습니다.',
+  username_taken: '이미 사용 중인 아이디입니다. 다른 아이디를 입력해주세요.',
+  signup_failed: '회원가입에 실패했습니다. 잠시 후 다시 시도해주세요.',
+}
+
 export default async function SignupPage(
   props: {
     searchParams: Promise<{ error?: string }>
@@ -101,7 +110,7 @@ export default async function SignupPage(
 
           {searchParams?.error && (
             <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-600 text-center font-medium">
-              {searchParams.error}
+              {SIGNUP_ERROR_MESSAGES[searchParams.error] ?? '회원가입에 실패했습니다. 입력 내용을 확인한 뒤 다시 시도해주세요.'}
             </div>
           )}
 

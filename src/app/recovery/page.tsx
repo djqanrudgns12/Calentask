@@ -21,33 +21,39 @@ export default function RecoveryPage() {
 
   const handleFindId = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    // await 뒤에는 e.currentTarget이 null이 되므로 폼 데이터를 먼저 읽는다.
+    const formData = new FormData(e.currentTarget)
     setIsIdLoading(true)
     setIdError(null)
     setIdResult(null)
-    const formData = new FormData(e.currentTarget)
-    const res = await findUsername(null, formData)
-    if (res.success && res.username) {
-      setIdResult(`가입하신 아이디는 ${res.username} 입니다.`)
-    } else {
-      setIdError(res.error || '알 수 없는 오류가 발생했습니다.')
+    try {
+      const res = await findUsername(null, formData)
+      if (res.success && res.username) {
+        setIdResult(`가입하신 아이디는 ${res.username} 입니다.`)
+      } else {
+        setIdError(res.error || '알 수 없는 오류가 발생했습니다.')
+      }
+    } catch {
+      setIdError('연결이 끊겼습니다. 잠시 후 다시 시도해 주세요.')
+    } finally {
+      setIsIdLoading(false)
     }
-    setIsIdLoading(false)
   }
 
   const handleResetPw = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    const formData = new FormData(e.currentTarget)
     setIsPwLoading(true)
     setPwError(null)
     setPwResult(null)
-    const formData = new FormData(e.currentTarget)
-    const res = await resetUserPassword(null, formData)
-    if (res.success) {
-      setPwResult(res.message || '비밀번호가 변경되었습니다.')
-      e.currentTarget.reset()
-    } else {
+    try {
+      const res = await resetUserPassword(null, formData)
       setPwError(res.error || '알 수 없는 오류가 발생했습니다.')
+    } catch {
+      setPwError('연결이 끊겼습니다. 잠시 후 다시 시도해 주세요.')
+    } finally {
+      setIsPwLoading(false)
     }
-    setIsPwLoading(false)
   }
 
   return (

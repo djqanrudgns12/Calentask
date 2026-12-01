@@ -1,18 +1,68 @@
 import { NextResponse } from 'next/server';
 
-// SSRF 방지: 내부망·루프백·링크로컬 대상 요청 차단
-function isBlockedHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (host === 'localhost' || host === '0.0.0.0' || host.endsWith('.local') || host.endsWith('.internal')) return true;
-  // IPv6 리터럴은 공개 URL 미리보기에 필요성이 낮아 전면 차단
-  if (host.includes(':') || host.startsWith('[')) return true;
-  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (m) {
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    if (a === 0 || a === 10 || a === 127 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168) return true;
+import { lookup } from 'node:dns/promises';
+import { isBlockedHostname, isPrivateAddress } from '@/lib/ssrfGuard';
+
+const MAX_REDIRECTS = 3;
+const MAX_HTML_BYTES = 512 * 1024; // 메타 태그는 문서 앞부분에 있다. 큰 응답으로 서버 메모리를 쓰지 않게 자른다.
+const FETCH_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9,ko;q=0.8',
+};
+
+class BlockedUrlError extends Error {}
+
+// SSRF 방지: 프로토콜·호스트 이름·DNS가 돌려준 실제 주소를 모두 검사한다(리다이렉트마다 다시 검사).
+async function assertPublicUrl(target: URL) {
+  if (!['http:', 'https:'].includes(target.protocol) || isBlockedHostname(target.hostname)) throw new BlockedUrlError();
+  const addresses = await lookup(target.hostname.replace(/^\[|\]$/g, ''), { all: true });
+  if (addresses.length === 0 || addresses.some(entry => isPrivateAddress(entry.address))) throw new BlockedUrlError();
+}
+
+async function fetchPublicHtml(start: URL): Promise<{ html: string; finalUrl: URL }> {
+  let current = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    await assertPublicUrl(current);
+    const response = await fetch(current, {
+      headers: FETCH_HEADERS,
+      redirect: 'manual',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) throw new Error(`Redirect without location: ${response.status}`);
+      current = new URL(location, current);
+      continue;
+    }
+    if (!response.ok) throw new Error(`Failed to fetch URL: ${response.status}`);
+    return { html: await readLimitedText(response), finalUrl: current };
   }
-  return false;
+  throw new Error('Too many redirects');
+}
+
+async function readLimitedText(response: Response): Promise<string> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (total < MAX_HTML_BYTES) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  await reader.cancel().catch(() => undefined);
+  const merged = new Uint8Array(Math.min(total, MAX_HTML_BYTES));
+  let offset = 0;
+  for (const chunk of chunks) {
+    const slice = chunk.subarray(0, merged.length - offset);
+    merged.set(slice, offset);
+    offset += slice.length;
+    if (offset >= merged.length) break;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 export async function GET(request: Request) {
@@ -29,27 +79,20 @@ export async function GET(request: Request) {
   } catch {
     return NextResponse.json({ error: 'Invalid URL' }, { status: 400 });
   }
-  if (!['http:', 'https:'].includes(parsedUrl.protocol) || isBlockedHost(parsedUrl.hostname)) {
+  if (!['http:', 'https:'].includes(parsedUrl.protocol) || isBlockedHostname(parsedUrl.hostname)) {
     return NextResponse.json({ error: 'URL not allowed' }, { status: 400 });
   }
 
   try {
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9,ko;q=0.8',
-      },
-      // Avoid hanging requests
-      signal: AbortSignal.timeout(8000),
-      next: { revalidate: 3600 } // Cache for 1 hour
-    });
-    
-    if (!response.ok) {
-      throw new Error(`Failed to fetch URL: ${response.status}`);
+    let fetched: { html: string; finalUrl: URL };
+    try {
+      fetched = await fetchPublicHtml(parsedUrl);
+    } catch (error) {
+      if (error instanceof BlockedUrlError) return NextResponse.json({ error: 'URL not allowed' }, { status: 400 });
+      throw error;
     }
+    const { html, finalUrl } = fetched;
 
-    const html = await response.text();
 
     const getMetaTag = (name: string) => {
       // Handles both <meta property="og:title" content="..."> and <meta content="..." property="og:title">
@@ -73,13 +116,13 @@ export async function GET(request: Request) {
     const description = getMetaTag('og:description') || getMetaTag('twitter:description') || getMetaTag('description') || '';
     let image = getMetaTag('og:image') || getMetaTag('twitter:image') || '';
 
-    // If image is relative, make it absolute
-    if (image && !image.startsWith('http')) {
+    // 상대 주소는 최종 문서 주소 기준으로 절대화하고, http(s)가 아닌 이미지(javascript: 등)는 버린다.
+    if (image) {
       try {
-        const urlObj = new URL(url);
-        image = new URL(image, urlObj.origin).toString();
-      } catch (e) {
-        // Fallback or ignore if URL parsing fails
+        const imageUrl = new URL(image, finalUrl);
+        image = ['http:', 'https:'].includes(imageUrl.protocol) ? imageUrl.toString() : '';
+      } catch {
+        image = '';
       }
     }
 

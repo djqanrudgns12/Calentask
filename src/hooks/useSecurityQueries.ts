@@ -46,10 +46,18 @@ export function useSetupSecurityPin() {
   })
 }
 
+// 프로필의 PIN 변경은 "현재 PIN 확인 → 새 PIN 입력" 두 단계다. 서버가 변경할 때 현재 PIN을 다시 확인할 수 있게
+// 확인에 성공한 해시를 메모리에만 잠시 보관해 변경 요청에 함께 보낸다(저장소·화면에는 남기지 않는다).
+const VERIFIED_PIN_TTL_MS = 10 * 60 * 1000
+let verifiedPin: { hash: string; at: number } | null = null
+
 export function useVerifyPin() {
   return useMutation({
     mutationFn: async (pin: string) => {
-      return verifySecurityPin(pin)
+      verifiedPin = null
+      const result = await verifySecurityPin(pin)
+      if (result.success) verifiedPin = { hash: pin, at: Date.now() }
+      return result
     }
   })
 }
@@ -72,7 +80,14 @@ export function useUpdateSecurityPin() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (pin: string) => {
-      return updateSecurityPin(pin)
+      const current = verifiedPin && Date.now() - verifiedPin.at < VERIFIED_PIN_TTL_MS ? verifiedPin.hash : null
+      if (!current) {
+        verifiedPin = null
+        return { success: false, error: '확인한 지 오래되었습니다. 취소한 뒤 현재 2차 비밀번호를 다시 확인해 주세요.' }
+      }
+      const result = await updateSecurityPin(current, pin)
+      if (result.success) verifiedPin = null
+      return result
     },
     onSuccess: (data) => {
       if (data.success) {

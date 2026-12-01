@@ -29,19 +29,27 @@ export async function login(formData: FormData) {
 
   const supabase = await createClient()
   
-  const username = formData.get('username') as string
+  const rawUsername = String(formData.get('username') ?? '')
+  const username = rawUsername.trim()
   const password = formData.get('password') as string
 
   const adminClient = createAdminClient()
   
   // 1. Get the user ID from public.users using username
-  const { data: publicUser } = await adminClient
-    .from('users')
-    .select('id')
-    .eq('username', username)
-    .single()
+  // 같은 아이디가 여러 행이면 .single()이 실패해 원래 사용자까지 로그인하지 못했다. 먼저 가입한 계정을 쓴다.
+  // 예전 계정 연결 결함으로 앞뒤 공백까지 저장된 아이디도 있을 수 있어, 입력 그대로의 값과 다듬은 값을 함께 찾고 정확히 일치하는 쪽을 먼저 쓴다.
+  const candidates = Array.from(new Set([rawUsername, username].filter(Boolean)))
+  const { data: matchedUsers } = candidates.length > 0
+    ? await adminClient
+        .from('users')
+        .select('id, username')
+        .in('username', candidates)
+        .order('created_at', { ascending: true })
+        .limit(10)
+    : { data: [] as { id: string; username: string | null }[] }
+  const publicUser = matchedUsers?.find(row => row.username === rawUsername) ?? matchedUsers?.[0]
 
-  if (!publicUser) {
+  if (!username || !publicUser) {
     return redirect('/login?error=user_not_found')
   }
 
@@ -97,13 +105,26 @@ export async function signup(formData: FormData) {
   const supabase = await createClient()
 
   const fullName = formData.get('fullName') as string
-  const username = formData.get('username') as string
+  const username = String(formData.get('username') ?? '').trim()
   const password = formData.get('password') as string
   const passwordConfirm = formData.get('passwordConfirm') as string
   const recoveryEmail = formData.get('recoveryEmail') as string
   
   if (!fullName || !username || !password || !passwordConfirm) {
     return redirect('/signup?error=missing_fields')
+  }
+
+  // 같은 아이디(구글 가입자 포함)가 이미 있으면 가입을 막는다. 중복 행이 생기면 두 계정 모두 로그인할 수 없게 된다.
+  const { data: sameUsername, error: duplicateCheckError } = await createAdminClient()
+    .from('users')
+    .select('id')
+    .eq('username', username)
+    .limit(1)
+  if (duplicateCheckError) {
+    return redirect('/signup?error=signup_failed')
+  }
+  if (sameUsername && sameUsername.length > 0) {
+    return redirect('/signup?error=username_taken')
   }
 
   if (password.length < 8) {
@@ -225,13 +246,17 @@ export async function linkLocalAccount(formData: FormData) {
 
   // 중복 아이디 체크 및 소유자 아이디 보호
   const adminClient = createAdminClient()
-  const { data: existingUser } = await adminClient
+  // .single()은 중복 행이 있으면 data가 null이 되어 중복 검사를 통과시켰다. 목록으로 받아 다른 사용자가 하나라도 있으면 막는다.
+  const { data: existingUsers, error: existingError } = await adminClient
     .from('users')
     .select('id')
     .eq('username', normalizedUsername)
-    .single()
+  if (existingError) {
+    return { success: false, error: '아이디 확인에 실패했습니다. 잠시 후 다시 시도해주세요.' }
+  }
+  const takenByOther = (existingUsers ?? []).some(existing => existing.id !== user.id)
 
-  if ((existingUser && existingUser.id !== user.id) || (normalizedUsername === 'rudgnswh12' && existingUser?.id !== user.id)) {
+  if (!normalizedUsername || takenByOther || (normalizedUsername === 'rudgnswh12' && !(existingUsers ?? []).some(existing => existing.id === user.id))) {
     return { success: false, error: '이미 사용 중인 아이디입니다.' }
   }
 
@@ -249,7 +274,7 @@ export async function linkLocalAccount(formData: FormData) {
   const { error: updatePublicError } = await supabase
     .from('users')
     .update({
-      username,
+      username: normalizedUsername,
       full_name: fullName,
       recovery_email: recoveryEmail || null
     })

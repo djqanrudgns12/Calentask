@@ -120,7 +120,9 @@ export async function updateAgendaTask(id: string, payload: Partial<Omit<AgendaT
   }
 
   // subtasks는 조인된 테이블이므로 업데이트 페이로드에서 제거해야 합니다.
-  const { subtasks, ...sanitizedPayload } = payload as any;
+  // 식별·소유 열(id·user_id·created_at)도 클라이언트 값으로 바꾸지 않는다.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { subtasks, id: _ignoredId, user_id: _ignoredUserId, created_at: _ignoredCreatedAt, ...sanitizedPayload } = payload as any;
 
   const { data, error } = await supabase
     .from('agenda_tasks')
@@ -172,10 +174,12 @@ export async function createAgendaSubtask(taskId: string, title: string) {
 // 하위 체크리스트 업데이트
 export async function updateAgendaSubtask(id: string, payload: Partial<{ title: string; is_completed: boolean }>) {
   const supabase = await createClient()
-  
+  const { data: userData } = await supabase.auth.getUser()
+  if (!userData.user) throw new Error('Not authenticated')
+
   const { data, error } = await supabase
     .from('agenda_subtasks')
-    .update({ ...payload, updated_at: new Date().toISOString() })
+    .update({ title: payload.title, is_completed: payload.is_completed, updated_at: new Date().toISOString() })
     .eq('id', id)
     .select()
     .single()
@@ -187,7 +191,9 @@ export async function updateAgendaSubtask(id: string, payload: Partial<{ title: 
 // 하위 체크리스트 삭제
 export async function deleteAgendaSubtask(id: string) {
   const supabase = await createClient()
-  
+  const { data: userData } = await supabase.auth.getUser()
+  if (!userData.user) throw new Error('Not authenticated')
+
   const { error } = await supabase
     .from('agenda_subtasks')
     .delete()

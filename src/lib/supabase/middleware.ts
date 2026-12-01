@@ -41,12 +41,23 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
+  // getClaims(): 세션을 먼저 갱신(쿠키 기록)한 뒤 JWT 서명을 JWKS로 검증한다. 비대칭 서명 키면 인증 서버 왕복이 없고,
+  // 대칭 키면 내부적으로 getUser()와 같게 동작한다(@supabase/auth-js GoTrueClient.getClaims).
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const user = claimsData?.claims?.sub ? claimsData.claims : null
 
-  const isAuthPage = 
-    request.nextUrl.pathname.startsWith('/login') || 
-    request.nextUrl.pathname.startsWith('/signup') ||
-    request.nextUrl.pathname.startsWith('/auth')
+  const pathname = request.nextUrl.pathname
+  // 로그인하지 않아도 열 수 있는 화면(계정 복구 포함)
+  const isAuthPage =
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/signup') ||
+    pathname.startsWith('/recovery') ||
+    pathname.startsWith('/auth')
+  // 이미 로그인한 사용자를 홈으로 돌려보낼 화면. /auth/callback 등은 코드 교환을 마쳐야 하므로 제외한다.
+  const isGuestOnlyPage =
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/signup') ||
+    pathname.startsWith('/recovery')
     
   const isPublicApi =
     request.nextUrl.pathname.startsWith('/api/webhooks') ||
@@ -78,7 +89,7 @@ export async function updateSession(request: NextRequest) {
     return redirectResponse
   }
 
-  if (user && isAuthPage) {
+  if (user && isGuestOnlyPage) {
     const url = request.nextUrl.clone()
     url.pathname = '/'
     const redirectResponse = NextResponse.redirect(url)
