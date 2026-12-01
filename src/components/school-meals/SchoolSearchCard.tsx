@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, MapPin } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -46,7 +46,7 @@ export function SchoolSearchCard({ onSelectSchool }: Props) {
       />
 
       <div className="p-4 sm:p-5 space-y-4">
-        <p className="text-[12.5px] text-[var(--ct-text-secondary)]">
+        <p className="text-[13px] text-[var(--ct-text-secondary)]">
           급식 식단을 확인하고 싶은 학교 이름을 검색하세요.
         </p>
 
@@ -86,7 +86,7 @@ export function SchoolSearchCard({ onSelectSchool }: Props) {
 
         <SurfaceWell className="overflow-hidden">
           {isSearching ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-[12.5px] text-[var(--ct-text-muted)]">
+            <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-[var(--ct-text-muted)]">
               <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
               학교를 찾는 중입니다…
             </div>
@@ -101,12 +101,12 @@ export function SchoolSearchCard({ onSelectSchool }: Props) {
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="truncate text-[13.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+                      <span className="min-w-0 truncate text-[14px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
                         {school.schoolName}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1 text-[11.5px] text-[var(--ct-text-muted)] min-w-0">
-                      <MapPin className="size-3 shrink-0" />
+                    <div className="flex items-center gap-1 text-[12px] text-[var(--ct-text-muted)] min-w-0">
+                      <UiIcon name="mapPin" size={12.5} className="shrink-0" />
                       <span className="truncate">{school.address || '주소 정보 없음'}</span>
                     </div>
                   </div>

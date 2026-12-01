@@ -45,10 +45,10 @@ export default function InsightsClient() {
     <PageShell archetype="bento" className="min-h-full" innerClassName="flex flex-col gap-4 pb-10">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-0.5">
-          <h1 className="font-display text-[22px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
+          <h1 className="font-display text-[24px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
             인사이트
           </h1>
-          <p className="text-[12.5px] text-[var(--ct-text-muted)] truncate">
+          <p className="text-[13px] text-[var(--ct-text-muted)] truncate">
             기간별 활동 투입 시간, 카테고리 비중, 할 일 실행력을 한눈에 확인합니다.
           </p>
         </div>

@@ -173,7 +173,7 @@ export function AcademicEventTable() {
           meta={`${events.length}건`}
           actions={
             <div className="flex items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--ct-text-secondary)] cursor-pointer whitespace-nowrap">
+              <label className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ct-text-secondary)] cursor-pointer whitespace-nowrap shrink-0">
                 <Checkbox checked={allSelected} onCheckedChange={toggleSelectAll} />
                 전체 선택
               </label>
@@ -196,7 +196,7 @@ export function AcademicEventTable() {
 
         <div className="flex-1 overflow-y-auto divide-y divide-[var(--ct-border-hairline)]">
           {isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[var(--ct-text-muted)]">
+            <div className="flex items-center justify-center gap-2 py-12 text-[13.5px] text-[var(--ct-text-muted)]">
               <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
               불러오는 중…
             </div>
@@ -263,16 +263,16 @@ export function AcademicEventTable() {
                   </div>
                 ) : (
                   <>
-                    <span className="w-[88px] shrink-0 whitespace-nowrap font-mono text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                    <span className="w-[92px] shrink-0 whitespace-nowrap font-mono text-[12.5px] text-[var(--ct-text-muted)] ct-tnum">
                       {ev.event_date}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ct-text-primary)]">
+                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--ct-text-primary)]">
                       {ev.title}
                     </span>
                     {ev.source_label && (
                       <Badge
                         variant="neutral"
-                        className="hidden sm:inline-flex max-w-[140px] truncate"
+                        className="hidden sm:inline-flex max-w-[140px] truncate whitespace-nowrap shrink-0"
                       >
                         {ev.source_label}
                       </Badge>

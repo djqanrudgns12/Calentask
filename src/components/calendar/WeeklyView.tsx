@@ -237,7 +237,7 @@ export const WeeklyView = React.memo(function WeeklyView({ currentDate, events }
               {HOURS.map((hour) => (
                 <div
                   key={hour}
-                  className="relative text-[10px] font-medium text-[var(--ct-text-muted)] text-right pr-2 ct-tnum whitespace-nowrap"
+                  className="relative text-[11.5px] font-medium text-[var(--ct-text-muted)] text-right pr-2 ct-tnum whitespace-nowrap"
                   style={{ height: PIXELS_PER_HOUR }}
                 >
                   <span
@@ -385,10 +385,10 @@ export const WeeklyView = React.memo(function WeeklyView({ currentDate, events }
                             style={{ background: getEventBarGradient(event) }}
                           />
                           <div className="flex-1 flex flex-col px-1.5 py-1 min-w-0 overflow-hidden">
-                            <div className="text-[10px] font-semibold text-[var(--item-color)] ct-tnum whitespace-nowrap mb-0.5">
+                            <div className="text-[11.5px] font-semibold text-[var(--item-color)] ct-tnum whitespace-nowrap mb-0.5">
                               {format(startDate, 'HH:mm')} - {format(endDate, 'HH:mm')}
                             </div>
-                            <div className="text-[12px] font-semibold leading-tight text-[var(--ct-text-primary)] pr-8 flex items-center gap-1 min-w-0">
+                            <div className="text-[12.5px] font-semibold leading-tight text-[var(--ct-text-primary)] pr-8 flex items-center gap-1 min-w-0">
                               {event.isReadOnly && event.calendar_source !== 'academic' && (
                                 <UiIcon
                                   name="lock"

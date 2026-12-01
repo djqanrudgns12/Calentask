@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import {
   format,
   addMonths,
@@ -40,7 +40,7 @@ export function DateTimePickerPopover({
   align = 'center',
 }: DateTimePickerPopoverProps) {
   const [open, setOpen] = useState(false)
-  const [currentMonth, setCurrentMonth] = useState(date || new Date())
+  const [currentMonth, setCurrentMonth] = useState(() => date || new Date())
   const [selectedDate, setSelectedDate] = useState<Date | null>(date)
   const [hour, setHour] = useState(date ? (getHours(date) % 12 || 12).toString() : '12')
   const [minute, setMinute] = useState(
@@ -50,8 +50,8 @@ export function DateTimePickerPopover({
     date ? (getHours(date) >= 12 ? 'PM' : 'AM') : 'PM',
   )
 
-  useEffect(() => {
-    if (open) {
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
       const initDate = date || new Date()
       setCurrentMonth(initDate)
       setSelectedDate(date)
@@ -59,7 +59,8 @@ export function DateTimePickerPopover({
       setMinute(getMinutes(initDate).toString().padStart(2, '0'))
       setAmpm(getHours(initDate) >= 12 ? 'PM' : 'AM')
     }
-  }, [open, date])
+    setOpen(nextOpen)
+  }
 
   const weekStartsOn = useCalendarStore((s) => s.weekStartsOn)
   const showSaturdayBlue = useCalendarStore((s) => s.showSaturdayBlue)
@@ -106,13 +107,13 @@ export function DateTimePickerPopover({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger className="outline-none">{children}</PopoverTrigger>
 
       <PopoverContent className="w-[320px] p-0 overflow-hidden" align={align} sideOffset={8}>
         <div className="flex flex-col">
           <div className="bg-[var(--ct-bg-well)] p-3 border-b border-[var(--ct-border-hairline)] flex flex-col gap-2">
-            <div className="text-[11px] font-semibold text-[var(--ct-text-muted)]">빠른 선택</div>
+            <div className="text-[12px] font-semibold text-[var(--ct-text-muted)]">빠른 선택</div>
             <div className="flex flex-wrap gap-1.5">
               <Button
                 type="button"
@@ -176,7 +177,7 @@ export function DateTimePickerPopover({
                 <div
                   key={d}
                   className={cn(
-                    'text-[10.5px] font-semibold mb-1',
+                    'text-[11.5px] font-semibold mb-1',
                     d === '일'
                       ? 'text-[var(--ct-danger)]'
                       : d === '토' && showSaturdayBlue
@@ -199,7 +200,7 @@ export function DateTimePickerPopover({
                     type="button"
                     onClick={() => setSelectedDate(d)}
                     className={cn(
-                      'size-7 rounded-full flex items-center justify-center text-[12px] font-semibold mx-auto transition-colors ct-tnum',
+                      'size-7 rounded-full flex items-center justify-center text-[12.5px] font-semibold mx-auto transition-colors ct-tnum',
                       !isCurrentMonth && 'opacity-40 text-[var(--ct-text-muted)]',
                       isCurrentMonth &&
                         !isSelected &&

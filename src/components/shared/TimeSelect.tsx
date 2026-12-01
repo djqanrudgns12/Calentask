@@ -21,13 +21,11 @@ export function TimeSelect({
   required,
 }: TimeSelectProps) {
   const [open, setOpen] = useState(false)
-  const [inputValue, setInputValue] = useState(value)
+  const [draftValue, setDraftValue] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    setInputValue(value)
-  }, [value])
+  const inputValue = draftValue ?? value
 
   const timeOptions = useMemo(() => {
     const options: string[] = []
@@ -71,7 +69,13 @@ export function TimeSelect({
   }, [open, value])
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen)
+        if (!nextOpen) setDraftValue(null)
+      }}
+    >
       <PopoverTrigger
         render={
           <div
@@ -94,12 +98,14 @@ export function TimeSelect({
               type="time"
               value={inputValue}
               onChange={(e) => {
-                setInputValue(e.target.value)
+                setDraftValue(e.target.value)
                 if (e.target.value) onChange(e.target.value)
               }}
+              onBlur={() => setDraftValue(null)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
+                  setDraftValue(null)
                   setOpen(false)
                 } else if (e.key === 'ArrowDown') {
                   e.preventDefault()
@@ -108,12 +114,12 @@ export function TimeSelect({
               }}
               disabled={disabled}
               required={required}
-              className="w-full h-full pl-8 pr-2 bg-transparent font-mono text-[12.5px] font-medium text-[var(--ct-text-primary)] ct-tnum focus:outline-none [&::-webkit-calendar-picker-indicator]:hidden"
+              className="w-full h-full pl-8 pr-2 bg-transparent font-mono text-[13px] font-medium text-[var(--ct-text-primary)] ct-tnum focus:outline-none [&::-webkit-calendar-picker-indicator]:hidden"
             />
           </div>
         }
       />
-      <PopoverContent align="start" className="w-[152px] p-1 z-[200]">
+      <PopoverContent align="start" className="w-[156px] p-1 z-[200]">
         <div ref={scrollRef} className="max-h-[220px] overflow-y-auto overscroll-contain">
           <div className="flex flex-col gap-0.5">
             {timeOptions.map((time) => {
@@ -126,11 +132,11 @@ export function TimeSelect({
                   data-active={isSelected}
                   onClick={() => {
                     onChange(time)
-                    setInputValue(time)
+                    setDraftValue(null)
                     setOpen(false)
                   }}
                   className={cn(
-                    'px-2.5 py-1.5 font-mono text-[12.5px] ct-tnum rounded-[var(--ct-radius-control)] text-left transition-colors whitespace-nowrap',
+                    'px-2.5 py-1.5 font-mono text-[13px] ct-tnum rounded-[var(--ct-radius-control)] text-left transition-colors whitespace-nowrap',
                     isSelected
                       ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
                       : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',

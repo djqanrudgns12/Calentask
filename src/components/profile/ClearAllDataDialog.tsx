@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Trash2, AlertTriangle } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { UiIcon } from '@/components/system'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -106,26 +106,30 @@ export function ClearAllDataDialog({ compact = false }: { compact?: boolean } = 
           )
         }
       >
-        <Trash2 className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4 mr-1.5'} strokeWidth={1.65} />
+        <UiIcon
+          name="trash"
+          size={compact ? 14 : 15}
+          className={compact ? undefined : 'mr-1.5'}
+        />
         {!compact && <span>전체 내용 초기화</span>}
       </DialogTrigger>
 
       <DialogContent className="sm:max-w-[460px] p-0 overflow-hidden">
         <div className="p-6">
           <div className="w-11 h-11 rounded-full bg-[var(--ct-danger-soft)] border border-[var(--ct-danger)]/20 flex items-center justify-center mb-4 mx-auto">
-            <AlertTriangle className="w-5 h-5 text-[var(--ct-danger)]" strokeWidth={1.75} />
+            <UiIcon name="alert" size={20} strokeWidth={1.75} className="text-[var(--ct-danger)]" />
           </div>
 
           <DialogHeader className="text-center sm:text-center">
             <DialogTitle className="font-display text-lg font-bold text-[var(--ct-text-primary)] mb-1.5">
               {step === 1 ? '캘린더 전체 초기화' : '최종 확인'}
             </DialogTitle>
-            <DialogDescription className="text-[13px] text-[var(--ct-text-secondary)] leading-relaxed">
+            <DialogDescription className="text-[13.5px] text-[var(--ct-text-secondary)] leading-relaxed">
               {step === 1 ? (
                 <>
                   등록된 <strong className="font-semibold text-[var(--ct-text-primary)]">모든 Calentask 일정과 동기화 이력</strong>이 영구 삭제됩니다.
                   {hasActiveConnection && (
-                    <span className="block mt-1.5 text-[12px] text-[var(--ct-text-muted)]">
+                    <span className="block mt-1.5 text-[12.5px] text-[var(--ct-text-muted)]">
                       외부 캘린더(Google/Naver)에 연동된 일정을 어떻게 처리할지 선택해 주세요.
                     </span>
                   )}
@@ -169,10 +173,10 @@ export function ClearAllDataDialog({ compact = false }: { compact?: boolean } = 
                   )}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                  <div className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                     Calentask에서만 삭제 + 외부 연동 해제 (권장)
                   </div>
-                  <div className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-relaxed">
+                  <div className="text-[12.5px] text-[var(--ct-text-muted)] mt-0.5 leading-relaxed">
                     Calentask 일정과 연동 정보만 지웁니다. Google·Naver 캘린더의 일정은 그대로 보존됩니다.
                   </div>
                 </div>
@@ -197,10 +201,10 @@ export function ClearAllDataDialog({ compact = false }: { compact?: boolean } = 
                   )}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-[var(--ct-danger)]">
+                  <div className="text-[13.5px] font-semibold text-[var(--ct-danger)]">
                     연결된 외부 캘린더(Google/Naver) 일정도 함께 삭제
                   </div>
-                  <div className="text-[12px] text-[var(--ct-danger)] mt-0.5 leading-relaxed opacity-90">
+                  <div className="text-[12.5px] text-[var(--ct-danger)] mt-0.5 leading-relaxed opacity-90">
                     Calentask가 동기화한 Google·Naver 원격 일정 사본까지 함께 삭제합니다.
                   </div>
                 </div>

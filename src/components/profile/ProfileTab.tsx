@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SurfacePanel, SurfaceWell, PanelHeader, HairlineRow, ConfirmAlertDialog, MacIcon, UiIcon } from '@/components/system'
-import { Loader2, KeyRound, Monitor, Smartphone, Tablet, Globe2, LogOut, CheckCircle2, Download } from 'lucide-react'
+import { Loader2, Monitor, Smartphone, Tablet } from 'lucide-react'
 import { useUserSessions, useDeleteSession, useSignOutOtherDevices, useSecurityPinStatus, useVerifyPin, useUpdateSecurityPin } from '@/hooks/useSecurityQueries'
 import { parseUserAgent } from '@/lib/uaParser'
 import { getLocationFromIP } from '@/lib/ipLocation'
@@ -294,16 +294,16 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
                 <Smartphone className="w-4 h-4" strokeWidth={1.75} />
               </div>
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                   앱으로 쾌적하게 사용하기
                 </p>
-                <p className="text-[12px] text-[var(--ct-text-secondary)] truncate">
+                <p className="text-[12.5px] text-[var(--ct-text-secondary)] truncate">
                   홈 화면에 추가하여 독립 창으로 빠르게 실행하세요.
                 </p>
               </div>
             </div>
             <Button variant="accent" size="sm" onClick={onInstallClick} className="w-full sm:w-auto">
-              <Download className="w-3.5 h-3.5 mr-1.5" />
+              <UiIcon name="download" size={14} className="mr-1.5" />
               홈 화면에 앱 설치
             </Button>
           </SurfacePanel>
@@ -363,10 +363,10 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
           <div className="p-4 space-y-3">
             <SurfaceWell className="p-3.5 space-y-2.5">
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                   Google · Naver 캘린더 동기화 상태
                 </p>
-                <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                   캘린더 연결·해제, 앱 비밀번호 재설정, 양방향 동기화 설정은 외부 연동 탭에서 관리합니다.
                 </p>
               </div>
@@ -423,10 +423,10 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
 
             <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-3.5">
               <div className="flex items-center justify-between gap-2 mb-2.5">
-                <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                <span className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
                   로그인 계정 연결 (Google 로그인)
                 </span>
-                <span className="text-[11px] text-[var(--ct-text-muted)]">로그인 신원 전용</span>
+                <span className="text-[12px] text-[var(--ct-text-muted)] whitespace-nowrap shrink-0">로그인 신원 전용</span>
               </div>
 
               {isGoogleLinked ? (
@@ -440,7 +440,7 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <p className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                        <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                           {displayGoogleName}
                         </p>
                         <Badge variant="accent">
@@ -448,28 +448,28 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
                         </Badge>
                       </div>
                       {displayGoogleEmail && (
-                        <p className="text-[12px] text-[var(--ct-text-muted)] truncate">
+                        <p className="text-[12.5px] text-[var(--ct-text-muted)] truncate">
                           {displayGoogleEmail}
                         </p>
                       )}
                       {linkedDate && (
-                        <p className="text-[11px] text-[var(--ct-text-muted)] ct-tnum">
+                        <p className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
                           {linkedDate} 연결됨
                         </p>
                       )}
                     </div>
                   </div>
-                  <p className="text-[11px] text-[var(--ct-text-muted)]">
+                  <p className="text-[12px] text-[var(--ct-text-muted)]">
                     캘린더 동기화를 끄더라도 Google 로그인은 유지됩니다.
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[12.5px] font-medium text-[var(--ct-text-primary)]">
+                    <p className="text-[13px] font-medium text-[var(--ct-text-primary)]">
                       Google 로그인 계정 연결
                     </p>
-                    <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5">
+                    <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5">
                       Google 계정으로 간편 로그인할 수 있도록 연결합니다.
                     </p>
                   </div>
@@ -483,7 +483,7 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
                     {isLinkingGoogle ? (
                       <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
                     ) : (
-                      <Globe2 className="w-3.5 h-3.5 mr-1.5" />
+                      <UiIcon name="globe" size={14} className="mr-1.5" />
                     )}
                     {isLinkingGoogle ? '연결 중…' : 'Google 로그인 연결하기'}
                   </Button>
@@ -509,7 +509,7 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
                       resetSecPasswordState()
                     }}
                   >
-                    <KeyRound className="w-3 h-3 mr-1" />
+                    <UiIcon name="key" size={12.5} className="mr-1" />
                     비밀번호 변경
                   </Button>
                   {secPinStatus?.isSetup && (
@@ -521,7 +521,7 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
                         resetPasswordState()
                       }}
                     >
-                      <KeyRound className="w-3 h-3 mr-1" />
+                      <UiIcon name="key" size={12.5} className="mr-1" />
                       2차 비밀번호 변경
                     </Button>
                   )}
@@ -532,14 +532,14 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
 
           <div className="p-4 space-y-3">
             {passwordStep === 'idle' && secPasswordStep === 'idle' && (
-              <p className="text-[12px] text-[var(--ct-text-muted)]">
+              <p className="text-[12.5px] text-[var(--ct-text-muted)]">
                 계정 비밀번호와 보관함 2차 잠금 번호를 주기적으로 변경할 수 있습니다.
               </p>
             )}
 
             {passwordStep === 'verify' && (
               <SurfaceWell className="p-4 space-y-3">
-                <p className="text-[13px] font-medium text-[var(--ct-text-primary)]">
+                <p className="text-[13.5px] font-medium text-[var(--ct-text-primary)]">
                   비밀번호를 변경하려면 먼저 현재 비밀번호를 입력해주세요.
                 </p>
                 <div className="max-w-xs space-y-1.5">
@@ -578,7 +578,7 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
 
             {passwordStep === 'change' && (
               <SurfaceWell className="p-4 space-y-3">
-                <p className="text-[13px] font-medium text-[var(--ct-success)]">
+                <p className="text-[13.5px] font-medium text-[var(--ct-success)]">
                   현재 비밀번호가 확인되었습니다. 새로운 비밀번호를 입력해주세요.
                 </p>
                 <div className="grid sm:grid-cols-2 gap-3">
@@ -631,7 +631,7 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
 
             {secPasswordStep === 'verify' && (
               <SurfaceWell className="p-4 space-y-3">
-                <p className="text-[13px] font-medium text-[var(--ct-text-primary)]">
+                <p className="text-[13.5px] font-medium text-[var(--ct-text-primary)]">
                   2차 비밀번호를 변경하려면 현재 2차 비밀번호 4자리를 입력해주세요.
                 </p>
                 <div className="max-w-xs space-y-1.5">
@@ -672,7 +672,7 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
 
             {secPasswordStep === 'change' && (
               <SurfaceWell className="p-4 space-y-3">
-                <p className="text-[13px] font-medium text-[var(--ct-success)]">
+                <p className="text-[13.5px] font-medium text-[var(--ct-success)]">
                   현재 2차 비밀번호가 확인되었습니다. 새로운 2차 비밀번호를 입력해주세요.
                 </p>
                 <div className="grid sm:grid-cols-2 gap-3">
@@ -739,10 +739,10 @@ export function ProfileTab({ onNavigateIntegrations }: { onNavigateIntegrations?
         {/* 회원 탈퇴 */}
         <SurfacePanel className="border-[var(--ct-danger)]/25 bg-[var(--ct-danger-soft)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="text-[13.5px] font-semibold text-[var(--ct-danger)]">
+            <h3 className="text-[14px] font-semibold text-[var(--ct-danger)]">
               회원 탈퇴 (계정 영구 삭제)
             </h3>
-            <p className="text-[12px] text-[var(--ct-text-secondary)] mt-0.5">
+            <p className="text-[12.5px] text-[var(--ct-text-secondary)] mt-0.5">
               계정을 삭제하면 모든 캘린더 일정과 설정이 즉시 영구 삭제되며 복구할 수 없습니다.
             </p>
           </div>
@@ -950,23 +950,23 @@ function ActiveSessions() {
                     </div>
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                        <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                           {ua.summary}
                         </span>
                         {isCurrent && (
                           <Badge variant="success" className="gap-1">
-                            <CheckCircle2 className="w-3 h-3" />
+                            <UiIcon name="checkCircle" size={12} />
                             현재 접속 중
                           </Badge>
                         )}
                       </div>
-                      <div className="text-[12px] text-[var(--ct-text-muted)] flex items-center gap-1.5 flex-wrap">
-                        <Globe2 className="w-3.5 h-3.5 shrink-0" />
+                      <div className="text-[12.5px] text-[var(--ct-text-muted)] flex items-center gap-1.5 flex-wrap">
+                        <UiIcon name="globe" size={14} className="shrink-0" />
                         <DeviceLocation ip={session.ip} />
                         <span>·</span>
                         <span className="font-mono ct-tnum">{session.ip}</span>
                       </div>
-                      <div className="text-[11.5px] text-[var(--ct-text-muted)] ct-tnum">
+                      <div className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
                         마지막 접속:{' '}
                         {session.updated_at
                           ? formatDistanceToNow(new Date(session.updated_at), {
@@ -986,7 +986,7 @@ function ActiveSessions() {
                       disabled={isDeleting}
                       className="text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] shrink-0"
                     >
-                      <LogOut className="w-3.5 h-3.5 mr-1" />
+                      <UiIcon name="logout" size={14} className="mr-1" />
                       연결 끊기
                     </Button>
                   )}

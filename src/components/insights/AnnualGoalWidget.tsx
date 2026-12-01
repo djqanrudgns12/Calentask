@@ -24,7 +24,7 @@ export default function AnnualGoalWidget({
     <SurfacePanel className="p-4 flex items-center justify-between gap-4 w-full h-full min-h-[120px]">
       <div className="min-w-0 flex flex-col gap-1.5">
         <Badge variant="accent" className="w-fit whitespace-nowrap shrink-0">
-          <Trophy size={11} />
+          <Trophy size={12} />
           <span>연간 목표</span>
         </Badge>
         <div className="flex items-baseline gap-1.5 whitespace-nowrap">

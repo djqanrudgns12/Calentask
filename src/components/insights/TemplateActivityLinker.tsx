@@ -192,17 +192,17 @@ export default function TemplateActivityLinker({
                 aria-label="시작일"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="text-[12px] ct-tnum"
+                className="text-[12.5px] ct-tnum"
               />
             </div>
-            <span className="text-[12px] text-[var(--ct-text-muted)] shrink-0">~</span>
+            <span className="text-[12.5px] text-[var(--ct-text-muted)] shrink-0">~</span>
             <div className="flex-1 min-w-0">
               <Input
                 type="date"
                 aria-label="종료일"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="text-[12px] ct-tnum"
+                className="text-[12.5px] ct-tnum"
               />
             </div>
           </div>
@@ -216,7 +216,7 @@ export default function TemplateActivityLinker({
                 checked={showLinkedOnly}
                 onCheckedChange={(checked) => setShowLinkedOnly(Boolean(checked))}
               />
-              <span className="text-[12px] font-semibold text-[var(--ct-text-primary)] select-none whitespace-nowrap">
+              <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] select-none whitespace-nowrap">
                 연결된 일정만 보기
               </span>
             </label>
@@ -292,23 +292,23 @@ export default function TemplateActivityLinker({
                       </span>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-1 min-w-0">
-                          <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                          <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                             {act.title}
                           </span>
                           {act.isDirectlyCreated && (
                             <Badge variant="accent" className="whitespace-nowrap shrink-0">
-                              <Link2 size={9} />
+                              <Link2 size={11} />
                               <span>직접 생성</span>
                             </Badge>
                           )}
                           {act.isLinked && !act.isDirectlyCreated && (
                             <Badge variant="success" className="whitespace-nowrap shrink-0">
-                              <Link2 size={9} />
+                              <Link2 size={11} />
                               <span>수동 연결</span>
                             </Badge>
                           )}
                         </div>
-                        <div className="text-[11.5px] font-medium text-[var(--ct-text-muted)] ct-tnum space-y-0.5">
+                        <div className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum space-y-0.5">
                           <div>
                             {formatDateTime(act.startTime)} ~{' '}
                             {format(new Date(act.endTime), 'HH:mm')}

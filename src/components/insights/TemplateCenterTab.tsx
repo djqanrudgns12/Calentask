@@ -230,14 +230,14 @@ export default function TemplateCenterTab() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-0.5">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="font-display text-[22px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
+            <h1 className="font-display text-[24px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
               루틴 템플릿
             </h1>
             <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
               {ranked.length}개
             </Badge>
           </div>
-          <p className="text-[12.5px] text-[var(--ct-text-muted)] truncate">
+          <p className="text-[13px] text-[var(--ct-text-muted)] truncate">
             자주 반복하는 일정 템플릿의 누적 투입 시간과 차시 통계를 관리합니다.
           </p>
         </div>
@@ -436,7 +436,7 @@ export default function TemplateCenterTab() {
                       <span
                         key={`${catName}-${idx}`}
                         style={getCategoryBadgeStyle(safeColor)}
-                        className="inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-[11px] font-semibold max-w-[140px] truncate whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-[11.5px] font-semibold max-w-[140px] truncate whitespace-nowrap shrink-0"
                       >
                         <span
                           className="size-1.5 rounded-full shrink-0"
@@ -450,7 +450,7 @@ export default function TemplateCenterTab() {
                   {/* 현재/이전 기간 통계 */}
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+                      <span className="text-[12px] font-semibold text-[var(--ct-text-muted)]">
                         {currentLabel}
                       </span>
                       {preset !== 'all' && !isNeutral && (

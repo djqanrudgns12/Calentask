@@ -46,10 +46,10 @@ export function CalendarSettingsTab() {
         <div className="px-4">
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 대한민국 공휴일 표시
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 대체공휴일을 포함한 법정 공휴일을 달력에 표시합니다.
               </p>
             </div>
@@ -62,10 +62,10 @@ export function CalendarSettingsTab() {
 
           <HairlineRow className={`py-3 ${!showHolidays ? 'opacity-50' : ''}`}>
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 공휴일을 태그로 표시
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 공휴일을 일반 일정과 같은 태그 칩 형태로 강조합니다.
               </p>
             </div>
@@ -79,10 +79,10 @@ export function CalendarSettingsTab() {
 
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 국경일 표시
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 제헌절 등 쉬지 않는 국가 경축일을 달력에 표시합니다.
               </p>
             </div>
@@ -95,10 +95,10 @@ export function CalendarSettingsTab() {
 
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 기념일 표시
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 어버이날·식목일 등 법정 기념일을 달력에 표시합니다.
               </p>
             </div>
@@ -111,10 +111,10 @@ export function CalendarSettingsTab() {
 
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 24절기 및 잡절 표시
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 입춘·동지 등 24절기와 초복·한식 등 세시풍속을 표시합니다.
               </p>
             </div>
@@ -133,10 +133,10 @@ export function CalendarSettingsTab() {
         <div className="px-4">
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 달력 글자 크기
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 날짜 숫자와 일정 제목의 표시 크기를 선택합니다.
               </p>
             </div>
@@ -161,10 +161,10 @@ export function CalendarSettingsTab() {
 
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 한 주의 시작
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 달력에서 한 주가 시작되는 첫 요일을 지정합니다.
               </p>
             </div>
@@ -186,10 +186,10 @@ export function CalendarSettingsTab() {
 
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 토요일 파란색으로 보기
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 토요일 날짜와 요일 헤더를 코발트 블루 톤으로 강조합니다.
               </p>
             </div>

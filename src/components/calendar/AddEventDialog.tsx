@@ -899,7 +899,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-56 p-1.5 z-[110]">
                     <PopoverHeader className="px-2.5 py-1.5 mb-1 border-b border-[var(--ct-border-hairline)]">
-                      <PopoverTitle className="text-[11px] font-semibold text-[var(--ct-text-muted)]">
+                      <PopoverTitle className="text-[12px] font-semibold text-[var(--ct-text-muted)]">
                         템플릿 목록
                       </PopoverTitle>
                     </PopoverHeader>

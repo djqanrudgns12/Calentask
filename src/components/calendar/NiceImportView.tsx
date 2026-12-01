@@ -199,7 +199,7 @@ export function NiceImportView() {
             {isUploading ? (
               <div className="flex flex-col items-center gap-3 py-2">
                 <Loader2 className="size-8 animate-spin text-[var(--ct-accent)]" />
-                <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
+                <p className="text-[14px] font-semibold text-[var(--ct-text-primary)]">
                   데이터를 분석하고 업로드 중입니다…
                 </p>
               </div>
@@ -210,7 +210,7 @@ export function NiceImportView() {
                   <p className="font-display text-[15px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)]">
                     클릭하거나 파일을 이곳에 드래그 앤 드롭
                   </p>
-                  <p className="text-[12px] text-[var(--ct-text-muted)]">
+                  <p className="text-[12.5px] text-[var(--ct-text-muted)]">
                     지원 확장자: .csv, .xlsx, .xls · 이미 등록된 중복 복무는 자동 제외됩니다.
                   </p>
                 </div>
@@ -222,7 +222,7 @@ export function NiceImportView() {
             <div
               role="status"
               className={cn(
-                'flex items-center gap-2.5 rounded-[var(--ct-radius-card)] border px-3.5 py-2.5 text-[12.5px] font-medium',
+                'flex items-center gap-2.5 rounded-[var(--ct-radius-card)] border px-3.5 py-2.5 text-[13px] font-medium',
                 statusBanner.type === 'success'
                   ? 'border-[var(--ct-success)]/25 bg-[var(--ct-success-soft)] text-[var(--ct-success)]'
                   : 'border-[var(--ct-danger)]/25 bg-[var(--ct-danger-soft)] text-[var(--ct-danger)]',
@@ -252,7 +252,7 @@ export function NiceImportView() {
         />
 
         {isLoadingHistory ? (
-          <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[var(--ct-text-muted)]">
+          <div className="flex items-center justify-center gap-2 py-12 text-[13.5px] text-[var(--ct-text-muted)]">
             <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
             이력을 불러오는 중…
           </div>
@@ -267,7 +267,7 @@ export function NiceImportView() {
           <div className="divide-y divide-[var(--ct-border-hairline)]">
             {Object.entries(groupedHistory).map(([date, items]) => (
               <div key={date}>
-                <div className="border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-4 py-2 text-[12px] font-semibold text-[var(--ct-text-secondary)] ct-tnum whitespace-nowrap">
+                <div className="border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-4 py-2 text-[12.5px] font-semibold text-[var(--ct-text-secondary)] ct-tnum whitespace-nowrap">
                   {format(new Date(date), 'yyyy년 MM월 dd일')}
                 </div>
 
@@ -288,12 +288,12 @@ export function NiceImportView() {
                             </Badge>
                             <div className="min-w-0 flex-1">
                               <p
-                                className="truncate text-[13.5px] font-medium text-[var(--ct-text-primary)]"
+                                className="min-w-0 truncate text-[14px] font-medium text-[var(--ct-text-primary)]"
                                 title={item.file_name}
                               >
                                 {item.file_name}
                               </p>
-                              <p className="mt-0.5 text-[11.5px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+                              <p className="mt-0.5 text-[12px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
                                 {format(new Date(item.created_at), 'a hh:mm')} 업로드
                               </p>
                             </div>
@@ -306,7 +306,7 @@ export function NiceImportView() {
                                 onClick={() => hasPreview && toggleExpand(item.id)}
                                 disabled={!hasPreview}
                                 className={cn(
-                                  'inline-flex items-center gap-1 rounded-[var(--ct-radius-pill)] bg-[var(--ct-success-soft)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--ct-success)] whitespace-nowrap ct-tnum transition-opacity',
+                                  'inline-flex items-center gap-1 rounded-[var(--ct-radius-pill)] bg-[var(--ct-success-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--ct-success)] whitespace-nowrap shrink-0 ct-tnum transition-opacity',
                                   hasPreview ? 'cursor-pointer hover:opacity-85' : 'cursor-default',
                                 )}
                               >
@@ -319,7 +319,7 @@ export function NiceImportView() {
                                 )}
                               </button>
                               {item.duplicate_count > 0 && (
-                                <span className="text-[11px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+                                <span className="text-[11.5px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
                                   중복 {item.duplicate_count}건 제외
                                 </span>
                               )}
@@ -352,12 +352,12 @@ export function NiceImportView() {
                                 {item.added_items.map((entry, idx) => (
                                   <div
                                     key={idx}
-                                    className="flex items-center justify-between gap-3 px-3.5 py-2 text-[12.5px] transition-colors hover:bg-[var(--ct-bg-hover)]"
+                                    className="flex items-center justify-between gap-3 px-3.5 py-2 text-[13px] transition-colors hover:bg-[var(--ct-bg-hover)]"
                                   >
                                     <span className="min-w-0 flex-1 truncate font-medium text-[var(--ct-text-primary)]">
                                       {entry.title}
                                     </span>
-                                    <span className="shrink-0 whitespace-nowrap font-mono text-[11.5px] text-[var(--ct-text-muted)] ct-tnum">
+                                    <span className="shrink-0 whitespace-nowrap font-mono text-[12px] text-[var(--ct-text-muted)] ct-tnum">
                                       {format(new Date(entry.start_time), 'MM/dd HH:mm')} ~{' '}
                                       {format(new Date(entry.end_time), 'HH:mm')}
                                     </span>
@@ -407,10 +407,10 @@ export function NiceImportView() {
             >
               <ClipboardList className="mt-0.5 size-4.5 shrink-0 text-[var(--ct-text-secondary)]" />
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                   이력만 삭제
                 </p>
-                <p className="mt-0.5 text-[12px] text-[var(--ct-text-muted)]">
+                <p className="mt-0.5 text-[12.5px] text-[var(--ct-text-muted)]">
                   업로드 기록만 제거합니다. 추가된 일정은 캘린더에 유지됩니다.
                 </p>
               </div>
@@ -424,10 +424,10 @@ export function NiceImportView() {
             >
               <CalendarX2 className="mt-0.5 size-4.5 shrink-0 text-[var(--ct-danger)]" />
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--ct-danger)]">
+                <p className="text-[13.5px] font-semibold text-[var(--ct-danger)]">
                   해당 일정까지 삭제
                 </p>
-                <p className="mt-0.5 text-[12px] text-[var(--ct-text-secondary)] ct-tnum">
+                <p className="mt-0.5 text-[12.5px] text-[var(--ct-text-secondary)] ct-tnum">
                   이 업로드로 추가된 {deleteTarget?.added_count}건의 일정도 함께 휴지통으로 이동합니다.
                   <span className="mt-0.5 block text-[var(--ct-warning)]">
                     휴지통에서 복구할 수 있습니다.
@@ -438,7 +438,7 @@ export function NiceImportView() {
           </div>
 
           {isDeleting && (
-            <div className="flex items-center justify-center gap-2 py-1 text-[12.5px] text-[var(--ct-text-muted)]">
+            <div className="flex items-center justify-center gap-2 py-1 text-[13px] text-[var(--ct-text-muted)]">
               <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
               삭제 중…
             </div>

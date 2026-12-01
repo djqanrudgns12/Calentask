@@ -280,7 +280,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
   const renderAdvancedSettingsContent = () => {
     if (preset === 'CUSTOM' && customRuleType === 'YEAR_MONTH_DAY') {
       return (
-        <p className="py-3 text-center text-[12.5px] text-[var(--ct-text-muted)]">
+        <p className="py-3 text-center text-[13px] text-[var(--ct-text-muted)]">
           연·월·일 표기 방식은 캘린더 오버레이 표시 기능이 없으며, 사이드바 위젯에서만 확인할 수 있습니다.
         </p>
       )
@@ -290,10 +290,10 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
       <div className="divide-y divide-[var(--ct-border-hairline)]">
         <HairlineRow className="border-b-0">
           <div className="min-w-0 pr-3">
-            <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+            <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
               사이드바 위젯에 표시하기
             </p>
-            <p className="text-[11.5px] text-[var(--ct-text-muted)]">
+            <p className="text-[12px] text-[var(--ct-text-muted)]">
               다가오는 D-Day 위젯에 이 항목을 표시합니다
             </p>
           </div>
@@ -301,7 +301,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
         </HairlineRow>
 
         <HairlineRow className="border-b-0">
-          <span className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+          <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
             나의 캘린더에 표시하기
           </span>
           <Switch checked={showInCalendar} onCheckedChange={setShowInCalendar} />
@@ -312,13 +312,13 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
             {(preset === 'COUPLE' || (preset === 'CUSTOM' && customRuleType === 'DAYS_COUNT')) && (
               <>
                 <HairlineRow className="border-b-0">
-                  <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+                  <span className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
                     100일 단위 기념일 달력에 표시
                   </span>
                   <Switch checked={show100Days} onCheckedChange={setShow100Days} />
                 </HairlineRow>
                 <HairlineRow className="border-b-0">
-                  <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+                  <span className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
                     주년 단위(1주년 등) 달력에 표시
                   </span>
                   <Switch checked={showYears} onCheckedChange={setShowYears} />
@@ -329,10 +329,10 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
             {(preset === 'EXAM' || (preset === 'CUSTOM' && customRuleType === 'D_DAY')) && (
               <HairlineRow className="border-b-0">
                 <div className="min-w-0 pr-3">
-                  <p className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+                  <p className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
                     디데이 당일만 표시 (D-Day)
                   </p>
-                  <p className="text-[11px] text-[var(--ct-text-muted)]">
+                  <p className="text-[12px] text-[var(--ct-text-muted)]">
                     D-10, D-30 등 중간 안내를 숨깁니다
                   </p>
                 </div>
@@ -342,7 +342,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
 
             {(preset === 'PAYDAY' || (preset === 'CUSTOM' && customRuleType === 'MONTH')) && (
               <HairlineRow className="border-b-0">
-                <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+                <span className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
                   주말일 경우 직전 평일로 앞당기기
                 </span>
                 <Switch checked={avoidWeekends} onCheckedChange={setAvoidWeekends} />
@@ -351,7 +351,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
 
             {preset === 'CUSTOM' && customRuleType === 'MONTHS_COUNT' && (
               <HairlineRow className="border-b-0">
-                <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+                <span className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
                   매월 달력에 표시하기
                 </span>
                 <Switch checked={showEveryMonth} onCheckedChange={setShowEveryMonth} />
@@ -360,7 +360,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
 
             {preset === 'CUSTOM' && customRuleType === 'WEEKS_COUNT' && (
               <HairlineRow className="border-b-0">
-                <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+                <span className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
                   매주 달력에 표시하기
                 </span>
                 <Switch checked={showEveryWeek} onCheckedChange={setShowEveryWeek} />
@@ -406,7 +406,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
       <form onSubmit={handleSubmit} className="p-5 space-y-5">
         {!(preset === 'CUSTOM' && customStep === 2) && (
           <div className="space-y-2">
-            <label className="block text-[12px] font-semibold text-[var(--ct-text-muted)]">
+            <label className="block text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
               유형 선택
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -425,7 +425,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
                       if (opt.type === 'CUSTOM') setCustomStep(1)
                     }}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-3 py-1.5 text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0',
+                      'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-3 py-1.5 text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0',
                       isSelected
                         ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
                         : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]',
@@ -442,7 +442,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
 
         {preset === 'CUSTOM' && customStep === 1 ? (
           <div className="space-y-3">
-            <p className="text-[12.5px] text-[var(--ct-text-secondary)]">
+            <p className="text-[13px] text-[var(--ct-text-secondary)]">
               원하는 계산 방식을 선택해 주세요.
             </p>
 
@@ -462,10 +462,10 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
                           }}
                           className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-3 text-left transition-colors hover:border-[var(--ct-accent-border)] hover:bg-[var(--ct-accent-soft)]"
                         >
-                          <div className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                          <div className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                             {t.name}
                           </div>
-                          <div className="mt-0.5 text-[11.5px] text-[var(--ct-text-muted)]">
+                          <div className="mt-0.5 text-[12px] text-[var(--ct-text-muted)]">
                             {t.desc}
                           </div>
                         </button>
@@ -489,10 +489,10 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
                           }}
                           className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-3 text-left transition-colors hover:border-[var(--ct-accent-border)] hover:bg-[var(--ct-accent-soft)]"
                         >
-                          <div className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                          <div className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                             {t.name}
                           </div>
-                          <div className="mt-0.5 text-[11.5px] text-[var(--ct-text-muted)]">
+                          <div className="mt-0.5 text-[12px] text-[var(--ct-text-muted)]">
                             {t.desc}
                           </div>
                         </button>
@@ -508,7 +508,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
             <div className="space-y-1.5">
               <label
                 htmlFor="anni-title"
-                className="block text-[12px] font-semibold text-[var(--ct-text-muted)]"
+                className="block text-[12.5px] font-semibold text-[var(--ct-text-muted)]"
               >
                 기념일 이름
               </label>
@@ -523,7 +523,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-[12px] font-semibold text-[var(--ct-text-muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
                 기준 날짜
               </label>
               <div
@@ -563,7 +563,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
               isRecurrence(customRuleType) &&
               customRuleType !== 'LUNAR_YEAR' && (
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-semibold text-[var(--ct-text-muted)]">
+                  <label className="block text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
                     반복 주기
                   </label>
                   <SurfaceWell className="flex items-center gap-2.5 px-3 py-2.5">
@@ -574,7 +574,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
                       onChange={(e) => setInterval(Math.max(1, parseInt(e.target.value, 10) || 1))}
                       className="w-20 text-center font-semibold ct-tnum"
                     />
-                    <span className="text-[13px] font-medium text-[var(--ct-text-primary)]">
+                    <span className="text-[13.5px] font-medium text-[var(--ct-text-primary)]">
                       {getIntervalSuffix(customRuleType)}마다 반복
                     </span>
                   </SurfaceWell>
@@ -591,7 +591,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
                     setPreset(next ? 'LUNAR_BIRTHDAY' : 'BIRTHDAY')
                   }}
                 />
-                <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                <span className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
                   음력 날짜입니다 (매년 양력 자동 변환)
                 </span>
               </label>
@@ -604,7 +604,7 @@ export const DynamicAnniversaryForm = React.memo(function DynamicAnniversaryForm
                 onClick={() => setShowAdvanced((v) => !v)}
                 className="flex w-full items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--ct-bg-hover)]"
               >
-                <span className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                <span className="flex items-center gap-2 text-[13px] font-semibold text-[var(--ct-text-primary)]">
                   <UiIcon name="sliders" size={14} className="text-[var(--ct-text-muted)]" />
                   고급 설정 (캘린더 및 위젯 표시)
                 </span>

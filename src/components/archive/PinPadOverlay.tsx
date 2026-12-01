@@ -71,7 +71,9 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
   const isAutoLockEnabled = !isStatusLoading && !isStatusError && !!status?.isSetup;
   useAutoLock(isAutoLockEnabled);
 
-  const [mode, setMode] = useState<PinPadMode>('loading');
+  const [interactiveMode, setInteractiveMode] = useState<
+    'setup_pin' | 'setup_confirm' | 'setup_security' | 'reset' | null
+  >(null);
 
   const [pin, setPin] = useState('');
   const [firstPin, setFirstPin] = useState('');
@@ -116,33 +118,29 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
     };
   }, [isOverlayOpen]);
 
-  // 초기 접속 잠금 + fail-closed 상태/모드 동기화
-  useEffect(() => {
-    const next = resolveArchiveLockTransition({
-      lockPhase,
-      mode,
-      hasInitializedLock,
-      isStatusLoading,
-      isStatusError,
-      status,
-    });
-
-    if (next.hasInitializedLock !== hasInitializedLock) {
-      setHasInitializedLock(next.hasInitializedLock);
-    }
-    if (next.lockPhase !== lockPhase) {
-      setLockPhase(next.lockPhase);
-    }
-    if (next.mode !== mode) {
-      setMode(next.mode);
-    }
-  }, [
+  // 초기 접속 잠금 + fail-closed 상태/모드 동기화 (mode는 렌더 시점에 결정해 effect 내 setState 회피)
+  const lockTransition = resolveArchiveLockTransition({
     lockPhase,
-    mode,
+    mode: interactiveMode ?? (lockPhase === 'unlocked' ? 'locked' : 'loading'),
     hasInitializedLock,
     isStatusLoading,
     isStatusError,
     status,
+  });
+  const mode: PinPadMode = lockTransition.mode;
+
+  useEffect(() => {
+    if (lockTransition.hasInitializedLock !== hasInitializedLock) {
+      setHasInitializedLock(lockTransition.hasInitializedLock);
+    }
+    if (lockTransition.lockPhase !== lockPhase) {
+      setLockPhase(lockTransition.lockPhase);
+    }
+  }, [
+    lockTransition.hasInitializedLock,
+    lockTransition.lockPhase,
+    hasInitializedLock,
+    lockPhase,
     setLockPhase,
     setHasInitializedLock,
   ]);
@@ -180,6 +178,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
       if (!isMountedRef.current || verifySeqRef.current !== seq) return;
 
       if (matched) {
+        setInteractiveMode(null);
         setLockPhase('unlocked');
         setPin('');
         setAttempts(0);
@@ -231,7 +230,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
             if (!isMountedRef.current) return;
             setFirstPin(newPin);
             setPin('');
-            setMode('setup_confirm');
+            setInteractiveMode('setup_confirm');
           }, 300);
         } else if (mode === 'setup_confirm') {
           if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
@@ -239,13 +238,13 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
             if (!isMountedRef.current) return;
             if (newPin === firstPin) {
               setPin('');
-              setMode('setup_security');
+              setInteractiveMode('setup_security');
             } else {
               triggerError();
               stepTimerRef.current = setTimeout(() => {
                 if (!isMountedRef.current) return;
                 setFirstPin('');
-                setMode('setup_pin');
+                setInteractiveMode('setup_pin');
               }, 800);
             }
           }, 300);
@@ -311,7 +310,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
         setAnswer('');
         setQuestionType('');
         setCustomQuestion('');
-        setMode('locked');
+        setInteractiveMode(null);
         setLockPhase('unlocked');
         toast.success('보안 질문 및 2차 비밀번호가 성공적으로 설정되었습니다.');
       } else {
@@ -347,7 +346,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
         setPin('');
         setAnswer('');
         setQuestionType('');
-        setMode('setup_pin');
+        setInteractiveMode('setup_pin');
         toast.success('인증 성공! 새 2차 비밀번호를 설정해주세요.');
       } else {
         toast.error('답변이 일치하지 않습니다.');
@@ -426,10 +425,10 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                   )}
                 </div>
 
-                <h2 className="font-display text-[17px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] mb-1">
+                <h2 className="font-display text-[17.5px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] mb-1">
                   {title}
                 </h2>
-                <p className="text-[12.5px] text-[var(--ct-text-muted)] mb-6 text-center px-2">
+                <p className="text-[13px] text-[var(--ct-text-secondary)] mb-6 text-center px-2">
                   {lockoutTime > 0 ? (
                     <span className="text-[var(--ct-danger)] font-semibold ct-tnum">
                       {lockoutTime}초 후 다시 시도하세요
@@ -512,9 +511,9 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                         type="button"
                         onClick={() => {
                           setAnswer('');
-                          setMode('reset');
+                          setInteractiveMode('reset');
                         }}
-                        className="mt-5 text-[12px] font-medium text-[var(--ct-text-muted)] hover:text-[var(--ct-accent)] transition-colors whitespace-nowrap"
+                        className="mt-5 text-[12.5px] font-medium text-[var(--ct-text-secondary)] hover:text-[var(--ct-accent)] transition-colors whitespace-nowrap"
                       >
                         2차 비밀번호를 잊으셨나요? (재설정)
                       </button>
@@ -525,7 +524,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                 {mode === 'setup_security' && (
                   <div className="w-full space-y-3.5">
                     <div className="space-y-1.5">
-                      <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+                      <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
                         질문 선택
                       </Label>
                       <Select
@@ -549,7 +548,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
 
                     {questionType === 'CUSTOM' && (
                       <div className="space-y-1.5">
-                        <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+                        <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
                           질문 직접 입력
                         </Label>
                         <Input
@@ -561,7 +560,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                     )}
 
                     <div className="space-y-1.5">
-                      <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+                      <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
                         답변 입력
                       </Label>
                       <Input
@@ -591,13 +590,13 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                 {mode === 'reset' && (
                   <div className="w-full space-y-3.5">
                     <SurfaceWell className="p-3.5">
-                      <p className="text-[13px] font-semibold text-[var(--ct-text-primary)] text-center">
+                      <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] text-center">
                         Q. {status?.question || '보안 질문이 설정되지 않았습니다.'}
                       </p>
                     </SurfaceWell>
 
                     <div className="space-y-1.5">
-                      <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+                      <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
                         답변 입력
                       </Label>
                       <Input
@@ -615,7 +614,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => setMode('locked')}
+                        onClick={() => setInteractiveMode(null)}
                         className="flex-1 whitespace-nowrap"
                       >
                         취소

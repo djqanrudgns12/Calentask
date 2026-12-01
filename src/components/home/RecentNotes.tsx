@@ -124,24 +124,27 @@ export function RecentNotes() {
       />
 
       {isLockedByPin ? (
-        <EmptyState
-          icon="lock"
-          compact
-          title={isPinStatusLoading ? '노트를 확인하는 중이에요' : '2차 비밀번호로 잠겨 있어요'}
-          action={
-            isPinStatusLoading ? undefined : (
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={handleViewAll}
-                className="whitespace-nowrap shrink-0"
-              >
-                노트 열기
-              </Button>
-            )
-          }
-        />
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-muted)]">
+              <UiIcon name="lock" size={14} />
+            </span>
+            <span className="text-[13.5px] font-medium text-[var(--ct-text-secondary)] truncate">
+              {isPinStatusLoading ? '노트 잠금 상태를 확인하는 중…' : '2차 비밀번호로 보호 중'}
+            </span>
+          </div>
+          {!isPinStatusLoading && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleViewAll}
+              className="whitespace-nowrap shrink-0"
+            >
+              잠금 해제
+            </Button>
+          )}
+        </div>
       ) : recentNotes.length === 0 ? (
         <EmptyState
           icon="fileText"
@@ -181,10 +184,10 @@ export function RecentNotes() {
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <MacIcon kind={iconKind} size={28} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
+                    <p className="text-[14px] font-semibold text-[var(--ct-text-primary)] truncate">
                       {note.title || '무제'}
                     </p>
-                    <p className="text-[12px] text-[var(--ct-text-muted)] truncate mt-0.5">
+                    <p className="text-[12.5px] text-[var(--ct-text-muted)] truncate mt-0.5">
                       {getPreview(note.content)}
                     </p>
                   </div>
@@ -194,12 +197,12 @@ export function RecentNotes() {
                   <Badge variant="neutral" className="hidden sm:inline-flex max-w-[120px] truncate">
                     {note.tabName}
                   </Badge>
-                  <span className="text-[11.5px] font-medium text-[var(--ct-text-muted)] whitespace-nowrap ct-tnum">
+                  <span className="text-[12px] font-medium text-[var(--ct-text-muted)] whitespace-nowrap ct-tnum">
                     {formatDistanceToNow(new Date(note.updatedAt), { addSuffix: true, locale: ko })}
                   </span>
                   <UiIcon
                     name="chevronRight"
-                    size={13}
+                    size={13.5}
                     className="text-[var(--ct-text-muted)] shrink-0"
                   />
                 </div>

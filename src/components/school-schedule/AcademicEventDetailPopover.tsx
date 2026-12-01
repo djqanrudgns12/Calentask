@@ -100,10 +100,10 @@ export function AcademicEventDetailPopover({ event, onClose }: AcademicEventDeta
               className="mt-0.5 text-[var(--ct-text-secondary)] shrink-0"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
                 {dateText}
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5">
                 {event.is_all_day ? '하루 종일' : '시간 지정'}
               </p>
             </div>
@@ -112,7 +112,7 @@ export function AcademicEventDetailPopover({ event, onClose }: AcademicEventDeta
           {memoLines.length > 0 && (
             <SurfaceWell className="p-3 space-y-1.5">
               {memoLines.map((line, idx) => (
-                <div key={idx} className="flex items-start gap-2 text-[12.5px] text-[var(--ct-text-secondary)]">
+                <div key={idx} className="flex items-start gap-2 text-[13px] text-[var(--ct-text-secondary)]">
                   <UiIcon
                     name={line.includes('대상:') ? 'user' : line.includes('비고:') ? 'pin' : 'fileText'}
                     size={13.5}

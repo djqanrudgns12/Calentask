@@ -117,7 +117,7 @@ function MatrixCard({
       <div className="min-w-0 flex-1 space-y-1.5">
         <h4
           className={cn(
-            'text-[13px] font-semibold leading-snug line-clamp-2',
+            'text-[13.5px] font-semibold leading-snug line-clamp-2',
             isDone
               ? 'line-through text-[var(--ct-text-muted)]'
               : 'text-[var(--ct-text-primary)]',
@@ -130,7 +130,7 @@ function MatrixCard({
           {category && (
             <span
               style={getCategoryBadgeStyle(category.hex_color)}
-              className="inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[10.5px] font-semibold leading-tight max-w-[110px] truncate whitespace-nowrap shrink-0"
+              className="inline-flex items-center rounded-[5px] border px-2 py-0.5 text-[12px] font-semibold leading-tight max-w-[120px] truncate whitespace-nowrap shrink-0"
             >
               {category.name}
             </span>
@@ -290,10 +290,10 @@ export function AgendaMatrixView({
                   <UiIcon name={config.icon} size={14} />
                 </span>
                 <div className="min-w-0">
-                  <h3 className="text-[13px] font-semibold text-[var(--ct-text-primary)] leading-tight whitespace-nowrap">
+                  <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] leading-tight whitespace-nowrap">
                     {config.title}
                   </h3>
-                  <p className="text-[11px] text-[var(--ct-text-muted)] truncate">
+                  <p className="text-[12px] text-[var(--ct-text-muted)] truncate">
                     {config.subtitle}
                   </p>
                 </div>

@@ -13,32 +13,32 @@ export function QuickActions() {
       <Button
         type="button"
         variant="default"
-        size="sm"
+        size="default"
         onClick={() => openAddEvent(new Date())}
         className="whitespace-nowrap shrink-0"
       >
-        <UiIcon name="plus" size={13} />
+        <UiIcon name="plus" size={13.5} />
         <span>새 일정</span>
       </Button>
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        size="default"
         onClick={() => setViewMode('archive_agenda')}
         className="whitespace-nowrap shrink-0"
       >
-        <UiIcon name="plus" size={13} />
-        <span>새 할 일</span>
+        <UiIcon name="plus" size={13.5} />
+        <span>할 일</span>
       </Button>
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        size="default"
         onClick={() => setViewMode('archive_notes')}
         className="whitespace-nowrap shrink-0"
       >
-        <UiIcon name="notes" size={13} />
-        <span>새 노트</span>
+        <UiIcon name="notes" size={13.5} />
+        <span>노트</span>
       </Button>
     </div>
   )

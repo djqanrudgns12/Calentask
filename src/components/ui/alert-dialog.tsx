@@ -38,7 +38,7 @@ function AlertDialogContent({ className, ...props }: AlertDialogPrimitive.Popup.
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex w-full max-w-[calc(100%-2rem)] sm:max-w-[400px] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-[var(--ct-radius-panel)] ct-modal-surface p-5 text-[13px] text-[var(--ct-text-primary)] outline-none duration-[160ms] ease-[var(--ct-ease)] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'fixed top-1/2 left-1/2 z-50 flex w-full max-w-[calc(100%-2rem)] sm:max-w-[400px] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-[var(--ct-radius-panel)] ct-modal-surface p-5 text-[13.5px] text-[var(--ct-text-primary)] outline-none duration-[160ms] ease-[var(--ct-ease)] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
           className,
         )}
         {...props}
@@ -72,7 +72,7 @@ function AlertDialogTitle({ className, ...props }: AlertDialogPrimitive.Title.Pr
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
       className={cn(
-        'font-heading text-[15px] font-semibold tracking-[-0.015em] text-[var(--ct-text-primary)]',
+        'font-heading text-[16px] font-semibold tracking-[-0.015em] text-[var(--ct-text-primary)]',
         className,
       )}
       {...props}
@@ -84,7 +84,7 @@ function AlertDialogDescription({ className, ...props }: AlertDialogPrimitive.De
   return (
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
-      className={cn('text-[12.5px] leading-relaxed text-[var(--ct-text-secondary)]', className)}
+      className={cn('text-[13px] leading-relaxed text-[var(--ct-text-secondary)]', className)}
       {...props}
     />
   )

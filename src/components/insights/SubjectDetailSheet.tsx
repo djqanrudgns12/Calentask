@@ -44,7 +44,7 @@ interface ChartTooltipProps {
 const ChartTooltip = ({ active, payload, label }: ChartTooltipProps) => {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px]">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px]">
       <p className="font-semibold text-[var(--ct-text-muted)] mb-0.5">{label}</p>
       {payload.map((p, i) => (
         <p key={i} className="font-semibold text-[var(--ct-text-primary)] ct-tnum">
@@ -292,7 +292,7 @@ export default function SubjectDetailSheet({
               {analytics && (
                 <SurfacePanel className="p-4 flex items-center justify-around gap-4">
                   <div className="text-center min-w-0">
-                    <p className="text-[11.5px] font-medium text-[var(--ct-text-muted)] mb-1">
+                    <p className="text-[12px] font-medium text-[var(--ct-text-muted)] mb-1">
                       가장 활발한 요일
                     </p>
                     <p className="font-display text-[18px] font-bold text-[var(--ct-text-primary)]">
@@ -301,7 +301,7 @@ export default function SubjectDetailSheet({
                   </div>
                   <div className="w-px h-8 bg-[var(--ct-border-hairline)] shrink-0" />
                   <div className="text-center min-w-0">
-                    <p className="text-[11.5px] font-medium text-[var(--ct-text-muted)] mb-1">
+                    <p className="text-[12px] font-medium text-[var(--ct-text-muted)] mb-1">
                       주 활동 시간대
                     </p>
                     <p className="font-display text-[18px] font-bold text-[var(--ct-text-primary)]">
@@ -327,7 +327,7 @@ export default function SubjectDetailSheet({
                         <XAxis
                           dataKey="month"
                           tick={{
-                            fontSize: 11,
+                            fontSize: 12,
                             fill: 'var(--ct-text-muted)',
                             fontWeight: 600,
                           }}
@@ -335,7 +335,7 @@ export default function SubjectDetailSheet({
                           tickLine={false}
                         />
                         <YAxis
-                          tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                          tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
                           axisLine={false}
                           tickLine={false}
                         />
@@ -354,7 +354,7 @@ export default function SubjectDetailSheet({
                     {weekdayHeatmap.map((d) => (
                       <div key={d.day} className="flex flex-col items-center gap-1">
                         <div
-                          className="w-full aspect-square rounded-[var(--ct-radius-control)] flex items-center justify-center text-[11px] font-semibold ct-tnum border border-[var(--ct-border-hairline)]"
+                          className="w-full aspect-square rounded-[var(--ct-radius-control)] flex items-center justify-center text-[12px] font-semibold ct-tnum border border-[var(--ct-border-hairline)]"
                           style={{
                             backgroundColor:
                               d.intensity > 0
@@ -370,7 +370,7 @@ export default function SubjectDetailSheet({
                         >
                           {d.totalMins > 0 ? `${Math.round(d.totalMins / 60)}h` : '-'}
                         </div>
-                        <span className="text-[11px] font-medium text-[var(--ct-text-muted)]">
+                        <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">
                           {d.day}
                         </span>
                       </div>
@@ -391,7 +391,7 @@ export default function SubjectDetailSheet({
                         <XAxis
                           dataKey="label"
                           tick={{
-                            fontSize: 10.5,
+                            fontSize: 12,
                             fill: 'var(--ct-text-muted)',
                             fontWeight: 600,
                           }}
@@ -399,7 +399,7 @@ export default function SubjectDetailSheet({
                           tickLine={false}
                         />
                         <YAxis
-                          tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                          tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
                           axisLine={false}
                           tickLine={false}
                           allowDecimals={false}
@@ -447,10 +447,10 @@ export default function SubjectDetailSheet({
                                 style={{ backgroundColor: catColor }}
                               />
                               <div className="min-w-0 flex-1">
-                                <p className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                                <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                                   {act.title}
                                 </p>
-                                <p className="text-[11.5px] text-[var(--ct-text-muted)] ct-tnum">
+                                <p className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
                                   {format(date, 'yyyy.MM.dd', { locale: ko })} ·{' '}
                                   {isSameDay ? '하루 종일' : format(date, 'a h:mm', { locale: ko })}
                                 </p>
@@ -468,7 +468,7 @@ export default function SubjectDetailSheet({
                         )
                       })}
                       {data.activities.length > 20 && (
-                        <SurfaceWell className="py-2 text-center text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+                        <SurfaceWell className="py-2 text-center text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum">
                           +{data.activities.length - 20}건 더 있음
                         </SurfaceWell>
                       )}

@@ -542,7 +542,7 @@ export function DocumentBoard() {
       type="button"
       onClick={() => setActiveRibbonTab(id)}
       className={cn(
-        'px-3 h-7 text-[12px] font-semibold rounded-t-[var(--ct-radius-control)] border border-b-0 transition-colors whitespace-nowrap shrink-0',
+        'px-3 h-7 text-[12.5px] font-semibold rounded-t-[var(--ct-radius-control)] border border-b-0 transition-colors whitespace-nowrap shrink-0',
         activeRibbonTab === id
           ? 'bg-[var(--ct-bg-canvas)] text-[var(--ct-accent)] border-[var(--ct-border-hairline)] translate-y-px'
           : 'bg-transparent text-[var(--ct-text-secondary)] border-transparent hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]',
@@ -574,7 +574,7 @@ export function DocumentBoard() {
                 type="button"
                 onClick={() => setActiveRibbonTab('view')}
                 className={cn(
-                  'px-3 h-7 text-[12px] font-semibold rounded-t-[var(--ct-radius-control)] border border-b-0 transition-colors whitespace-nowrap shrink-0',
+                  'px-3 h-7 text-[12.5px] font-semibold rounded-t-[var(--ct-radius-control)] border border-b-0 transition-colors whitespace-nowrap shrink-0',
                   activeRibbonTab === 'view'
                     ? 'bg-[var(--ct-bg-canvas)] text-[var(--ct-accent)] border-[var(--ct-border-hairline)] translate-y-px'
                     : 'bg-transparent text-[var(--ct-text-secondary)] border-transparent hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]',
@@ -584,7 +584,7 @@ export function DocumentBoard() {
                 <span className="md:hidden">보기</span>
               </button>
 
-              <div className="ml-auto flex items-center gap-2.5 text-[11.5px] font-medium text-[var(--ct-text-muted)] pb-1.5 shrink-0">
+              <div className="ml-auto flex items-center gap-2.5 text-[12px] font-medium text-[var(--ct-text-muted)] pb-1.5 shrink-0">
                 <div className="hidden md:flex items-center gap-0.5 bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-control)] px-1 py-0.5 border border-[var(--ct-border-hairline)]">
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -598,7 +598,7 @@ export function DocumentBoard() {
                     </TooltipTrigger>
                     <TooltipContent>축소</TooltipContent>
                   </Tooltip>
-                  <span className="text-[11px] font-semibold w-9 text-center text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+                  <span className="text-[12px] font-semibold w-10 text-center text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
                     {zoom}%
                   </span>
                   <Tooltip>
@@ -620,7 +620,7 @@ export function DocumentBoard() {
                     <button
                       type="button"
                       onClick={() => setZoom(100)}
-                      className="hidden md:inline-flex text-[11px] font-semibold px-1.5 py-0.5 bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-secondary)] rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] transition-colors ct-tnum whitespace-nowrap shrink-0"
+                      className="hidden md:inline-flex text-[12px] font-semibold px-2 py-0.5 bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-secondary)] rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] transition-colors ct-tnum whitespace-nowrap shrink-0"
                     >
                       100%
                     </button>
@@ -694,7 +694,7 @@ export function DocumentBoard() {
                         render={
                           <button
                             type="button"
-                            className="flex items-center justify-between w-32 h-7 px-2 text-[12px] font-medium bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)] whitespace-nowrap"
+                            className="flex items-center justify-between w-32 h-7 px-2 text-[12.5px] font-medium bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)] whitespace-nowrap"
                           >
                             <span className="truncate">
                               {DOCUMENT_FONT_FAMILIES.find((f) =>
@@ -714,7 +714,7 @@ export function DocumentBoard() {
                               editor.chain().focus().setFontFamily(f.value).run();
                               setShowFontFamily(false);
                             }}
-                            className="w-full text-left px-2.5 py-1.5 text-[12px] hover:bg-[var(--ct-bg-hover)] flex justify-between items-center rounded-[var(--ct-radius-control)] text-[var(--ct-text-primary)]"
+                            className="w-full text-left px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--ct-bg-hover)] flex justify-between items-center rounded-[var(--ct-radius-control)] text-[var(--ct-text-primary)]"
                           >
                             <span style={{ fontFamily: f.value }} className="truncate">
                               {f.name}
@@ -732,7 +732,7 @@ export function DocumentBoard() {
                         render={
                           <button
                             type="button"
-                            className="flex items-center justify-between w-16 h-7 px-2 text-[12px] font-medium bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap"
+                            className="flex items-center justify-between w-16 h-7 px-2 text-[12.5px] font-medium bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap"
                           >
                             <span>{String(editor.getAttributes('textStyle').fontSize || '16.5')}</span>
                             <ChevronDown className="w-3 h-3 ml-1 text-[var(--ct-text-muted)] shrink-0" />
@@ -748,7 +748,7 @@ export function DocumentBoard() {
                               editor.chain().focus().setFontSize(s).run();
                               setShowFontSize(false);
                             }}
-                            className="w-full text-left px-2.5 py-1.5 text-[12px] ct-tnum hover:bg-[var(--ct-bg-hover)] flex justify-between items-center rounded-[var(--ct-radius-control)] text-[var(--ct-text-primary)]"
+                            className="w-full text-left px-2.5 py-1.5 text-[12.5px] ct-tnum hover:bg-[var(--ct-bg-hover)] flex justify-between items-center rounded-[var(--ct-radius-control)] text-[var(--ct-text-primary)]"
                           >
                             <span>{s.replace('px', '')}</span>
                             {editor.isActive('textStyle', { fontSize: s }) && (
@@ -869,7 +869,7 @@ export function DocumentBoard() {
                             editor.chain().focus().unsetHighlight().run();
                             setShowHighlightColor(false);
                           }}
-                          className="col-span-4 text-[11.5px] py-1 border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] mb-0.5 text-[var(--ct-text-secondary)]"
+                          className="col-span-4 text-[12px] py-1 border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] mb-0.5 text-[var(--ct-text-secondary)] whitespace-nowrap"
                         >
                           색상 없음
                         </button>
@@ -1106,7 +1106,7 @@ export function DocumentBoard() {
                         type="button"
                         onClick={() => activeTabId && setTabViewMode(activeTabId, 'page')}
                         className={cn(
-                          'flex items-center gap-1 px-2.5 h-6 rounded-[5px] text-[11.5px] font-semibold transition-all whitespace-nowrap shrink-0',
+                          'flex items-center gap-1 px-2.5 h-6 rounded-[5px] text-[12px] font-semibold transition-all whitespace-nowrap shrink-0',
                           viewMode === 'page'
                             ? 'bg-[var(--ct-bg-elevated)] text-[var(--ct-text-primary)] shadow-[var(--ct-shadow-xs)]'
                             : 'text-[var(--ct-text-secondary)] hover:text-[var(--ct-text-primary)]',
@@ -1118,7 +1118,7 @@ export function DocumentBoard() {
                         type="button"
                         onClick={() => activeTabId && setTabViewMode(activeTabId, 'wide')}
                         className={cn(
-                          'flex items-center gap-1 px-2.5 h-6 rounded-[5px] text-[11.5px] font-semibold transition-all whitespace-nowrap shrink-0',
+                          'flex items-center gap-1 px-2.5 h-6 rounded-[5px] text-[12px] font-semibold transition-all whitespace-nowrap shrink-0',
                           viewMode === 'wide'
                             ? 'bg-[var(--ct-bg-elevated)] text-[var(--ct-text-primary)] shadow-[var(--ct-shadow-xs)]'
                             : 'text-[var(--ct-text-secondary)] hover:text-[var(--ct-text-primary)]',
@@ -1131,7 +1131,7 @@ export function DocumentBoard() {
 
                   {/* 용지 테마 프리셋 */}
                   <div className="flex items-center gap-1.5 pr-2.5 border-r border-[var(--ct-border-hairline)] shrink-0">
-                    <span className="text-[11px] font-semibold text-[var(--ct-text-muted)] whitespace-nowrap">
+                    <span className="text-[12px] font-semibold text-[var(--ct-text-muted)] whitespace-nowrap">
                       용지
                     </span>
                     {DOCUMENT_PAPER_PRESETS.map((preset) => (
@@ -1141,7 +1141,7 @@ export function DocumentBoard() {
                         onClick={() => handlePaperPresetChange(preset.id)}
                         title={preset.label}
                         className={cn(
-                          'flex items-center gap-1.5 h-6 px-2 rounded-[var(--ct-radius-control)] border text-[11.5px] font-medium transition-colors whitespace-nowrap shrink-0',
+                          'flex items-center gap-1.5 h-6 px-2 rounded-[var(--ct-radius-control)] border text-[12px] font-medium transition-colors whitespace-nowrap shrink-0',
                           activePaperPreset.id === preset.id
                             ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
                             : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
@@ -1245,7 +1245,7 @@ export function DocumentBoard() {
                             setFocusFontSize(false);
                             setFocusDropdown(null);
                           }}
-                          className="flex items-center justify-between w-28 h-7 px-2 text-[12px] font-medium bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)]"
+                          className="flex items-center justify-between w-28 h-7 px-2 text-[12.5px] font-medium bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)] whitespace-nowrap"
                         >
                           <span className="truncate">
                             {DOCUMENT_FONT_FAMILIES.find((f) =>
@@ -1266,7 +1266,7 @@ export function DocumentBoard() {
                                     editor.chain().focus().setFontFamily(f.value).run();
                                     setFocusFontFamily(false);
                                   }}
-                                  className="w-full text-left px-2.5 py-1.5 text-[12px] hover:bg-[var(--ct-bg-hover)] flex justify-between items-center rounded-[var(--ct-radius-control)]"
+                                  className="w-full text-left px-2.5 py-1.5 text-[12.5px] hover:bg-[var(--ct-bg-hover)] flex justify-between items-center rounded-[var(--ct-radius-control)]"
                                 >
                                   <span style={{ fontFamily: f.value }}>{f.name}</span>
                                   {editor.isActive('textStyle', { fontFamily: f.value }) && (
@@ -1287,7 +1287,7 @@ export function DocumentBoard() {
                             setFocusFontFamily(false);
                             setFocusDropdown(null);
                           }}
-                          className="flex items-center justify-between w-16 h-7 px-2 text-[12px] font-medium bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] ct-tnum"
+                          className="flex items-center justify-between w-16 h-7 px-2 text-[12.5px] font-medium bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] ct-tnum whitespace-nowrap"
                         >
                           <span>{String(editor.getAttributes('textStyle').fontSize || '16.5')}</span>
                           <ChevronDown className="w-3 h-3 ml-1 text-[var(--ct-text-muted)] shrink-0" />
@@ -1304,7 +1304,7 @@ export function DocumentBoard() {
                                     editor.chain().focus().setFontSize(s).run();
                                     setFocusFontSize(false);
                                   }}
-                                  className="w-full text-left px-2.5 py-1.5 text-[12px] ct-tnum hover:bg-[var(--ct-bg-hover)] flex justify-between items-center rounded-[var(--ct-radius-control)]"
+                                  className="w-full text-left px-2.5 py-1.5 text-[12.5px] ct-tnum hover:bg-[var(--ct-bg-hover)] flex justify-between items-center rounded-[var(--ct-radius-control)]"
                                 >
                                   <span>{s.replace('px', '')}</span>
                                   {editor.isActive('textStyle', { fontSize: s }) && (
@@ -1351,7 +1351,7 @@ export function DocumentBoard() {
                           setFocusFontSize(false);
                         }}
                         className={cn(
-                          'flex items-center gap-1 px-2.5 h-7 rounded-[var(--ct-radius-control)] text-[12px] font-semibold transition-colors whitespace-nowrap',
+                          'flex items-center gap-1 px-2.5 h-7 rounded-[var(--ct-radius-control)] text-[12.5px] font-semibold transition-colors whitespace-nowrap',
                           focusDropdown === 'text'
                             ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
                             : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',
@@ -1377,7 +1377,7 @@ export function DocumentBoard() {
                             </button>
                             <div className="border-t border-[var(--ct-border-hairline)]" />
                             <div>
-                              <div className="text-[11px] font-semibold text-[var(--ct-text-muted)] mb-1.5 px-0.5">
+                              <div className="text-[12px] font-semibold text-[var(--ct-text-muted)] mb-1.5 px-0.5">
                                 글자 색상
                               </div>
                               <div className="grid grid-cols-6 gap-1.5">
@@ -1394,13 +1394,13 @@ export function DocumentBoard() {
                             </div>
                             <div className="border-t border-[var(--ct-border-hairline)]" />
                             <div>
-                              <div className="text-[11px] font-semibold text-[var(--ct-text-muted)] mb-1.5 px-0.5">
+                              <div className="text-[12px] font-semibold text-[var(--ct-text-muted)] mb-1.5 px-0.5">
                                 형광펜
                               </div>
                               <button
                                 type="button"
                                 onClick={() => editor.chain().focus().unsetHighlight().run()}
-                                className="w-full text-left px-2 py-1 text-[11.5px] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] rounded-[var(--ct-radius-control)] mb-1"
+                                className="w-full text-left px-2 py-1 text-[12px] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] rounded-[var(--ct-radius-control)] mb-1"
                               >
                                 색상 없음
                               </button>
@@ -1430,7 +1430,7 @@ export function DocumentBoard() {
                           setFocusFontSize(false);
                         }}
                         className={cn(
-                          'flex items-center gap-1 px-2.5 h-7 rounded-[var(--ct-radius-control)] text-[12px] font-semibold transition-colors whitespace-nowrap',
+                          'flex items-center gap-1 px-2.5 h-7 rounded-[var(--ct-radius-control)] text-[12.5px] font-semibold transition-colors whitespace-nowrap',
                           focusDropdown === 'paragraph'
                             ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
                             : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',
@@ -1443,7 +1443,7 @@ export function DocumentBoard() {
                           <div className="fixed inset-0 z-[60]" onClick={() => setFocusDropdown(null)} />
                           <div className="absolute top-full left-0 mt-1 w-52 ct-elevated rounded-[var(--ct-radius-card)] z-[70] p-3 space-y-2.5">
                             <div>
-                              <div className="text-[11px] font-semibold text-[var(--ct-text-muted)] mb-1.5">
+                              <div className="text-[12px] font-semibold text-[var(--ct-text-muted)] mb-1.5">
                                 제목
                               </div>
                               <div className="flex items-center gap-1">
@@ -1458,7 +1458,7 @@ export function DocumentBoard() {
                                     type="button"
                                     onClick={h.onClick}
                                     className={cn(
-                                      'px-2 py-1 rounded-[var(--ct-radius-control)] text-[11.5px] font-semibold transition-colors',
+                                      'px-2 py-1 rounded-[var(--ct-radius-control)] text-[12px] font-semibold transition-colors whitespace-nowrap',
                                       h.active
                                         ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
                                         : 'bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',
@@ -1471,7 +1471,7 @@ export function DocumentBoard() {
                             </div>
                             <div className="border-t border-[var(--ct-border-hairline)]" />
                             <div>
-                              <div className="text-[11px] font-semibold text-[var(--ct-text-muted)] mb-1.5">
+                              <div className="text-[12px] font-semibold text-[var(--ct-text-muted)] mb-1.5">
                                 정렬
                               </div>
                               <div className="flex items-center gap-1">
@@ -1500,7 +1500,7 @@ export function DocumentBoard() {
                             </div>
                             <div className="border-t border-[var(--ct-border-hairline)]" />
                             <div>
-                              <div className="text-[11px] font-semibold text-[var(--ct-text-muted)] mb-1.5">
+                              <div className="text-[12px] font-semibold text-[var(--ct-text-muted)] mb-1.5">
                                 목록
                               </div>
                               <div className="flex items-center gap-1">
@@ -1549,7 +1549,7 @@ export function DocumentBoard() {
                           setFocusEmojiPicker(false);
                         }}
                         className={cn(
-                          'flex items-center gap-1 px-2.5 h-7 rounded-[var(--ct-radius-control)] text-[12px] font-semibold transition-colors whitespace-nowrap',
+                          'flex items-center gap-1 px-2.5 h-7 rounded-[var(--ct-radius-control)] text-[12.5px] font-semibold transition-colors whitespace-nowrap',
                           focusDropdown === 'insert'
                             ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
                             : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',
@@ -1781,7 +1781,7 @@ export function DocumentBoard() {
                       }}
                     >
                       <span
-                        className="text-[11.5px] text-[var(--ct-text-muted)] font-medium px-2 ct-tnum"
+                        className="text-[12px] text-[var(--ct-text-muted)] font-medium px-2 ct-tnum whitespace-nowrap"
                         style={{ backgroundColor: activePaperPreset.paperBg }}
                       >
                         - {i + 1} -
@@ -1827,7 +1827,7 @@ export function DocumentBoard() {
               <DialogDescription>선택한 텍스트에 연결할 웹 주소를 입력하세요. 비워두면 링크를 해제합니다.</DialogDescription>
             </DialogHeader>
             <form id="doc-link-form" onSubmit={handleApplyLink} className="space-y-2">
-              <Label htmlFor="doc-link-url" className="text-[12px] font-semibold">
+              <Label htmlFor="doc-link-url" className="text-[12.5px] font-semibold">
                 URL
               </Label>
               <Input
@@ -2156,7 +2156,7 @@ function SlashMenuWrapper({ editor }: { editor: Editor }) {
         )}
         {Object.entries(groupedCommands).map(([category, cmds]) => (
           <div key={category}>
-            <div className="px-2 py-1 mt-1.5 first:mt-0 text-[11px] font-semibold text-[var(--ct-text-muted)] border-t first:border-t-0 border-[var(--ct-border-hairline)] pt-2 first:pt-1">
+            <div className="px-2 py-1 mt-1.5 first:mt-0 text-[12px] font-semibold text-[var(--ct-text-muted)] border-t first:border-t-0 border-[var(--ct-border-hairline)] pt-2 first:pt-1">
               {category}
             </div>
             {cmds.map((cmd) => {
@@ -2174,7 +2174,7 @@ function SlashMenuWrapper({ editor }: { editor: Editor }) {
                   }}
                   onMouseEnter={() => setSelection({ query, index })}
                   className={cn(
-                    'w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium rounded-[var(--ct-radius-control)] transition-colors text-left',
+                    'w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] font-medium rounded-[var(--ct-radius-control)] transition-colors text-left',
                     isSelected
                       ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
                       : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',

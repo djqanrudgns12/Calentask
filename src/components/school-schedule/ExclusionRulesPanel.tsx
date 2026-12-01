@@ -46,7 +46,7 @@ export function ExclusionRulesPanel() {
       <PanelHeader icon="filter" title="제외 키워드 규칙" meta={`${rules.length}개`} />
 
       <div className="p-4 space-y-4">
-        <SurfaceWell className="p-3 text-[12.5px] leading-relaxed text-[var(--ct-text-secondary)]">
+        <SurfaceWell className="p-3 text-[13px] leading-relaxed text-[var(--ct-text-secondary)]">
           등록·재동기화 시 제목에 아래 키워드가 포함된 일정은 자동으로 제외됩니다. (모든 링크에 공통 적용)
         </SurfaceWell>
 
@@ -73,7 +73,7 @@ export function ExclusionRulesPanel() {
         </form>
 
         {isLoading ? (
-          <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-[var(--ct-text-muted)]">
+          <div className="flex items-center justify-center gap-2 py-8 text-[13.5px] text-[var(--ct-text-muted)]">
             <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
             불러오는 중…
           </div>
@@ -91,7 +91,7 @@ export function ExclusionRulesPanel() {
             {rules.map((r) => (
               <span
                 key={r.id}
-                className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border border-[var(--ct-danger)]/20 bg-[var(--ct-danger-soft)] pl-3 pr-1.5 py-1 text-[12.5px] font-medium text-[var(--ct-danger)] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border border-[var(--ct-danger)]/20 bg-[var(--ct-danger-soft)] pl-3 pr-1.5 py-1 text-[13px] font-medium text-[var(--ct-danger)] whitespace-nowrap shrink-0"
               >
                 <span>{r.keyword}</span>
                 <button

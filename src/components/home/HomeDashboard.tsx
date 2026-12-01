@@ -373,14 +373,14 @@ export function HomeDashboard() {
       {/* Compact Greet Strip */}
       <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0 space-y-1">
-          <p className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+          <p className="text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum">
             {dateString}
           </p>
-          <h1 className="font-display text-[24px] md:text-[26px] leading-[1.18] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
+          <h1 className="font-display text-[24px] md:text-[26px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
             {greeting}
             {userName ? `, ${userName}님` : ''}
           </h1>
-          <p className="text-[13px] text-[var(--ct-text-secondary)] truncate">{summaryText}</p>
+          <p className="text-[13.5px] text-[var(--ct-text-secondary)] truncate">{summaryText}</p>
         </div>
 
         <QuickActions />
@@ -393,43 +393,39 @@ export function HomeDashboard() {
           value={`${todayEvents.length}건`}
           sub={todayScheduleSummary.text}
           subTone={todayScheduleSummary.tone}
-          rightSlot={<UiIcon name="calendar" size={14} className="text-[var(--ct-text-muted)]" />}
+          rightSlot={<UiIcon name="calendar" size={15} className="text-[var(--ct-text-muted)]" />}
         />
         <MetricCard
           label="미완료 할 일"
           value={`${activeTasks.length}개`}
           sub={taskMetricSub.text}
           subTone={taskMetricSub.tone}
-          rightSlot={<UiIcon name="agenda" size={14} className="text-[var(--ct-text-muted)]" />}
+          rightSlot={<UiIcon name="agenda" size={15} className="text-[var(--ct-text-muted)]" />}
         />
         <MetricCard
           label="분류 대기"
           value={`${pendingCount}건`}
           sub={pendingCount > 0 ? '외부 일정 카테고리 지정 필요' : '모든 일정 분류 완료'}
           subTone={pendingCount > 0 ? 'warning' : 'success'}
-          rightSlot={<UiIcon name="sync" size={14} className="text-[var(--ct-text-muted)]" />}
+          rightSlot={<UiIcon name="sync" size={15} className="text-[var(--ct-text-muted)]" />}
         />
       </section>
 
-      {/* Main Bento Grid: Left 7 cols Timeline, Right 5 cols SmartAgenda + PendingClassification */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7 min-w-0">
+      {/* Main Bento Grid: Left 7 cols Timeline + RecentNotes, Right 5 cols SmartAgenda + PendingClassification */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pb-6">
+        <div className="lg:col-span-7 min-w-0 flex flex-col gap-4">
           <ScheduleTimeline
             events={timelineEvents}
             currentRange={selectedRange}
             onRangeChange={handleRangeChange}
           />
+          <RecentNotes />
         </div>
 
         <div className="lg:col-span-5 min-w-0 flex flex-col gap-4">
           <SmartAgenda />
           <PendingClassification />
         </div>
-      </section>
-
-      {/* Bottom Full Width Recent Notes */}
-      <section className="min-w-0">
-        <RecentNotes />
       </section>
     </PageShell>
   )

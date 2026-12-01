@@ -87,7 +87,7 @@ export function AnniversarySummaryModal({
             <h2 className="text-[17px] font-semibold text-[var(--ct-text-primary)] leading-snug break-words">
               {event.title}
             </h2>
-            <p className="text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+            <p className="text-[13px] font-medium text-[var(--ct-text-muted)] ct-tnum">
               {formattedDate}
             </p>
           </div>

@@ -47,7 +47,7 @@ const PieTooltip = ({ active, payload }: PieTooltipProps) => {
   if (!active || !payload?.length) return null
   const d = payload[0].payload
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px]">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px]">
       <div className="flex items-center gap-2">
         <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
         <span className="font-semibold text-[var(--ct-text-primary)]">{d.name}</span>
@@ -230,7 +230,7 @@ export default function TimeAnalysisTab() {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-[11px] font-medium text-[var(--ct-text-muted)]">합계</span>
+                  <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">합계</span>
                   <span className="font-display text-[16px] font-bold text-[var(--ct-text-primary)] ct-tnum">
                     {Math.round(categoryBreakdown.totalMinutes / 60)}h
                   </span>
@@ -250,12 +250,12 @@ export default function TimeAnalysisTab() {
                           className="size-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: d.color }}
                         />
-                        <span className="text-[13px] font-medium text-[var(--ct-text-primary)] truncate">
+                        <span className="text-[13.5px] font-medium text-[var(--ct-text-primary)] truncate">
                           {d.name}
                         </span>
                       </span>
                       <span className="flex items-center gap-2 shrink-0 whitespace-nowrap ct-tnum">
-                        <span className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                        <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                           {d.hours}h
                         </span>
                         <Badge variant="neutral">{d.percentage}%</Badge>
@@ -301,7 +301,7 @@ export default function TimeAnalysisTab() {
                     >
                       <UiIcon name="folder" size={13} />
                     </span>
-                    <span className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)] truncate">
+                    <span className="text-[13px] font-semibold text-[var(--ct-text-secondary)] truncate">
                       {item.name}
                     </span>
                   </div>
@@ -313,7 +313,7 @@ export default function TimeAnalysisTab() {
                         h
                       </span>
                     </span>
-                    <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                    <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                       {pct}% · {item.count}건
                     </span>
                   </div>

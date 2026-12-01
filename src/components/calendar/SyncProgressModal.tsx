@@ -175,7 +175,7 @@ export function SyncProgressModal() {
                     type="button"
                     onClick={() => setActiveSlotKey(slot)}
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ct-tnum',
+                      'inline-flex items-center gap-1 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-[12px] font-semibold transition-colors whitespace-nowrap shrink-0 ct-tnum',
                       isActive
                         ? 'border-transparent bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)]'
                         : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
@@ -218,13 +218,13 @@ export function SyncProgressModal() {
             </h3>
 
             {job.total > 0 && (
-              <p className="text-[13px] font-medium text-[var(--ct-text-secondary)] mt-1 ct-tnum">
+              <p className="text-[13.5px] font-medium text-[var(--ct-text-secondary)] mt-1 ct-tnum">
                 {job.processed} / {job.total} ({percentage}%)
               </p>
             )}
 
             {inFlight && (
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-1">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-1">
                 창을 닫아도 동기화는 서버에서 계속 진행됩니다.
               </p>
             )}
@@ -249,7 +249,7 @@ export function SyncProgressModal() {
           </div>
 
           {notBumpedCount > 0 && (
-            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] px-3 py-2 text-[12px] text-[var(--ct-warning)] flex items-start gap-2">
+            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] px-3 py-2 text-[12.5px] text-[var(--ct-warning)] flex items-start gap-2">
               <UiIcon name="alert" size={14} className="shrink-0 mt-0.5" />
               <span>
                 강제 재전송 중 Google에서 수정 시각이 갱신되지 않은 항목 {notBumpedCount}건이
@@ -259,7 +259,7 @@ export function SyncProgressModal() {
           )}
 
           {job.status === 'PAUSED' && (
-            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] px-3 py-2.5 text-[12px] text-[var(--ct-text-primary)] flex items-center justify-between gap-2">
+            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] px-3 py-2.5 text-[12.5px] text-[var(--ct-text-primary)] flex items-center justify-between gap-2">
               <span className="ct-tnum">
                 실행 시간 분할로 잠시 멈췄습니다. 약 {pauseCountdown}초 후 자동 이어하기됩니다.
               </span>
@@ -277,7 +277,7 @@ export function SyncProgressModal() {
 
           {/* 실시간 로그 피드 */}
           {recentLog.length > 0 && (
-            <SurfaceWell className="p-2.5 mb-4 max-h-36 overflow-y-auto font-mono text-[11px] leading-relaxed space-y-1">
+            <SurfaceWell className="p-2.5 mb-4 max-h-36 overflow-y-auto font-mono text-[11.5px] leading-relaxed space-y-1">
               {recentLog.map((entry, idx) => {
                 const st = (entry.status || entry.outcome || 'synced') as LogStatus
                 const iconName = STATUS_ICON[st] ?? 'refresh'
@@ -304,14 +304,14 @@ export function SyncProgressModal() {
           )}
 
           {job.status === 'SUCCEEDED' && job.failed === 0 && (
-            <div className="flex items-center justify-center gap-1.5 text-[var(--ct-success)] font-semibold mb-3 text-[13px]">
+            <div className="flex items-center justify-center gap-1.5 text-[var(--ct-success)] font-semibold mb-3 text-[13.5px]">
               <UiIcon name="checkCircle" size={16} />
               동기화가 성공적으로 완료되었습니다
             </div>
           )}
 
           {job.status === 'FAILED' && job.error_message && (
-            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12px] text-[var(--ct-danger)]">
+            <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12.5px] text-[var(--ct-danger)]">
               {job.error_message}
             </div>
           )}
@@ -319,10 +319,10 @@ export function SyncProgressModal() {
           {/* 실패 목록 */}
           {failedItems.length > 0 && (
             <div className="mb-4 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 max-h-36 overflow-y-auto space-y-2">
-              <h4 className="text-[12px] font-semibold text-[var(--ct-danger)] flex items-center gap-1.5">
+              <h4 className="text-[12.5px] font-semibold text-[var(--ct-danger)] flex items-center gap-1.5">
                 <UiIcon name="alert" size={13} />
                 실패 사유
-                <Badge variant="danger" className="ct-tnum">
+                <Badge variant="danger" className="ct-tnum whitespace-nowrap shrink-0">
                   {failedItems.length}건
                 </Badge>
               </h4>
@@ -331,11 +331,11 @@ export function SyncProgressModal() {
                   const aid = item.activity_id || item.id || String(idx)
                   return (
                     <li key={`${aid}-${idx}`}>
-                      <SurfacePanel className="p-2 text-[12px]">
+                      <SurfacePanel className="p-2 text-[13px]">
                         <span className="font-semibold text-[var(--ct-text-primary)] block truncate">
                           {item.title || '일정'}
                         </span>
-                        <p className="text-[11.5px] text-[var(--ct-danger)] mt-0.5 line-clamp-2">
+                        <p className="text-[12px] text-[var(--ct-danger)] mt-0.5 line-clamp-2">
                           {item.error || '알 수 없는 오류'}
                         </p>
                       </SurfacePanel>
@@ -443,11 +443,13 @@ function StatCell({
     <SurfaceWell className="flex flex-col items-center gap-0.5 py-2 px-1">
       <span className="flex items-center gap-1">
         <UiIcon name={icon} size={13} className={toneClass} />
-        <span className="font-semibold text-[13px] text-[var(--ct-text-primary)] ct-tnum">
+        <span className="font-semibold text-[14px] text-[var(--ct-text-primary)] ct-tnum">
           {value}
         </span>
       </span>
-      <span className="text-[10.5px] text-[var(--ct-text-muted)] whitespace-nowrap">{label}</span>
+      <span className="text-[11.5px] text-[var(--ct-text-muted)] whitespace-nowrap shrink-0">
+        {label}
+      </span>
     </SurfaceWell>
   )
 }
@@ -527,10 +529,10 @@ export function SyncStatusPill() {
             <RefreshCw className="absolute size-3 text-[var(--ct-accent)] animate-spin" />
           </span>
           <span className="text-left">
-            <span className="block text-[12px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+            <span className="block text-[12.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
               {titleText}
             </span>
-            <span className="block text-[10.5px] text-[var(--ct-text-muted)] ct-tnum">
+            <span className="block text-[11.5px] text-[var(--ct-text-muted)] ct-tnum">
               {subtitleText}
             </span>
           </span>

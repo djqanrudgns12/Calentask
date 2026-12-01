@@ -137,9 +137,9 @@ export function SchoolScheduleClient() {
             className="shrink-0"
           >
             <TabsList variant="segmented">
-              <TabsTrigger value="monthly">월</TabsTrigger>
-              <TabsTrigger value="weekly">주</TabsTrigger>
-              <TabsTrigger value="semester">학기</TabsTrigger>
+              <TabsTrigger value="monthly" className="whitespace-nowrap shrink-0">월</TabsTrigger>
+              <TabsTrigger value="weekly" className="whitespace-nowrap shrink-0">주</TabsTrigger>
+              <TabsTrigger value="semester" className="whitespace-nowrap shrink-0">학기</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -157,7 +157,7 @@ export function SchoolScheduleClient() {
             {isEmpty && (
               <div className="pointer-events-none absolute inset-x-0 top-10 flex justify-center px-4">
                 <SurfaceWell className="pointer-events-auto flex items-center gap-3 px-3.5 py-2 shadow-[var(--ct-shadow-popover)]">
-                  <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+                  <span className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
                     등록된 학사일정이 없습니다
                   </span>
                   <Button

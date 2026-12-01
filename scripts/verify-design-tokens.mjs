@@ -43,7 +43,20 @@ const RULES = [
     desc: '동적 Tailwind 클래스 문자열 .replace() 조립 금지',
     regex: /className[^;\n]*\.replace\(/g,
   },
+  {
+    id: 'sub-11px-chrome',
+    desc: '데스크톱 UI 내 11px 미만 초소형 텍스트 금지 (KBD 키캡 및 모바일 7열 달력 제외)',
+    regex: /(?<![a-z0-9-]:)text-\[(?:[5-9]|10(?:\.\d+)?|10)px\]/g,
+    skipSub11pxExceptions: true,
+  },
 ]
+
+const SUB11PX_EXCEPTIONS = new Set([
+  'src/components/ui/command.tsx',
+  'src/components/ui/tooltip.tsx',
+  'src/components/calendar/CalendarHeader.tsx',
+  'src/components/calendar/CalendarClient.tsx',
+])
 
 function walk(dir, results = []) {
   if (!fs.existsSync(dir)) return results
@@ -69,9 +82,16 @@ for (const abs of files) {
   for (const rule of RULES) {
     if (rule.skipWhitelist && WHITELIST_PALETTE_FILES.has(rel)) continue
     if (rule.skipEditorContent && (rel.includes('boards/') || rel.includes('AnniversaryConfetti'))) continue
+    if (rule.skipSub11pxExceptions && SUB11PX_EXCEPTIONS.has(rel)) continue
 
     lines.forEach((line, idx) => {
       if (/^\s*\/\//.test(line)) return
+      if (
+        rule.skipSub11pxExceptions &&
+        (line.includes('<kbd') || line.includes('md:text-'))
+      ) {
+        return
+      }
       const matches = [...line.matchAll(rule.regex)]
       if (matches.length > 0) {
         violations.push({

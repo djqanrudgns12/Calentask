@@ -1,12 +1,15 @@
 import type { LucideIcon } from 'lucide-react'
 import {
+  Activity,
   AlertTriangle,
   Archive,
+  BarChart3,
   Bell,
   Calendar,
   CalendarPlus,
   Check,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -22,13 +25,18 @@ import {
   Filter,
   Folder,
   Globe,
+  GraduationCap,
   GripVertical,
+  Heart,
   HelpCircle,
+  Home,
   KeyRound,
   LayoutGrid,
   List,
+  ListTodo,
   Lock,
   LogOut,
+  MapPin,
   Menu,
   Monitor,
   Moon,
@@ -46,43 +54,61 @@ import {
   Sparkles,
   Star,
   Sun,
+  Table2,
   Tag,
   Trash2,
   Upload,
   User,
+  Utensils,
   X,
 } from 'lucide-react'
 
 /**
- * 사이드바 16개 탭 + 설정용 Sequoia Finder 1.55px 모노크롬 벡터 경로 (20x20 viewBox)
+ * 사이드바 16개 탭 + 설정 내비 키 타입 (모두 Lucide 24×24 표준 광학 그리드로 단일화)
  */
-export const NAV_MONO_PATHS = {
-  home: '<path d="M3 9.5L10 3.5l7 6v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5v-6z"/><path d="M7.8 17v-5h4.4v5"/>',
-  calendar: '<rect x="3" y="4.2" width="14" height="12.8" rx="2"/><path d="M3 8.2h14M6.8 2.5v2.8M13.2 2.5v2.8"/>',
-  agenda: '<circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><path d="M7.8 6h9.2"/><circle cx="4.5" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M7.8 10h9.2"/><circle cx="4.5" cy="14" r="1" fill="currentColor" stroke="none"/><path d="M7.8 14h6.2"/>',
-  notes: '<path d="M5 3.2h8l3.5 3.5V16a1.3 1.3 0 0 1-1.3 1.3H5A1.3 1.3 0 0 1 3.7 16V4.5A1.3 1.3 0 0 1 5 3.2z"/><path d="M12.5 3.2v4h4M7 10.5h6M7 13.5h4"/>',
-  meals: '<path d="M6.2 3v6a2 2 0 0 0 4 0V3M8.2 3v14M14 3v14M14 3c1.8 0 2.8 1.6 2.8 4s-1 3.2-2.8 3.2"/>',
-  school: '<path d="M2.5 8.5L10 5l7.5 3.5L10 12l-7.5-3.5z"/><path d="M5.5 10.2v3.8c0 1.2 2 2.2 4.5 2.2s4.5-1 4.5-2.2v-3.8"/>',
-  sheet: '<rect x="3" y="3.8" width="14" height="12.4" rx="1.8"/><path d="M3 8h14M3 12h14M8.2 8v8.2"/>',
-  import: '<path d="M10 3.2v8.2M6.8 8.5L10 11.7l3.2-3.2M4 13.8v2a1.2 1.2 0 0 0 1.2 1.2h9.6a1.2 1.2 0 0 0 1.2-1.2v-2"/>',
-  insights: '<path d="M4 16v-4.2M8 16V8M12 16v-5.5M16 16V4.5"/>',
-  templates: '<rect x="3.2" y="3.2" width="5.6" height="5.6" rx="1.2"/><rect x="11.2" y="3.2" width="5.6" height="5.6" rx="1.2"/><rect x="3.2" y="11.2" width="5.6" height="5.6" rx="1.2"/><path d="M14 11.4v5.2M11.4 14h5.2"/>',
-  anniversary: '<path d="M10 16.2s-6-3.8-6-7.6a3.4 3.4 0 0 1 6-2.1 3.4 3.4 0 0 1 6 2.1c0 3.8-6 7.6-6 7.6z"/>',
-  tags: '<path d="M3.5 3.5h5.8l7.2 7.2a1.4 1.4 0 0 1 0 2l-3.8 3.8a1.4 1.4 0 0 1-2 0L3.5 9.3V3.5z"/><circle cx="7" cy="7" r="1" fill="currentColor" stroke="none"/>',
-  sync: '<path d="M15.8 7.5A6 6 0 0 0 4.5 8.2M4.2 12.5A6 6 0 0 0 15.5 11.8"/><path d="M15.8 4.2v3.5h-3.5M4.2 15.8v-3.5h3.5"/>',
-  tidy: '<rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3"/><path d="M6.5 10.2l2.3 2.3 4.8-4.8"/>',
-  shookshok: '<path d="M2.8 11.5l2.8-4 2.8 3 3.2-6 2.8 3.8h2.8"/>',
-  trash: '<path d="M4 5.5h12M7.8 5.5V4a1 1 0 0 1 1-1h2.4a1 1 0 0 1 1 1v1.5M5.5 5.5l.7 10a1.3 1.3 0 0 0 1.3 1.2h5a1.3 1.3 0 0 0 1.3-1.2l.7-10"/>',
-  settings: '<circle cx="10" cy="10" r="2.6"/><path d="M10 3v1.6M10 15.4V17M3 10h1.6M15.4 10H17M5.05 5.05l1.15 1.15M13.8 13.8l1.15 1.15M14.95 5.05L13.8 6.2M6.2 13.8l-1.15 1.15"/>',
-} as const
-
-export type NavMonoIconKey = keyof typeof NAV_MONO_PATHS
+export type NavMonoIconKey =
+  | 'home'
+  | 'calendar'
+  | 'agenda'
+  | 'notes'
+  | 'meals'
+  | 'school'
+  | 'sheet'
+  | 'import'
+  | 'insights'
+  | 'templates'
+  | 'anniversary'
+  | 'tags'
+  | 'sync'
+  | 'tidy'
+  | 'shookshok'
+  | 'trash'
+  | 'settings'
 
 export const UI_GLYPH_MAP: Record<string, LucideIcon> = {
+  // Navigation & Top-level Tabs (Lucide 24×24 unified optical center)
+  home: Home,
+  calendar: Calendar,
+  agenda: ListTodo,
+  notes: FileText,
+  meals: Utensils,
+  school: GraduationCap,
+  sheet: Table2,
+  import: Download,
+  insights: BarChart3,
+  templates: LayoutGrid,
+  anniversary: Heart,
+  tags: Tag,
+  sync: RefreshCw,
+  tidy: CheckSquare,
+  shookshok: Activity,
+  trash: Trash2,
+  settings: Settings,
+
+  // General UI Glyphs
   alert: AlertTriangle,
   archive: Archive,
   bell: Bell,
-  calendar: Calendar,
   calendarPlus: CalendarPlus,
   check: Check,
   checkCircle: CheckCircle2,
@@ -108,6 +134,7 @@ export const UI_GLYPH_MAP: Record<string, LucideIcon> = {
   list: List,
   lock: Lock,
   logout: LogOut,
+  mapPin: MapPin,
   menu: Menu,
   monitor: Monitor,
   moon: Moon,
@@ -119,14 +146,12 @@ export const UI_GLYPH_MAP: Record<string, LucideIcon> = {
   refresh: RefreshCw,
   restore: RotateCcw,
   search: Search,
-  settings: Settings,
   shield: Shield,
   sliders: SlidersHorizontal,
   sparkles: Sparkles,
   star: Star,
   sun: Sun,
   tag: Tag,
-  trash: Trash2,
   upload: Upload,
   user: User,
   close: X,

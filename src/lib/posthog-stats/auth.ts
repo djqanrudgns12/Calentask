@@ -1,35 +1,32 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { StatsError } from './transport';
+import {
+  STATS_OWNER_USERNAME,
+  isAllowedStatsUser,
+  canUserViewStatsWithLookup,
+} from './authCore';
 
-export const STATS_OWNER_USERNAME = 'rudgnswh12';
+export { STATS_OWNER_USERNAME, isAllowedStatsUser };
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
-
-export function isAllowedStatsUser(
-  id: string,
-  list: string | undefined,
-  username: string | null = STATS_OWNER_USERNAME,
-) {
-  if (!id || username?.trim() !== STATS_OWNER_USERNAME) return false;
-  return !!list?.split(',').map(s => s.trim()).filter(Boolean).includes(id);
-}
 
 export async function canUserViewStats(
   supabase: SupabaseServerClient,
   user: { id: string; email?: string | null } | null | undefined,
 ): Promise<boolean> {
-  if (!user || !isAllowedStatsUser(user.id, process.env.TIDY_STATS_ALLOWED_USER_IDS)) return false;
-  if (user.email?.endsWith('@calentask.com') && user.email.toLowerCase() !== `${STATS_OWNER_USERNAME}@calentask.com`) {
-    return false;
-  }
-  const { data: profile, error } = await supabase
-    .from('users')
-    .select('username')
-    .eq('id', user.id)
-    .single();
-  if (error || !profile) return false;
-  return isAllowedStatsUser(user.id, process.env.TIDY_STATS_ALLOWED_USER_IDS, profile.username);
+  return canUserViewStatsWithLookup(
+    user,
+    process.env.TIDY_STATS_ALLOWED_USER_IDS,
+    async (userId) => {
+      const { data, error } = await supabase
+        .from('users')
+        .select('username')
+        .eq('id', userId)
+        .single();
+      return { data: data ? { username: data.username ?? null } : null, error };
+    },
+  );
 }
 
 export async function requireStatsUser(label = '통계') {

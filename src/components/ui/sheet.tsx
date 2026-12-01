@@ -109,7 +109,7 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn('font-heading text-[15px] font-semibold text-[var(--ct-text-primary)]', className)}
+      className={cn('font-heading text-[16px] font-semibold text-[var(--ct-text-primary)]', className)}
       {...props}
     />
   )
@@ -119,7 +119,7 @@ function SheetDescription({ className, ...props }: SheetPrimitive.Description.Pr
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn('text-[12.5px] text-[var(--ct-text-muted)]', className)}
+      className={cn('text-[13px] text-[var(--ct-text-muted)]', className)}
       {...props}
     />
   )

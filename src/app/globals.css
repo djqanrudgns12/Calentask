@@ -318,7 +318,7 @@
   --fc-event-text-color: var(--cal-text);
   --fc-more-link-bg-color: var(--cal-paper-muted);
   --fc-more-link-text-color: var(--cal-ink);
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .monthly-calendar-v2 .fc-theme-standard .fc-scrollgrid,
@@ -337,10 +337,10 @@
 }
 
 .monthly-calendar-v2 .fc-col-header-cell {
-  height: 28px;
+  height: 30px;
   background: var(--cal-paper-muted);
   color: var(--cal-muted-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   vertical-align: middle;
 }
@@ -396,13 +396,13 @@
 
 .cal-month-date {
   display: inline-grid;
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
   place-items: center;
   border-radius: 999px;
   color: var(--cal-text);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -425,7 +425,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--cal-muted-text);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -480,7 +480,7 @@
   position: relative;
   display: flex;
   width: 100%;
-  height: 19px;
+  height: 21px;
   min-width: 0;
   align-items: center;
   overflow: hidden;
@@ -488,7 +488,7 @@
   padding: 0;
   background: color-mix(in srgb, var(--cal-event-color) 11%, var(--cal-paper));
   color: var(--cal-text);
-  line-height: 19px;
+  line-height: 21px;
   text-align: left;
   outline: none;
 }
@@ -503,7 +503,8 @@
 .cal-month-event__title {
   min-width: 0;
   overflow: hidden;
-  padding: 0 5px;
+  padding: 0 6px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
@@ -524,7 +525,7 @@
   background: var(--ct-danger-soft);
   color: var(--cal-coral);
   padding: 0 6px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 
@@ -537,9 +538,9 @@
   border-radius: 4px;
   background: var(--ct-bg-well);
   color: var(--ct-accent);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 19px;
   padding: 0 6px;
   text-align: center;
   white-space: nowrap;

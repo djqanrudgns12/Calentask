@@ -266,7 +266,7 @@ export default function OverviewTab() {
                 sub={delta.text}
                 subTone={delta.tone}
                 rightSlot={
-                  <UiIcon name="clock" size={14} className="text-[var(--ct-text-muted)]" />
+                  <UiIcon name="clock" size={15} className="text-[var(--ct-text-muted)]" />
                 }
               />
             )
@@ -290,7 +290,7 @@ export default function OverviewTab() {
                 rightSlot={
                   <UiIcon
                     name="checkCircle"
-                    size={14}
+                    size={15}
                     className="text-[var(--ct-text-muted)]"
                   />
                 }
@@ -314,7 +314,7 @@ export default function OverviewTab() {
                 sub={delta.text}
                 subTone={delta.tone}
                 rightSlot={
-                  <UiIcon name="fileText" size={14} className="text-[var(--ct-text-muted)]" />
+                  <UiIcon name="fileText" size={15} className="text-[var(--ct-text-muted)]" />
                 }
               />
             )
@@ -332,7 +332,7 @@ export default function OverviewTab() {
             }
             sub={`최고 ${kpi.maxStreak}일`}
             subTone="neutral"
-            rightSlot={<Flame size={14} className="text-[var(--ct-warning)]" />}
+            rightSlot={<Flame size={15} className="text-[var(--ct-warning)]" />}
           />
         </section>
       )}
@@ -395,7 +395,7 @@ export default function OverviewTab() {
                       <PolarAngleAxis
                         dataKey="axis"
                         tick={{
-                          fontSize: 12,
+                          fontSize: 12.5,
                           fill: 'var(--ct-text-secondary)',
                           fontWeight: 600,
                         }}

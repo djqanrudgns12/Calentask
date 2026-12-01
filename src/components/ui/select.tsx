@@ -39,7 +39,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       className={cn(
         'inline-flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-primary)] font-medium whitespace-nowrap shrink-0 transition-[border-color,background-color] duration-[120ms] outline-none select-none hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] disabled:pointer-events-none disabled:opacity-45',
-        size === 'sm' ? 'h-7 px-2.5 text-[12px]' : 'h-8 px-2.5 text-[12.5px]',
+        size === 'sm' ? 'h-8 px-2.5 text-[12.5px]' : 'h-9 px-3 text-[13.5px]',
         className,
       )}
       {...props}
@@ -66,7 +66,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            'min-w-[var(--anchor-width)] max-h-72 overflow-y-auto rounded-[var(--ct-radius-card)] ct-elevated p-1 text-[12.5px] text-[var(--ct-text-primary)] outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+            'min-w-[var(--anchor-width)] max-h-72 overflow-y-auto rounded-[var(--ct-radius-card)] ct-elevated p-1 text-[13px] text-[var(--ct-text-primary)] outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
             className,
           )}
           {...props}
@@ -82,7 +82,7 @@ function SelectLabel({ className, ...props }: SelectPrimitive.GroupLabel.Props) 
   return (
     <SelectPrimitive.GroupLabel
       data-slot="select-label"
-      className={cn('px-2 py-1 text-[11px] font-semibold text-[var(--ct-text-muted)]', className)}
+      className={cn('px-2 py-1 text-[12px] font-semibold text-[var(--ct-text-muted)]', className)}
       {...props}
     />
   )
@@ -93,7 +93,7 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex w-full cursor-default items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] whitespace-nowrap outline-none select-none data-highlighted:bg-[var(--ct-bg-hover)] data-selected:text-[var(--ct-accent)] data-selected:font-semibold data-disabled:pointer-events-none data-disabled:opacity-45',
+        'relative flex w-full cursor-default items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[13px] font-medium text-[var(--ct-text-primary)] whitespace-nowrap outline-none select-none data-highlighted:bg-[var(--ct-bg-hover)] data-selected:text-[var(--ct-accent)] data-selected:font-semibold data-disabled:pointer-events-none data-disabled:opacity-45',
         className,
       )}
       {...props}

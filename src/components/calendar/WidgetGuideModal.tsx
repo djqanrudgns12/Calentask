@@ -211,31 +211,33 @@ function PhoneFrame({ children }: { children: React.ReactNode }) {
 const NaverCalendarDuplicateWarningMockup = () => (
   <PhoneFrame>
     <div className="h-16 bg-[var(--ct-success)] flex items-end px-4 pb-2.5">
-      <span className="text-[var(--ct-accent-fg)] font-semibold text-[12px]">외부 캘린더 설정</span>
+      <span className="text-[var(--ct-accent-fg)] font-semibold text-[12.5px] whitespace-nowrap">
+        외부 캘린더 설정
+      </span>
     </div>
     <div className="flex-1 p-4 flex flex-col justify-center gap-3">
       <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-warning-soft)] border border-[var(--ct-border-hairline)] p-3.5 text-center space-y-1.5">
         <div className="size-8 rounded-full bg-[var(--ct-bg-canvas)] text-[var(--ct-warning)] flex items-center justify-center mx-auto border border-[var(--ct-border-hairline)]">
           <UiIcon name="alert" size={16} />
         </div>
-        <p className="text-[11.5px] font-semibold text-[var(--ct-text-primary)]">
+        <p className="text-[12px] font-semibold text-[var(--ct-text-primary)]">
           Google 구독 중복 주의
         </p>
-        <p className="text-[10px] text-[var(--ct-text-secondary)] leading-relaxed">
+        <p className="text-[11px] text-[var(--ct-text-secondary)] leading-relaxed">
           Calentask가 Google과 네이버 양쪽에 직접 동기화하고 있어요.
         </p>
       </div>
-      <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] px-3 py-2 flex items-center justify-between">
-        <span className="text-[10.5px] font-semibold text-[var(--ct-text-primary)]">
+      <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] px-3 py-2 flex items-center justify-between gap-2">
+        <span className="text-[11.5px] font-semibold text-[var(--ct-text-primary)] truncate min-w-0">
           Google 계정 구독
         </span>
-        <Badge variant="danger">해제 필요</Badge>
+        <Badge variant="danger" className="whitespace-nowrap shrink-0">해제 필요</Badge>
       </div>
-      <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-success-soft)] px-3 py-2 flex items-center justify-between">
-        <span className="text-[10.5px] font-semibold text-[var(--ct-text-primary)]">
+      <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-success-soft)] px-3 py-2 flex items-center justify-between gap-2">
+        <span className="text-[11.5px] font-semibold text-[var(--ct-text-primary)] truncate min-w-0">
           네이버 직접 연동
         </span>
-        <Badge variant="success">사용 중</Badge>
+        <Badge variant="success" className="whitespace-nowrap shrink-0">사용 중</Badge>
       </div>
     </div>
   </PhoneFrame>
@@ -244,7 +246,9 @@ const NaverCalendarDuplicateWarningMockup = () => (
 const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
   <PhoneFrame>
     <div className="h-16 bg-[var(--ct-success)] flex items-end px-4 pb-2.5">
-      <span className="text-[var(--ct-accent-fg)] font-semibold text-[12px]">네이버 캘린더</span>
+      <span className="text-[var(--ct-accent-fg)] font-semibold text-[12.5px] whitespace-nowrap">
+        네이버 캘린더
+      </span>
     </div>
 
     <AnimatePresence mode="wait">
@@ -260,13 +264,13 @@ const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
             <MacIcon kind="naver" size={52} alt="네이버 캘린더" />
           </div>
           <div className="text-center">
-            <p className="font-semibold text-[var(--ct-text-primary)] text-[13px]">네이버 캘린더</p>
-            <p className="text-[10px] text-[var(--ct-text-muted)] mt-0.5">NAVER Corp.</p>
+            <p className="font-semibold text-[var(--ct-text-primary)] text-[13.5px]">네이버 캘린더</p>
+            <p className="text-[11px] text-[var(--ct-text-muted)] mt-0.5">NAVER Corp.</p>
           </div>
           <motion.div
             animate={{ scale: [1, 1.04, 1] }}
             transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
-            className="px-7 py-2 bg-[var(--ct-success)] rounded-full text-[var(--ct-accent-fg)] text-[11px] font-semibold"
+            className="px-7 py-2 bg-[var(--ct-success)] rounded-full text-[var(--ct-accent-fg)] text-[11.5px] font-semibold whitespace-nowrap"
           >
             설치
           </motion.div>
@@ -283,19 +287,19 @@ const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
         >
           <div className="flex items-center gap-2 mb-1">
             <UiIcon name="chevronLeft" size={14} className="text-[var(--ct-text-muted)]" />
-            <span className="text-[11.5px] font-semibold text-[var(--ct-text-primary)]">설정</span>
+            <span className="text-[12px] font-semibold text-[var(--ct-text-primary)]">설정</span>
           </div>
 
           <div className="w-full h-7 bg-[var(--ct-bg-well)] rounded-[var(--ct-radius-control)] px-2.5 flex items-center border border-[var(--ct-border-hairline)]">
-            <span className="text-[10px] text-[var(--ct-text-muted)]">알림 설정</span>
+            <span className="text-[11px] text-[var(--ct-text-muted)]">알림 설정</span>
           </div>
           <div className="w-full h-7 bg-[var(--ct-bg-well)] rounded-[var(--ct-radius-control)] px-2.5 flex items-center border border-[var(--ct-border-hairline)]">
-            <span className="text-[10px] text-[var(--ct-text-muted)]">디스플레이</span>
+            <span className="text-[11px] text-[var(--ct-text-muted)]">디스플레이</span>
           </div>
 
           <div className="w-full h-9 bg-[var(--ct-success-soft)] border border-[var(--ct-success)] rounded-[var(--ct-radius-control)] px-2.5 flex items-center gap-1.5">
             <UiIcon name="calendarPlus" size={13} className="text-[var(--ct-success)]" />
-            <span className="text-[10.5px] font-semibold text-[var(--ct-success)]">
+            <span className="text-[11.5px] font-semibold text-[var(--ct-success)] whitespace-nowrap">
               캘린더 계정 추가하기
             </span>
           </div>
@@ -303,14 +307,14 @@ const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
           <div className="mt-1 space-y-2">
             <div className="w-full h-11 bg-[var(--ct-bg-canvas)] border border-[var(--ct-accent)] rounded-[var(--ct-radius-card)] px-2.5 flex items-center gap-2.5 shadow-[var(--ct-shadow-xs)]">
               <MacIcon kind="google" size={24} alt="Google" />
-              <span className="text-[11px] font-semibold text-[var(--ct-text-primary)]">Google</span>
+              <span className="text-[11.5px] font-semibold text-[var(--ct-text-primary)]">Google</span>
               <span className="ml-auto size-4 rounded-full bg-[var(--ct-accent)] text-[var(--ct-accent-fg)] flex items-center justify-center">
                 <UiIcon name="check" size={10} />
               </span>
             </div>
             <div className="w-full h-9 bg-[var(--ct-bg-well)] rounded-[var(--ct-radius-card)] px-2.5 flex items-center gap-2.5 border border-[var(--ct-border-hairline)]">
               <div className="size-5 bg-[var(--ct-bg-subtle)] rounded-full" />
-              <span className="text-[10px] text-[var(--ct-text-muted)]">Apple</span>
+              <span className="text-[11px] text-[var(--ct-text-muted)]">Apple</span>
             </div>
           </div>
         </motion.div>
@@ -325,7 +329,7 @@ const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
           className="flex-1 flex flex-col px-3 pt-3"
         >
           <div className="flex items-center justify-between px-1.5 mb-2">
-            <span className="text-[11px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+            <span className="text-[11.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
               2026년 6월
             </span>
             <div className="flex gap-1">
@@ -333,12 +337,12 @@ const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
               <div className="size-3.5 rounded bg-[var(--ct-bg-well)]" />
             </div>
           </div>
-          <div className="grid grid-cols-7 gap-1 px-1 mb-1.5">
+          <div className="grid grid-cols-7 gap-1 px-1 mb-1">
             {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
               <div
                 key={d}
                 className={cn(
-                  'text-[8px] text-center font-semibold',
+                  'text-[11px] text-center font-semibold leading-tight',
                   d === '일'
                     ? 'text-[var(--ct-danger)]'
                     : d === '토'
@@ -355,7 +359,7 @@ const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
               <div
                 key={i}
                 className={cn(
-                  'aspect-square flex items-center justify-center text-[8px] rounded ct-tnum',
+                  'aspect-square flex items-center justify-center text-[11px] leading-none rounded ct-tnum',
                   i === 21
                     ? 'bg-[var(--ct-success)] text-[var(--ct-accent-fg)] font-bold'
                     : 'text-[var(--ct-text-secondary)]',
@@ -366,7 +370,7 @@ const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
             ))}
           </div>
 
-          <div className="mt-3 space-y-1.5 px-1">
+          <div className="mt-2.5 space-y-1.5 px-1">
             {[
               { hex: SWATCH_HEX.cobalt, text: '팀 미팅', time: '10:00' },
               { hex: SWATCH_HEX.eucalyptus, text: '점심 약속', time: '12:30' },
@@ -374,20 +378,24 @@ const NaverCalendarSetupMockup = ({ step }: { step: number }) => (
             ].map((item) => (
               <div
                 key={item.text}
-                className="flex items-center gap-2 p-1.5 bg-[var(--ct-bg-well)] rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)]"
+                className="flex items-center gap-2 px-2 py-1.5 bg-[var(--ct-bg-well)] rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)]"
               >
-                <div className="w-1 h-5 rounded-full" style={{ backgroundColor: item.hex }} />
-                <div>
-                  <p className="text-[9px] font-semibold text-[var(--ct-text-primary)]">{item.text}</p>
-                  <p className="text-[8px] text-[var(--ct-text-muted)] ct-tnum">{item.time}</p>
+                <div className="w-1 h-4 rounded-full shrink-0" style={{ backgroundColor: item.hex }} />
+                <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-[var(--ct-text-primary)] truncate">
+                    {item.text}
+                  </p>
+                  <p className="text-[11px] text-[var(--ct-text-muted)] ct-tnum shrink-0">
+                    {item.time}
+                  </p>
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="mt-3 mx-auto px-3.5 py-1 bg-[var(--ct-success)] rounded-full flex items-center gap-1 text-[var(--ct-accent-fg)]">
-            <UiIcon name="check" size={10} />
-            <span className="text-[9px] font-semibold">동기화 완료</span>
+          <div className="mt-3 mx-auto px-3.5 py-1 bg-[var(--ct-success)] rounded-full flex items-center gap-1 text-[var(--ct-accent-fg)] whitespace-nowrap shrink-0">
+            <UiIcon name="check" size={11} />
+            <span className="text-[11px] font-semibold">동기화 완료</span>
           </div>
         </motion.div>
       )}
@@ -444,22 +452,22 @@ const IPhoneMockup = ({ step }: { step: number }) => (
             exit={{ opacity: 0 }}
             className="flex-1 flex flex-col gap-3"
           >
-            <div className="text-center text-[11px] font-semibold text-[var(--ct-text-primary)] mt-1">
+            <div className="text-center text-[12px] font-semibold text-[var(--ct-text-primary)] mt-1">
               위젯 검색
             </div>
             <div className="w-full h-8 bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-control)] px-2.5 flex items-center gap-1.5 border border-[var(--ct-border-hairline)]">
               <UiIcon name="search" size={12} className="text-[var(--ct-text-muted)]" />
-              <span className="text-[10.5px] font-medium text-[var(--ct-text-primary)]">
+              <span className="text-[11.5px] font-medium text-[var(--ct-text-primary)]">
                 네이버 캘린더
               </span>
             </div>
             <div className="bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] p-3 border border-[var(--ct-border-hairline)] flex items-center gap-2.5">
               <MacIcon kind="naver" size={34} alt="네이버 캘린더" />
-              <div>
-                <p className="text-[11px] font-semibold text-[var(--ct-text-primary)]">
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                   네이버 캘린더
                 </p>
-                <p className="text-[9px] text-[var(--ct-text-muted)]">캘린더 · 위젯</p>
+                <p className="text-[11px] text-[var(--ct-text-muted)]">캘린더 · 위젯</p>
               </div>
             </div>
           </motion.div>
@@ -473,25 +481,27 @@ const IPhoneMockup = ({ step }: { step: number }) => (
             exit={{ opacity: 0 }}
             className="flex-1 flex flex-col items-center justify-center gap-4"
           >
-            <p className="text-[10px] font-semibold text-[var(--ct-text-muted)]">위젯 크기 선택</p>
-            <div className="flex gap-2.5 items-center">
-              <div className="size-16 bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] p-2 flex flex-col items-center justify-center border border-[var(--ct-border-hairline)] shrink-0">
-                <div className="text-[15px] font-bold text-[var(--ct-success)] ct-tnum">22</div>
-                <div className="text-[7px] text-[var(--ct-text-muted)]">오늘</div>
+            <p className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">위젯 크기 선택</p>
+            <div className="flex gap-2 items-center justify-center w-full">
+              <div className="w-16 h-[72px] bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] p-2 flex flex-col items-center justify-center border border-[var(--ct-border-hairline)] shrink-0">
+                <div className="text-[15px] font-bold text-[var(--ct-success)] ct-tnum leading-tight">
+                  22
+                </div>
+                <div className="text-[11px] text-[var(--ct-text-muted)] whitespace-nowrap">오늘</div>
               </div>
-              <div className="size-32 bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] p-2 flex flex-col border-2 border-[var(--ct-success)] shrink-0 relative">
-                <span className="absolute -top-2 right-2 px-1.5 py-0.5 bg-[var(--ct-success)] rounded-full text-[7px] font-semibold text-[var(--ct-accent-fg)]">
+              <div className="w-[146px] min-h-[128px] bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] p-2 flex flex-col border-2 border-[var(--ct-success)] shrink-0 relative">
+                <span className="absolute -top-2.5 right-2 px-1.5 py-0.5 bg-[var(--ct-success)] rounded-full text-[11px] leading-none font-semibold text-[var(--ct-accent-fg)] whitespace-nowrap">
                   추천
                 </span>
-                <div className="text-[7px] font-semibold text-[var(--ct-text-secondary)] mb-1 ct-tnum">
+                <div className="text-[11px] font-semibold text-[var(--ct-text-secondary)] mb-1 ct-tnum">
                   2026.06
                 </div>
-                <div className="grid grid-cols-7 gap-px flex-1">
+                <div className="grid grid-cols-7 gap-x-0.5 gap-y-1 flex-1">
                   {[...Array(28)].map((_, i) => (
                     <div
                       key={i}
                       className={cn(
-                        'flex items-center justify-center text-[5px] ct-tnum',
+                        'flex items-center justify-center text-[11px] leading-none tracking-tighter ct-tnum',
                         i === 21
                           ? 'bg-[var(--ct-success)] text-[var(--ct-accent-fg)] rounded-sm font-bold'
                           : 'text-[var(--ct-text-muted)]',
@@ -503,7 +513,7 @@ const IPhoneMockup = ({ step }: { step: number }) => (
                 </div>
               </div>
             </div>
-            <div className="px-5 py-1.5 bg-[var(--ct-success)] rounded-full text-[var(--ct-accent-fg)] text-[10px] font-semibold">
+            <div className="px-5 py-1.5 bg-[var(--ct-success)] rounded-full text-[var(--ct-accent-fg)] text-[11.5px] font-semibold whitespace-nowrap">
               위젯 추가
             </div>
           </motion.div>
@@ -517,19 +527,19 @@ const IPhoneMockup = ({ step }: { step: number }) => (
             exit={{ opacity: 0 }}
             className="flex-1 flex flex-col items-center pt-3 gap-3"
           >
-            <div className="w-44 bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] p-2.5 border border-[var(--ct-border-hairline)] shadow-[var(--ct-shadow-xs)]">
+            <div className="w-[196px] bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] p-2.5 border border-[var(--ct-border-hairline)] shadow-[var(--ct-shadow-xs)]">
               <div className="flex justify-between items-center mb-1.5">
-                <span className="text-[8px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+                <span className="text-[11px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
                   2026년 6월
                 </span>
                 <div className="size-2.5 bg-[var(--ct-success)] rounded-full" />
               </div>
-              <div className="grid grid-cols-7 gap-px mb-2">
+              <div className="grid grid-cols-7 gap-y-1 mb-2">
                 {[...Array(28)].map((_, i) => (
                   <div
                     key={i}
                     className={cn(
-                      'text-[5px] text-center ct-tnum',
+                      'text-[11px] leading-tight tracking-tighter text-center ct-tnum',
                       i === 21
                         ? 'bg-[var(--ct-success)] text-[var(--ct-accent-fg)] rounded-sm font-bold'
                         : 'text-[var(--ct-text-muted)]',
@@ -540,22 +550,26 @@ const IPhoneMockup = ({ step }: { step: number }) => (
                 ))}
               </div>
               <div className="space-y-1">
-                <div className="flex items-center gap-1">
-                  <div className="w-1 h-2.5 rounded-full" style={{ backgroundColor: SWATCH_HEX.cobalt }} />
-                  <span className="text-[6.5px] text-[var(--ct-text-secondary)]">팀 미팅 10:00</span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="w-1 h-3 rounded-full shrink-0" style={{ backgroundColor: SWATCH_HEX.cobalt }} />
+                  <span className="text-[11px] text-[var(--ct-text-secondary)] truncate">
+                    팀 미팅 10:00
+                  </span>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <div
-                    className="w-1 h-2.5 rounded-full"
+                    className="w-1 h-3 rounded-full shrink-0"
                     style={{ backgroundColor: SWATCH_HEX.eucalyptus }}
                   />
-                  <span className="text-[6.5px] text-[var(--ct-text-secondary)]">점심 약속 12:30</span>
+                  <span className="text-[11px] text-[var(--ct-text-secondary)] truncate">
+                    점심 약속 12:30
+                  </span>
                 </div>
               </div>
             </div>
 
-            <div className="px-3.5 py-1 bg-[var(--ct-accent)] rounded-full text-[9px] font-semibold text-[var(--ct-accent-fg)] flex items-center gap-1">
-              <UiIcon name="check" size={10} />
+            <div className="px-3.5 py-1 bg-[var(--ct-accent)] rounded-full text-[11px] font-semibold text-[var(--ct-accent-fg)] flex items-center gap-1 whitespace-nowrap">
+              <UiIcon name="check" size={11} />
               설정 완료
             </div>
           </motion.div>
@@ -587,24 +601,30 @@ const AndroidMockup = ({ step }: { step: number }) => (
             </div>
             <div className="absolute bottom-0 inset-x-0 bg-[var(--ct-bg-canvas)] rounded-t-[var(--ct-radius-panel)] p-4 border-t border-[var(--ct-border-hairline)]">
               <div className="w-8 h-1 bg-[var(--ct-border-strong)] rounded-full mx-auto mb-3" />
-              <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="flex flex-col items-center gap-1.5">
                   <div className="size-9 rounded-full bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] flex items-center justify-center text-[var(--ct-text-muted)]">
                     <UiIcon name="home" size={14} />
                   </div>
-                  <span className="text-[8px] text-[var(--ct-text-muted)]">홈 화면</span>
+                  <span className="text-[11px] text-[var(--ct-text-muted)] whitespace-nowrap">
+                    홈 화면
+                  </span>
                 </div>
                 <div className="flex flex-col items-center gap-1.5">
                   <div className="size-9 rounded-full bg-[var(--ct-success-soft)] border border-[var(--ct-success)] flex items-center justify-center text-[var(--ct-success)]">
                     <UiIcon name="grid" size={14} />
                   </div>
-                  <span className="text-[8px] font-semibold text-[var(--ct-text-primary)]">위젯</span>
+                  <span className="text-[11px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+                    위젯
+                  </span>
                 </div>
                 <div className="flex flex-col items-center gap-1.5">
                   <div className="size-9 rounded-full bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] flex items-center justify-center text-[var(--ct-text-muted)]">
                     <UiIcon name="settings" size={14} />
                   </div>
-                  <span className="text-[8px] text-[var(--ct-text-muted)]">배경화면</span>
+                  <span className="text-[11px] text-[var(--ct-text-muted)] whitespace-nowrap">
+                    배경화면
+                  </span>
                 </div>
               </div>
             </div>
@@ -620,16 +640,16 @@ const AndroidMockup = ({ step }: { step: number }) => (
             className="flex-1 flex flex-col gap-2 pt-1"
           >
             <div className="w-full h-8 bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-control)] px-2.5 flex items-center gap-1.5 border border-[var(--ct-border-hairline)]">
-              <UiIcon name="search" size={11} className="text-[var(--ct-text-muted)]" />
-              <span className="text-[10px] text-[var(--ct-text-muted)]">위젯 검색</span>
+              <UiIcon name="search" size={12} className="text-[var(--ct-text-muted)]" />
+              <span className="text-[11.5px] text-[var(--ct-text-muted)]">위젯 검색</span>
             </div>
             <div className="w-full bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] p-2.5 flex items-center gap-2.5 border-2 border-[var(--ct-success)]">
               <MacIcon kind="naver" size={28} alt="네이버 캘린더" />
-              <div>
-                <p className="text-[10px] font-semibold text-[var(--ct-text-primary)]">
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                   네이버 캘린더
                 </p>
-                <p className="text-[8px] text-[var(--ct-text-muted)]">6개의 위젯 사용 가능</p>
+                <p className="text-[11px] text-[var(--ct-text-muted)]">6개의 위젯 사용 가능</p>
               </div>
             </div>
           </motion.div>
@@ -643,16 +663,16 @@ const AndroidMockup = ({ step }: { step: number }) => (
             exit={{ opacity: 0 }}
             className="flex-1 flex items-center justify-center"
           >
-            <div className="w-44 h-36 bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] border-2 border-dashed border-[var(--ct-success)] p-2.5">
-              <div className="text-[8px] font-semibold text-[var(--ct-text-primary)] mb-1.5 ct-tnum">
+            <div className="w-[196px] min-h-[140px] bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-card)] border-2 border-dashed border-[var(--ct-success)] p-2.5">
+              <div className="text-[11px] font-semibold text-[var(--ct-text-primary)] mb-1.5 ct-tnum">
                 2026년 6월
               </div>
-              <div className="grid grid-cols-7 gap-px">
+              <div className="grid grid-cols-7 gap-y-1">
                 {[...Array(28)].map((_, i) => (
                   <div
                     key={i}
                     className={cn(
-                      'text-[5px] text-center py-0.5 ct-tnum',
+                      'text-[11px] leading-tight tracking-tighter text-center py-0.5 ct-tnum',
                       i === 21
                         ? 'bg-[var(--ct-success)] text-[var(--ct-accent-fg)] rounded-sm font-bold'
                         : 'text-[var(--ct-text-muted)]',
@@ -674,7 +694,7 @@ const AndroidMockup = ({ step }: { step: number }) => (
             exit={{ opacity: 0 }}
             className="flex-1 flex flex-col pt-2 px-1 gap-3"
           >
-            <div className="text-[10px] font-semibold text-[var(--ct-text-primary)] text-center">
+            <div className="text-[11.5px] font-semibold text-[var(--ct-text-primary)] text-center">
               위젯 스타일 설정
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -691,14 +711,14 @@ const AndroidMockup = ({ step }: { step: number }) => (
                   )}
                 >
                   <div className="w-full h-8 bg-[var(--ct-bg-well)] rounded" />
-                  <span className="text-[8px] font-medium text-[var(--ct-text-secondary)]">
+                  <span className="text-[11px] font-medium text-[var(--ct-text-secondary)] whitespace-nowrap">
                     {s.name}
                   </span>
                 </div>
               ))}
             </div>
             <div>
-              <div className="flex justify-between items-center mb-1.5 text-[9px]">
+              <div className="flex justify-between items-center mb-1.5 text-[11px]">
                 <span className="font-semibold text-[var(--ct-text-secondary)]">투명도</span>
                 <span className="font-semibold text-[var(--ct-success)] ct-tnum">40%</span>
               </div>
@@ -706,7 +726,7 @@ const AndroidMockup = ({ step }: { step: number }) => (
                 <div className="h-full w-2/5 bg-[var(--ct-success)] rounded-full" />
               </div>
             </div>
-            <div className="w-full py-2 bg-[var(--ct-success)] rounded-[var(--ct-radius-control)] text-center text-[10px] font-semibold text-[var(--ct-accent-fg)] mt-auto">
+            <div className="w-full py-2 bg-[var(--ct-success)] rounded-[var(--ct-radius-control)] text-center text-[11.5px] font-semibold text-[var(--ct-accent-fg)] mt-auto whitespace-nowrap">
               설정 완료
             </div>
           </motion.div>
@@ -717,14 +737,14 @@ const AndroidMockup = ({ step }: { step: number }) => (
 )
 
 const DesktopMockup = ({ step }: { step: number }) => (
-  <div className="relative w-[300px] h-[210px] bg-[var(--ct-bg-elevated)] rounded-[var(--ct-radius-panel)] flex flex-col shadow-[var(--ct-shadow-modal)] border border-[var(--ct-border-strong)] mx-auto overflow-hidden">
-    <div className="h-6 bg-[var(--ct-bg-sidebar)] border-b border-[var(--ct-border-hairline)] flex items-center justify-between px-2.5 shrink-0">
+  <div className="relative w-[310px] h-[228px] bg-[var(--ct-bg-elevated)] rounded-[var(--ct-radius-panel)] flex flex-col shadow-[var(--ct-shadow-modal)] border border-[var(--ct-border-strong)] mx-auto overflow-hidden">
+    <div className="h-7 bg-[var(--ct-bg-sidebar)] border-b border-[var(--ct-border-hairline)] flex items-center justify-between px-2.5 shrink-0">
       <div className="flex gap-1">
         <div className="size-2 rounded-full bg-[var(--ct-border-strong)]" />
         <div className="size-2 rounded-full bg-[var(--ct-border-strong)]" />
         <div className="size-2 rounded-full bg-[var(--ct-border-strong)]" />
       </div>
-      <span className="text-[8px] text-[var(--ct-text-muted)] font-medium">calendar.naver.com</span>
+      <span className="text-[11px] text-[var(--ct-text-muted)] font-medium">calendar.naver.com</span>
       <div className="w-4" />
     </div>
 
@@ -739,13 +759,13 @@ const DesktopMockup = ({ step }: { step: number }) => (
             className="absolute inset-0 flex flex-col"
           >
             <div className="h-7 bg-[var(--ct-success)] flex items-center px-3 gap-2">
-              <span className="text-[var(--ct-accent-fg)] font-bold text-[9px]">N</span>
-              <span className="text-[var(--ct-accent-fg)] text-[8.5px] font-semibold">
+              <span className="text-[var(--ct-accent-fg)] font-bold text-[11px]">N</span>
+              <span className="text-[var(--ct-accent-fg)] text-[11px] font-semibold whitespace-nowrap">
                 네이버 캘린더
               </span>
             </div>
             <div className="flex-1 p-2.5 flex gap-2">
-              <div className="w-16 bg-[var(--ct-bg-well)] rounded p-1.5 space-y-1 border border-[var(--ct-border-hairline)]">
+              <div className="w-16 bg-[var(--ct-bg-well)] rounded p-1.5 space-y-1 border border-[var(--ct-border-hairline)] shrink-0">
                 <div className="w-full h-2.5 bg-[var(--ct-bg-subtle)] rounded-sm" />
                 <div className="w-full h-2.5 bg-[var(--ct-success-soft)] rounded-sm" />
               </div>
@@ -754,7 +774,7 @@ const DesktopMockup = ({ step }: { step: number }) => (
                   <div
                     key={i}
                     className={cn(
-                      'text-[5px] flex items-center justify-center ct-tnum',
+                      'text-[11px] leading-tight tracking-tighter flex items-center justify-center ct-tnum',
                       i === 21
                         ? 'bg-[var(--ct-success)] text-[var(--ct-accent-fg)] rounded-sm font-bold'
                         : 'text-[var(--ct-text-muted)]',
@@ -776,12 +796,16 @@ const DesktopMockup = ({ step }: { step: number }) => (
             exit={{ opacity: 0 }}
             className="absolute inset-0 p-2 bg-[var(--ct-bg-well)]"
           >
-            <div className="ml-auto w-36 bg-[var(--ct-bg-elevated)] rounded-[var(--ct-radius-control)] shadow-[var(--ct-shadow-popover)] border border-[var(--ct-border-hairline)] p-1.5 space-y-1">
-              <div className="px-2 py-1 text-[8px] text-[var(--ct-text-muted)]">새 탭</div>
-              <div className="px-2 py-1 text-[8px] text-[var(--ct-text-muted)]">북마크</div>
+            <div className="ml-auto w-40 bg-[var(--ct-bg-elevated)] rounded-[var(--ct-radius-control)] shadow-[var(--ct-shadow-popover)] border border-[var(--ct-border-hairline)] p-1.5 space-y-1">
+              <div className="px-2 py-1 text-[11px] text-[var(--ct-text-muted)] whitespace-nowrap">
+                새 탭
+              </div>
+              <div className="px-2 py-1 text-[11px] text-[var(--ct-text-muted)] whitespace-nowrap">
+                북마크
+              </div>
               <div className="h-px bg-[var(--ct-border-hairline)]" />
-              <div className="px-2 py-1 rounded bg-[var(--ct-success-soft)] border border-[var(--ct-success)] text-[8px] font-semibold text-[var(--ct-success)] flex items-center gap-1">
-                <UiIcon name="download" size={10} />
+              <div className="px-2 py-1 rounded bg-[var(--ct-success-soft)] border border-[var(--ct-success)] text-[11px] font-semibold text-[var(--ct-success)] flex items-center gap-1 whitespace-nowrap">
+                <UiIcon name="download" size={11} />
                 앱으로 설치
               </div>
             </div>
@@ -797,7 +821,7 @@ const DesktopMockup = ({ step }: { step: number }) => (
             className="absolute inset-0 bg-[var(--ct-bg-sidebar)] flex flex-col items-center justify-center gap-2"
           >
             <MacIcon kind="naver" size={44} alt="네이버 캘린더" />
-            <span className="text-[9.5px] font-semibold text-[var(--ct-text-primary)]">
+            <span className="text-[11.5px] font-semibold text-[var(--ct-text-primary)]">
               네이버 캘린더
             </span>
           </motion.div>
@@ -809,22 +833,22 @@ const DesktopMockup = ({ step }: { step: number }) => (
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-[var(--ct-bg-sidebar)] flex flex-col items-center justify-end p-2.5 gap-3"
+            className="absolute inset-0 bg-[var(--ct-bg-sidebar)] flex flex-col items-center justify-end p-2.5 gap-2.5"
           >
-            <div className="w-44 h-24 bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] overflow-hidden">
-              <div className="h-4 bg-[var(--ct-success)] flex items-center px-2">
-                <span className="text-[var(--ct-accent-fg)] font-semibold text-[7px]">
+            <div className="w-[208px] bg-[var(--ct-bg-canvas)] rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] overflow-hidden">
+              <div className="h-5 bg-[var(--ct-success)] flex items-center px-2">
+                <span className="text-[var(--ct-accent-fg)] font-semibold text-[11px] whitespace-nowrap">
                   네이버 캘린더
                 </span>
               </div>
-              <div className="p-1.5 grid grid-cols-7 gap-px">
+              <div className="p-1.5 grid grid-cols-7 gap-y-0.5">
                 {[...Array(21)].map((_, i) => (
                   <div
                     key={i}
                     className={cn(
-                      'text-[4.5px] text-center py-0.5 ct-tnum',
+                      'text-[11px] leading-tight tracking-tighter text-center py-0.5 ct-tnum',
                       i === 14
-                        ? 'bg-[var(--ct-success)] text-[var(--ct-accent-fg)] rounded-sm'
+                        ? 'bg-[var(--ct-success)] text-[var(--ct-accent-fg)] rounded-sm font-bold'
                         : 'text-[var(--ct-text-muted)]',
                     )}
                   >
@@ -905,7 +929,7 @@ export function WidgetGuideModal({
       }
       if (part.startsWith('*') && part.endsWith('*') && !part.startsWith('**')) {
         return (
-          <em key={i} className="text-[var(--ct-text-muted)] not-italic text-[12.5px]">
+          <em key={i} className="text-[var(--ct-text-muted)] not-italic text-[13px]">
             {part.slice(1, -1)}
           </em>
         )
@@ -1000,7 +1024,7 @@ export function WidgetGuideModal({
                         <h4 className="font-display text-[20px] md:text-[22px] font-bold text-[var(--ct-text-primary)] mb-4 leading-snug tracking-[-0.02em]">
                           {data.steps[currentStep]?.title}
                         </h4>
-                        <div className="text-[13.5px] md:text-[14px] text-[var(--ct-text-secondary)] leading-relaxed whitespace-pre-line">
+                        <div className="text-[14px] text-[var(--ct-text-secondary)] leading-relaxed whitespace-pre-line">
                           {renderContent(data.steps[currentStep]?.content || '')}
                         </div>
                       </motion.div>
@@ -1025,7 +1049,7 @@ export function WidgetGuideModal({
                       />
                     ))}
                   </div>
-                  <div className="sm:hidden text-[12px] font-semibold text-[var(--ct-text-muted)] ct-tnum">
+                  <div className="sm:hidden text-[12.5px] font-semibold text-[var(--ct-text-muted)] ct-tnum">
                     {currentStep + 1} / {totalSteps}
                   </div>
 

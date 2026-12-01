@@ -40,12 +40,12 @@ export function EmptyState({
           </div>
         )
       )}
-      <div className="max-w-[280px] space-y-1">
-        <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] [text-wrap:balance]">
+      <div className="max-w-[300px] space-y-1">
+        <p className="text-[length:var(--ct-fs-body)] font-semibold text-[var(--ct-text-primary)] [text-wrap:balance]">
           {title}
         </p>
         {description && (
-          <p className="text-[12px] leading-relaxed text-[var(--ct-text-muted)] [text-wrap:pretty]">
+          <p className="text-[length:var(--ct-fs-meta)] leading-relaxed text-[var(--ct-text-muted)] [text-wrap:pretty]">
             {description}
           </p>
         )}

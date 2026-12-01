@@ -77,7 +77,7 @@ const CustomTooltip = ({
 }: CustomTooltipProps) => {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px]">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px]">
       <p className="font-semibold text-[var(--ct-text-muted)] mb-0.5">{label}</p>
       {payload.map((p, i) => {
         const key = String(p.dataKey ?? '')
@@ -304,7 +304,7 @@ export function TemplateAnalyticsSheet({
                         : undefined
                     }
                     rightSlot={
-                      <UiIcon name="clock" size={13} className="text-[var(--ct-text-muted)]" />
+                      <UiIcon name="clock" size={14} className="text-[var(--ct-text-muted)]" />
                     }
                   />
 
@@ -321,7 +321,7 @@ export function TemplateAnalyticsSheet({
                     rightSlot={
                       <UiIcon
                         name="calendar"
-                        size={13}
+                        size={14}
                         className="text-[var(--ct-text-muted)]"
                       />
                     }
@@ -367,7 +367,7 @@ export function TemplateAnalyticsSheet({
                         <XAxis
                           dataKey="month"
                           tick={{
-                            fontSize: 11,
+                            fontSize: 12,
                             fill: 'var(--ct-text-muted)',
                             fontWeight: 600,
                           }}
@@ -375,7 +375,7 @@ export function TemplateAnalyticsSheet({
                           tickLine={false}
                         />
                         <YAxis
-                          tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                          tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
                           axisLine={false}
                           tickLine={false}
                         />
@@ -414,7 +414,7 @@ export function TemplateAnalyticsSheet({
                           <XAxis
                             dataKey="week"
                             tick={{
-                              fontSize: 11,
+                              fontSize: 12,
                               fill: 'var(--ct-text-muted)',
                               fontWeight: 600,
                             }}
@@ -422,7 +422,7 @@ export function TemplateAnalyticsSheet({
                             tickLine={false}
                           />
                           <YAxis
-                            tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                            tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
                             axisLine={false}
                             tickLine={false}
                           />
@@ -474,13 +474,13 @@ export function TemplateAnalyticsSheet({
                           </defs>
                           <XAxis
                             dataKey="date"
-                            tick={{ fontSize: 10.5, fill: 'var(--ct-text-muted)' }}
+                            tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
                             axisLine={false}
                             tickLine={false}
                             interval={14}
                           />
                           <YAxis
-                            tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                            tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
                             axisLine={false}
                             tickLine={false}
                           />
@@ -552,7 +552,7 @@ export function TemplateAnalyticsSheet({
                       {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
                         <div
                           key={d}
-                          className="text-center text-[10.5px] font-semibold text-[var(--ct-text-muted)] pb-1"
+                          className="text-center text-[12px] font-semibold text-[var(--ct-text-muted)] pb-1"
                         >
                           {d}
                         </div>
@@ -570,7 +570,7 @@ export function TemplateAnalyticsSheet({
                           <div
                             key={d.day}
                             className={cn(
-                              'aspect-square rounded-[var(--ct-radius-control)] flex items-center justify-center text-[11px] font-semibold ct-tnum border',
+                              'aspect-square rounded-[var(--ct-radius-control)] flex items-center justify-center text-[12px] font-semibold ct-tnum border',
                               d.performed
                                 ? 'border-transparent text-[var(--ct-text-primary)]'
                                 : d.day <= new Date().getDate()
@@ -643,7 +643,7 @@ export function TemplateAnalyticsSheet({
                             />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
-                                <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                                <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                                   {act.title}
                                 </span>
                                 {act.linkType === 'direct' ? (
@@ -651,7 +651,7 @@ export function TemplateAnalyticsSheet({
                                     variant="accent"
                                     className="whitespace-nowrap shrink-0"
                                   >
-                                    <Link2 size={9} />
+                                    <Link2 size={11} />
                                     <span>직접 생성</span>
                                   </Badge>
                                 ) : (
@@ -659,12 +659,12 @@ export function TemplateAnalyticsSheet({
                                     variant="success"
                                     className="whitespace-nowrap shrink-0"
                                   >
-                                    <Link2 size={9} />
+                                    <Link2 size={11} />
                                     <span>수동 연결</span>
                                   </Badge>
                                 )}
                               </div>
-                              <div className="text-[11.5px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+                              <div className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum">
                                 {format(new Date(act.startTime), 'yyyy.MM.dd (EEE)', {
                                   locale: ko,
                                 })}{' '}

@@ -18,7 +18,7 @@ interface SpotIllustrationProps {
 }
 
 /**
- * Tier 2 빈 상태·드롭존 전용 3D 스팟 일러스트 컴포넌트
+ * Tier 2 빈 상태·드롭존 전용 3D 스팟 일러스트 컴포넌트 (라이트 캔버스 자연 융화)
  */
 export function SpotIllustration({
   name,
@@ -30,7 +30,7 @@ export function SpotIllustration({
     <div
       style={{ width: size, height: size }}
       className={cn(
-        'shrink-0 overflow-hidden rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] shadow-[var(--ct-shadow-xs)]',
+        'shrink-0 overflow-hidden rounded-[var(--ct-radius-card)] bg-transparent dark:border dark:border-[var(--ct-border-hairline)] dark:bg-[var(--ct-bg-well)]',
         className,
       )}
     >
@@ -40,7 +40,7 @@ export function SpotIllustration({
         width={size}
         height={size}
         unoptimized
-        className="size-full object-cover"
+        className="size-full object-contain mix-blend-multiply dark:mix-blend-normal"
       />
     </div>
   )

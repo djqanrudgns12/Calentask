@@ -18,7 +18,6 @@ import {
   ConfirmAlertDialog,
   EmptyState,
   MacIcon,
-  NAV_MONO_PATHS,
   PanelHeader,
   SurfacePanel,
   SurfaceWell,
@@ -73,7 +72,7 @@ interface TimelineLog {
 }
 
 function resolveTimelineIcon(raw?: string): UiGlyphKey {
-  if (raw && (raw in UI_GLYPH_MAP || raw in NAV_MONO_PATHS)) {
+  if (raw && raw in UI_GLYPH_MAP) {
     return raw as UiGlyphKey
   }
   return 'refresh'
@@ -434,14 +433,16 @@ export function SyncHistoryTab() {
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center px-4 py-3 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] shrink-0 gap-3">
         <div className="min-w-0">
-          <h2 className="text-[14.5px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
+          <h2 className="text-[15px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
             <UiIcon name="sync" size={15} className="text-[var(--ct-accent)]" />
-            <span>외부 연동 히스토리 센터</span>
+            <span className="truncate">외부 연동 히스토리 센터</span>
           </h2>
           <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-            <Badge variant="success">링크 {totalSynced}건</Badge>
-            <Badge variant="accent">금주 기록 {thisWeekLogs}건</Badge>
-            {errorLogs > 0 && <Badge variant="danger">오류 {errorLogs}건</Badge>}
+            <Badge variant="success" className="whitespace-nowrap shrink-0">링크 {totalSynced}건</Badge>
+            <Badge variant="accent" className="whitespace-nowrap shrink-0">금주 기록 {thisWeekLogs}건</Badge>
+            {errorLogs > 0 && (
+              <Badge variant="danger" className="whitespace-nowrap shrink-0">오류 {errorLogs}건</Badge>
+            )}
           </div>
         </div>
 
@@ -552,7 +553,7 @@ export function SyncHistoryTab() {
                   type="button"
                   onClick={() => setLinkFilter(val)}
                   className={cn(
-                    'rounded-[var(--ct-radius-pill)] border px-2.5 py-0.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0',
+                    'rounded-[var(--ct-radius-pill)] border px-2.5 py-0.5 text-[12px] font-semibold transition-colors whitespace-nowrap shrink-0',
                     linkFilter === val
                       ? 'border-transparent bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)]'
                       : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
@@ -601,7 +602,7 @@ export function SyncHistoryTab() {
                           size={20}
                           alt={calGroup.provider}
                         />
-                        <h4 className="min-w-0 truncate text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                        <h4 className="min-w-0 truncate text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                           {calGroup.calendarName}
                         </h4>
                       </div>
@@ -643,11 +644,11 @@ export function SyncHistoryTab() {
                                         size={13}
                                         className="text-[var(--ct-success)] shrink-0"
                                       />
-                                      <h5 className="min-w-0 truncate text-[12px] font-semibold text-[var(--ct-text-primary)]">
+                                      <h5 className="min-w-0 truncate text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
                                         {catGroup.categoryName}
                                       </h5>
                                     </div>
-                                    <span className="text-[11px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                                    <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                                       {catGroup.activities.length}건
                                     </span>
                                   </button>
@@ -684,18 +685,18 @@ export function SyncHistoryTab() {
                                               <Checkbox checked={isChecked} />
                                             </div>
                                             <div className="flex-1 min-w-0">
-                                              <p className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] truncate flex items-center gap-1">
+                                              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate flex items-center gap-1 min-w-0">
                                                 {act.readOnly && (
                                                   <UiIcon
                                                     name="lock"
-                                                    size={11}
+                                                    size={12}
                                                     className="text-[var(--ct-text-muted)] shrink-0"
                                                   />
                                                 )}
                                                 <span className="truncate">{act.title}</span>
                                               </p>
-                                              <div className="flex items-center gap-1 mt-0.5 text-[11px] text-[var(--ct-text-muted)] ct-tnum">
-                                                <UiIcon name="clock" size={11} />
+                                              <div className="flex items-center gap-1 mt-0.5 text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                                                <UiIcon name="clock" size={12} />
                                                 <span>
                                                   {new Date(act.startTime).toLocaleString('ko-KR', {
                                                     month: 'numeric',
@@ -756,7 +757,7 @@ export function SyncHistoryTab() {
             ) : (
               Object.entries(groupedTimeline).map(([date, logs]) => (
                 <div key={date} className="space-y-1.5">
-                  <h4 className="text-[11px] font-semibold text-[var(--ct-text-muted)] px-1 ct-tnum">
+                  <h4 className="text-[12px] font-semibold text-[var(--ct-text-muted)] px-1 ct-tnum">
                     {date}
                   </h4>
                   <div className="space-y-1.5">
@@ -784,7 +785,7 @@ export function SyncHistoryTab() {
                             />
                             <h5
                               className={cn(
-                                'text-[12px] font-semibold truncate',
+                                'text-[13px] font-semibold min-w-0 truncate',
                                 log.isError
                                   ? 'text-[var(--ct-danger)]'
                                   : 'text-[var(--ct-text-primary)]',
@@ -794,11 +795,11 @@ export function SyncHistoryTab() {
                             </h5>
                           </div>
                           {log.message && (
-                            <p className="text-[11px] text-[var(--ct-text-secondary)] mt-0.5 line-clamp-2 break-words">
+                            <p className="text-[12px] text-[var(--ct-text-secondary)] mt-0.5 line-clamp-2 break-words">
                               {log.message}
                             </p>
                           )}
-                          <p className="text-[10.5px] text-[var(--ct-text-muted)] font-medium mt-1 ct-tnum">
+                          <p className="text-[11.5px] text-[var(--ct-text-muted)] font-medium mt-1 ct-tnum">
                             {new Date(log.syncedAt).toLocaleTimeString('ko-KR', {
                               hour: '2-digit',
                               minute: '2-digit',
@@ -827,10 +828,10 @@ export function SyncHistoryTab() {
               <div className="ct-modal-surface rounded-[var(--ct-radius-panel)] p-2.5 flex flex-col md:flex-row items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 px-1 w-full md:w-auto justify-between">
                   <div className="flex items-center gap-2">
-                    <Badge variant="accent" className="ct-tnum">
+                    <Badge variant="accent" className="ct-tnum whitespace-nowrap shrink-0">
                       {selectedKeys.size}건
                     </Badge>
-                    <span className="text-[12px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+                    <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
                       선택됨
                     </span>
                   </div>
@@ -952,20 +953,20 @@ export function SyncHistoryTab() {
                           ).label
                         }
                       </Badge>
-                      <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">
+                      <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)]">
                         {selectedItem.activity.provider === 'naver_caldav'
                           ? 'Naver CalDAV'
                           : 'Google Calendar'}
                       </span>
                     </div>
                     {selectedItem.activity.lastError && (
-                      <p className="text-[11.5px] text-[var(--ct-danger)] bg-[var(--ct-danger-soft)] p-2.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)]">
+                      <p className="text-[12px] text-[var(--ct-danger)] bg-[var(--ct-danger-soft)] p-2.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)]">
                         {selectedItem.activity.lastError}
                       </p>
                     )}
                   </SurfaceWell>
 
-                  <SurfacePanel className="p-3.5 space-y-2.5 text-[12.5px]">
+                  <SurfacePanel className="p-3.5 space-y-2.5 text-[13px]">
                     <div className="flex items-center gap-2 min-w-0">
                       <UiIcon name="calendar" size={14} className="text-[var(--ct-accent)]" />
                       <span className="font-semibold text-[var(--ct-text-primary)] truncate">
@@ -979,7 +980,7 @@ export function SyncHistoryTab() {
                       </span>
                     </div>
                     {selectedItem.activity.remoteEventId && (
-                      <div className="pt-2 border-t border-[var(--ct-border-hairline)] flex items-center justify-between gap-2 text-[11.5px]">
+                      <div className="pt-2 border-t border-[var(--ct-border-hairline)] flex items-center justify-between gap-2 text-[12px]">
                         <span className="text-[var(--ct-text-muted)] font-medium shrink-0">
                           Remote ID
                         </span>
@@ -1084,7 +1085,7 @@ export function SyncHistoryTab() {
                     </div>
                   </div>
 
-                  <SurfaceWell className="p-3 text-[11.5px] text-[var(--ct-text-muted)] flex items-start gap-2">
+                  <SurfaceWell className="p-3 text-[12px] text-[var(--ct-text-muted)] flex items-start gap-2">
                     <UiIcon name="alert" size={14} className="shrink-0 mt-0.5" />
                     <span>
                       위 작업은 Calentask 내부 일정 데이터 자체를 삭제하지 않으며 연동 상태만

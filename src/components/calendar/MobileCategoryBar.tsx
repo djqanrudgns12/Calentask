@@ -53,9 +53,9 @@ export function MobileCategoryBar() {
               className="h-7 gap-1.5 whitespace-nowrap shrink-0"
             >
               <UiIcon name="folder" size={13} className="text-[var(--ct-text-secondary)]" />
-              <span>카테고리</span>
+              <span className="text-[12.5px]">카테고리</span>
               {activeCount > 0 && (
-                <Badge variant="accent" className="h-4 px-1 text-[10px] ct-tnum whitespace-nowrap shrink-0">
+                <Badge variant="accent" className="h-[18px] px-1.5 text-[11px] ct-tnum whitespace-nowrap shrink-0">
                   {activeCount}
                 </Badge>
               )}
@@ -72,11 +72,11 @@ export function MobileCategoryBar() {
           >
             <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar touch-pan-x snap-x py-0.5">
               <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-                <PopoverTrigger className="inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors whitespace-nowrap shrink-0 snap-start cursor-pointer">
+                <PopoverTrigger className="inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors whitespace-nowrap shrink-0 snap-start cursor-pointer">
                   <UiIcon name="folder" size={13} className="text-[var(--ct-text-secondary)]" />
                   <span>카테고리</span>
                   {activeCount > 0 && (
-                    <Badge variant="accent" className="h-4 px-1 text-[10px] ct-tnum whitespace-nowrap shrink-0">
+                    <Badge variant="accent" className="h-[18px] px-1.5 text-[11px] ct-tnum whitespace-nowrap shrink-0">
                       {activeCount}
                     </Badge>
                   )}

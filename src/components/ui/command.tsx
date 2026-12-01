@@ -106,7 +106,7 @@ function CommandGroup({ className, ...props }: React.ComponentProps<typeof Comma
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        'overflow-hidden py-1 text-[var(--ct-text-primary)] **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:py-1 **:[[cmdk-group-heading]]:text-[11px] **:[[cmdk-group-heading]]:font-semibold **:[[cmdk-group-heading]]:text-[var(--ct-text-muted)]',
+        'overflow-hidden py-1 text-[var(--ct-text-primary)] **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:py-1 **:[[cmdk-group-heading]]:text-[12px] **:[[cmdk-group-heading]]:font-semibold **:[[cmdk-group-heading]]:text-[var(--ct-text-muted)]',
         className,
       )}
       {...props}
@@ -136,7 +136,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        'group/command-item relative flex cursor-default items-center gap-2.5 rounded-[var(--ct-radius-control)] px-2.5 py-2 text-[13px] font-medium text-[var(--ct-text-primary)] outline-none select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-45 data-selected:bg-[var(--ct-accent-soft)] data-selected:text-[var(--ct-accent)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
+        'group/command-item relative flex cursor-default items-center gap-2.5 rounded-[var(--ct-radius-control)] px-2.5 py-2 text-[13.5px] font-medium text-[var(--ct-text-primary)] outline-none select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-45 data-selected:bg-[var(--ct-accent-soft)] data-selected:text-[var(--ct-accent)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
         className,
       )}
       {...props}
@@ -152,7 +152,7 @@ function CommandShortcut({ className, ...props }: React.ComponentProps<'span'>) 
     <span
       data-slot="command-shortcut"
       className={cn(
-        'ml-auto font-mono text-[11px] font-medium text-[var(--ct-text-muted)] shrink-0 whitespace-nowrap group-data-selected/command-item:text-[var(--ct-accent)]',
+        'ml-auto font-mono text-[11.5px] font-medium text-[var(--ct-text-muted)] shrink-0 whitespace-nowrap group-data-selected/command-item:text-[var(--ct-accent)]',
         className,
       )}
       {...props}

@@ -3,7 +3,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import dynamic from 'next/dynamic';
-import { GripVertical, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence, Reorder, useDragControls } from 'framer-motion';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { saveAs } from 'file-saver';
@@ -129,7 +128,7 @@ function DraggableTab({
   };
 
   const tabClass = cn(
-    'flex items-center gap-1.5 h-7 px-2.5 rounded-[var(--ct-radius-control)] text-[12.5px] transition-[background-color,color,border-color,box-shadow] duration-[120ms] whitespace-nowrap shrink-0 border',
+    'flex items-center gap-1.5 h-7 px-2.5 rounded-[var(--ct-radius-control)] text-[13px] transition-[background-color,color,border-color,box-shadow] duration-[120ms] whitespace-nowrap shrink-0 border',
     isActive
       ? 'bg-[var(--ct-bg-canvas)] text-[var(--ct-text-primary)] font-semibold border-[var(--ct-border-hairline)] shadow-[var(--ct-shadow-xs)]'
       : 'bg-transparent text-[var(--ct-text-secondary)] font-medium border-transparent hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]',
@@ -149,7 +148,7 @@ function DraggableTab({
           setEditingTabId(null);
         }
       }}
-      className="w-24 bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] outline-none rounded px-1 -mx-0.5 text-[12.5px] font-semibold text-[var(--ct-text-primary)]"
+      className="w-24 bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] outline-none rounded px-1 -mx-0.5 text-[13px] font-semibold text-[var(--ct-text-primary)]"
     />
   );
 
@@ -174,7 +173,7 @@ function DraggableTab({
         }}
         aria-label="탭 순서 변경"
       >
-        <GripVertical className="w-3.5 h-3.5" />
+        <UiIcon name="grip" size={14} />
       </button>
 
       {/* 데스크톱: 탭 전체 영역 드래그 */}
@@ -390,13 +389,13 @@ function ArchiveNotesViewContent() {
                         setIsHeaderRenaming(true);
                       }}
                       title="더블클릭하여 제목 변경"
-                      className="min-w-0 truncate font-display text-[15px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] text-left hover:text-[var(--ct-accent)] transition-colors"
+                      className="min-w-0 truncate font-display text-[15.5px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] text-left hover:text-[var(--ct-accent)] transition-colors"
                     >
                       {activeTab.name || '제목 없음'}
                     </button>
                   )
                 ) : (
-                  <span className="font-display text-[15px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
+                  <span className="font-display text-[15.5px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
                     노트 워크스페이스
                   </span>
                 )}
@@ -535,7 +534,7 @@ function ArchiveNotesViewContent() {
                     ))}
                   </Reorder.Group>
                 ) : (
-                  <span className="text-[12px] font-medium text-[var(--ct-text-muted)] px-1 whitespace-nowrap">
+                  <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)] px-1 whitespace-nowrap">
                     작성된 노트가 없습니다
                   </span>
                 )}
@@ -553,7 +552,7 @@ function ArchiveNotesViewContent() {
                           className="whitespace-nowrap shrink-0"
                         >
                           <span className="ct-tnum">보드 {tabs.length}</span>
-                          <ChevronDown className="w-3 h-3 text-[var(--ct-text-muted)]" />
+                          <UiIcon name="chevronDown" size={12} className="text-[var(--ct-text-muted)]" />
                         </Button>
                       }
                     />
@@ -574,7 +573,7 @@ function ArchiveNotesViewContent() {
                               <span className="truncate">{tab.name || '제목 없음'}</span>
                             </span>
                             <span className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-[11px] text-[var(--ct-text-muted)]">{spec.shortLabel}</span>
+                              <span className="text-[12px] text-[var(--ct-text-muted)]">{spec.shortLabel}</span>
                               {isSelected && <UiIcon name="check" size={12} className="text-[var(--ct-accent)]" />}
                             </span>
                           </DropdownMenuItem>

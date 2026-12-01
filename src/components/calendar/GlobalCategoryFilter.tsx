@@ -50,11 +50,11 @@ export function GlobalCategoryFilter() {
   return (
     <div className="flex items-center gap-1.5 min-w-0 max-w-[440px]">
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger className="inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] whitespace-nowrap shrink-0">
-          <UiIcon name="folder" size={13.5} className="text-[var(--ct-text-secondary)]" />
+        <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] whitespace-nowrap shrink-0">
+          <UiIcon name="folder" size={14} className="text-[var(--ct-text-secondary)]" />
           <span className="hidden sm:inline">카테고리</span>
           {activeCategoryObjects.length > 0 && (
-            <Badge variant="accent" className="h-4 px-1 text-[10px] ct-tnum whitespace-nowrap shrink-0">
+            <Badge variant="accent" className="h-[18px] px-1.5 text-[11px] ct-tnum whitespace-nowrap shrink-0">
               {activeCategoryObjects.length}
             </Badge>
           )}

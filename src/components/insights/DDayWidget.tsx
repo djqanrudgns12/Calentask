@@ -53,22 +53,22 @@ export default function DDayWidget() {
     <SurfacePanel className="p-4 flex items-center justify-between gap-4 w-full h-full min-h-[120px]">
       <div className="min-w-0 flex flex-col gap-1">
         <Badge variant={ddayInfo.variant} className="w-fit whitespace-nowrap shrink-0">
-          <UiIcon name="anniversary" size={11} />
+          <UiIcon name="anniversary" size={12} />
           <span>목표일 카운트다운</span>
         </Badge>
         <div className="font-display text-[26px] leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum mt-0.5">
           {ddayInfo.text}
         </div>
-        <div className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum truncate">
+        <div className="text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum truncate">
           {format(ddayInfo.targetDate, 'yyyy년 M월 d일')}
         </div>
       </div>
 
       <div
-        className={`flex size-16 shrink-0 flex-col items-center justify-center rounded-[var(--ct-radius-card)] px-2 text-center ${ddayInfo.iconBg}`}
+        className={`flex min-w-[72px] h-16 shrink-0 flex-col items-center justify-center rounded-[var(--ct-radius-card)] px-2.5 text-center ${ddayInfo.iconBg}`}
       >
         <UiIcon name="clock" size={18} />
-        <span className="mt-1 text-[10.5px] font-semibold whitespace-nowrap ct-tnum">
+        <span className="mt-1 text-[11.5px] font-semibold whitespace-nowrap ct-tnum">
           {ddayInfo.label}
         </span>
       </div>

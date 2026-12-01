@@ -97,7 +97,7 @@ export function SheetImportDialog({
       >
         <DialogHeader className="px-5 py-4 pr-11 border-b border-[var(--ct-border-hairline)] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <DialogTitle className="truncate">{title}</DialogTitle>
+            <DialogTitle className="min-w-0 truncate">{title}</DialogTitle>
             {parser && (
               <Badge
                 variant={parser === 'rule' ? 'accent' : 'neutral'}
@@ -142,10 +142,10 @@ export function SheetImportDialog({
                 <div key={g.key} className="space-y-1.5">
                   <div className="flex items-center gap-1.5">
                     <span className={cn('size-2 rounded-full shrink-0', TONE_META[g.tone].dotClass)} />
-                    <span className="text-[12px] font-semibold text-[var(--ct-text-primary)]">
+                    <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
                       {g.label}
                     </span>
-                    <span className="text-[11.5px] text-[var(--ct-text-muted)] ct-tnum">
+                    <span className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
                       ({g.items.length})
                     </span>
                   </div>
@@ -154,16 +154,16 @@ export function SheetImportDialog({
                     {g.items.map((it, i) => (
                       <div
                         key={`${g.key}-${i}`}
-                        className="flex items-start gap-2.5 px-3 py-2 text-[12.5px] transition-colors hover:bg-[var(--ct-bg-hover)]"
+                        className="flex items-start gap-2.5 px-3 py-2 text-[13px] transition-colors hover:bg-[var(--ct-bg-hover)]"
                       >
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0 mt-0.5">
-                          <UiIcon name="calendar" size={11} />
+                        <span className="inline-flex items-center gap-1 font-mono text-[12px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0 mt-0.5">
+                          <UiIcon name="calendar" size={11.5} />
                           {it.date.slice(5)}
                         </span>
                         <span className={cn('min-w-0 flex-1 leading-snug', TONE_META[g.tone].textClass)}>
                           {it.title}
                           {it.note && (
-                            <span className="ml-1.5 text-[11px] text-[var(--ct-text-muted)]">
+                            <span className="ml-1.5 text-[12px] text-[var(--ct-text-muted)]">
                               · {it.note}
                             </span>
                           )}

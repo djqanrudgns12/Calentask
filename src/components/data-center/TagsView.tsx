@@ -137,7 +137,7 @@ export function TagsView() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <span className="text-[11.5px] font-medium text-[var(--ct-text-muted)] mr-1 whitespace-nowrap shrink-0">
+                  <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)] mr-1 whitespace-nowrap shrink-0">
                     색상
                   </span>
                   {SEQUOIA_CATEGORY_SWATCHES.map((swatch) => {
@@ -221,7 +221,7 @@ export function TagsView() {
                                 className="size-3 rounded-full shrink-0 border border-[var(--ct-border-strong)]"
                                 style={{ backgroundColor: safeHex }}
                               />
-                              <span className="min-w-0 truncate text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
+                              <span className="min-w-0 truncate text-[14px] font-semibold text-[var(--ct-text-primary)]">
                                 {cat.name}
                               </span>
                               <Badge variant={isSelected ? 'accent' : 'neutral'} className="ct-tnum">
@@ -268,7 +268,7 @@ export function TagsView() {
                                 style={{ width: `${sharePercent}%`, backgroundColor: safeHex }}
                               />
                             </div>
-                            <span className="w-9 text-right text-[11px] font-medium text-[var(--ct-text-muted)] ct-tnum shrink-0">
+                            <span className="w-10 text-right text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum shrink-0">
                               {sharePercent}%
                             </span>
                           </div>

@@ -36,7 +36,7 @@ function CustomTooltip({ active, payload }: PunchTooltipProps) {
   if (!active || !payload?.length) return null
   const data = payload[0].payload
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px]">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px]">
       <p className="font-semibold text-[var(--ct-text-primary)] ct-tnum">
         {data.dayName}요일 {data.hour}시
       </p>
@@ -128,7 +128,7 @@ const ActivityPunchCard = React.memo(function ActivityPunchCard({
                 tickFormatter={xTickFormatter}
                 axisLine={false}
                 tickLine={false}
-                tick={{ fontSize: 11, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
+                tick={{ fontSize: 12, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
               />
               <YAxis
                 type="number"
@@ -138,7 +138,7 @@ const ActivityPunchCard = React.memo(function ActivityPunchCard({
                 tickFormatter={yTickFormatter}
                 axisLine={false}
                 tickLine={false}
-                tick={{ fontSize: 11.5, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
+                tick={{ fontSize: 12, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
                 width={38}
               />
               <ZAxis type="number" dataKey="value" range={[24, 360]} />

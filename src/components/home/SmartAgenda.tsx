@@ -154,33 +154,21 @@ export const SmartAgenda = React.memo(function SmartAgenda() {
         title="할 일"
         meta={activeTasks.length > 0 ? `${activeTasks.length}개 남음` : '완료'}
         actions={
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => setViewMode('archive_agenda')}
-              className="whitespace-nowrap shrink-0"
-            >
-              <span>전체 보기</span>
-              <UiIcon name="chevronRight" size={12} />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => inputRef.current?.focus()}
-              className="whitespace-nowrap shrink-0"
-            >
-              <UiIcon name="plus" size={12} />
-              <span>할 일 추가</span>
-            </Button>
-          </>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewMode('archive_agenda')}
+            className="whitespace-nowrap shrink-0"
+          >
+            <span>전체 보기</span>
+            <UiIcon name="chevronRight" size={12.5} />
+          </Button>
         }
       />
 
       {/* 할 일 목록 */}
-      <div className="max-h-[340px] overflow-y-auto px-3.5 py-1">
+      <div className="max-h-[340px] overflow-y-auto px-4 py-1">
         {activeTasks.length === 0 ? (
           <EmptyState
             icon="checkCircle"
@@ -206,7 +194,7 @@ export const SmartAgenda = React.memo(function SmartAgenda() {
                   onClick={() => setSelectedTaskId(task.id)}
                   className="min-w-0 flex-1 text-left space-y-1.5 outline-none"
                 >
-                  <p className="text-[13px] font-semibold text-[var(--ct-text-primary)] leading-snug line-clamp-2">
+                  <p className="text-[14px] font-semibold text-[var(--ct-text-primary)] leading-snug line-clamp-2">
                     {task.title}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5">

@@ -44,10 +44,10 @@ export function SettingsModal({ open, onOpenChange, initialTab = 'profile' }: Se
       >
         <DialogHeader className="px-4 py-3 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] flex flex-row items-center justify-between gap-2 shrink-0 pr-11">
           <div className="flex items-center gap-2 min-w-0">
-            <DialogTitle className="font-display text-[15px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] whitespace-nowrap">
+            <DialogTitle className="font-display text-[15.5px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] whitespace-nowrap">
               환경설정
             </DialogTitle>
-            <span className="shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+            <span className="shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
               {APP_VERSION_LABEL}
             </span>
           </div>
@@ -67,7 +67,7 @@ export function SettingsModal({ open, onOpenChange, initialTab = 'profile' }: Se
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex h-8 items-center gap-2 rounded-[var(--ct-radius-control)] px-2.5 text-[12.5px] transition-colors whitespace-nowrap shrink-0 text-left ${
+                    className={`flex h-8 items-center gap-2 rounded-[var(--ct-radius-control)] px-2.5 text-[13px] transition-colors whitespace-nowrap shrink-0 text-left ${
                       isActive
                         ? 'bg-[var(--ct-bg-active-row)] font-semibold text-[var(--ct-text-primary)]'
                         : 'font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
@@ -75,7 +75,7 @@ export function SettingsModal({ open, onOpenChange, initialTab = 'profile' }: Se
                   >
                     <UiIcon
                       name={tab.icon}
-                      size={14}
+                      size={14.5}
                       className={
                         isActive ? 'text-[var(--ct-text-primary)]' : 'text-[var(--ct-text-muted)]'
                       }
@@ -89,10 +89,10 @@ export function SettingsModal({ open, onOpenChange, initialTab = 'profile' }: Se
             <div className="hidden md:flex items-center gap-2 border-t border-[var(--ct-border-hairline)] pt-2.5 px-1 select-none">
               <MacIcon kind="app-icon" size={26} alt="Calentask" />
               <div className="min-w-0 flex flex-col leading-tight">
-                <span className="font-display text-[12px] font-bold text-[var(--ct-text-primary)] truncate">
+                <span className="font-display text-[12.5px] font-bold text-[var(--ct-text-primary)] truncate">
                   Calentask
                 </span>
-                <span className="font-mono text-[10.5px] text-[var(--ct-text-muted)] ct-tnum">
+                <span className="font-mono text-[11.5px] text-[var(--ct-text-muted)] ct-tnum">
                   {APP_VERSION_LABEL}
                 </span>
               </div>

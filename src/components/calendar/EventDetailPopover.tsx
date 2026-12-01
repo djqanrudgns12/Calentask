@@ -39,7 +39,7 @@ function ProviderMiniBadge({ provider }: { provider: 'google' | 'naver_caldav' }
   if (provider === 'naver_caldav') {
     return (
       <span
-        className="inline-flex size-4 items-center justify-center rounded-[4px] border border-[var(--ct-success)]/25 bg-[var(--ct-success-soft)] text-[10px] font-bold text-[var(--ct-success)] shrink-0 whitespace-nowrap"
+        className="inline-flex size-[18px] items-center justify-center rounded-[4px] border border-[var(--ct-success)]/25 bg-[var(--ct-success-soft)] text-[11px] font-bold text-[var(--ct-success)] shrink-0 whitespace-nowrap"
         aria-label="Naver"
       >
         N
@@ -48,7 +48,7 @@ function ProviderMiniBadge({ provider }: { provider: 'google' | 'naver_caldav' }
   }
   return (
     <span
-      className="inline-flex size-4 items-center justify-center rounded-[4px] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[10px] font-bold text-[var(--ct-accent)] shrink-0 whitespace-nowrap"
+      className="inline-flex size-[18px] items-center justify-center rounded-[4px] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[11px] font-bold text-[var(--ct-accent)] shrink-0 whitespace-nowrap"
       aria-label="Google"
     >
       G

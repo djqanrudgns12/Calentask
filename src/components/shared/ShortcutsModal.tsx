@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -10,13 +10,15 @@ import {
 } from '@/components/ui/dialog'
 import { useGlobalUIStore } from '@/store/useGlobalUIStore'
 
+const subscribeNoop = () => () => {}
+
 export function ShortcutsModal() {
   const { isShortcutsModalOpen, closeShortcutsModal } = useGlobalUIStore()
-  const [isMac, setIsMac] = useState(true)
-
-  useEffect(() => {
-    setIsMac(navigator.platform.toUpperCase().includes('MAC'))
-  }, [])
+  const isMac = useSyncExternalStore(
+    subscribeNoop,
+    () => navigator.platform.toUpperCase().includes('MAC'),
+    () => true,
+  )
 
   const modLabel = isMac ? '⌘' : 'Ctrl'
 
@@ -46,7 +48,7 @@ export function ShortcutsModal() {
         <div className="px-5 py-3.5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)]">
           <DialogHeader>
             <DialogTitle>키보드 단축키</DialogTitle>
-            <DialogDescription className="text-[12px]">
+            <DialogDescription className="text-[12.5px]">
               전역 탐색 및 빠른 생성 단축키
             </DialogDescription>
           </DialogHeader>
@@ -55,14 +57,14 @@ export function ShortcutsModal() {
         <div className="p-5 max-h-[60vh] overflow-y-auto space-y-5 bg-[var(--ct-bg-canvas)]">
           {groups.map((group) => (
             <div key={group.category} className="space-y-1.5">
-              <div className="px-1 text-[11px] font-semibold text-[var(--ct-text-muted)]">
+              <div className="px-1 text-[12px] font-semibold text-[var(--ct-text-muted)]">
                 {group.category}
               </div>
               <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] divide-y divide-[var(--ct-border-hairline)]">
                 {group.items.map((item) => (
                   <div
                     key={item.label}
-                    className="flex items-center justify-between gap-3 px-3 py-2 text-[12.5px]"
+                    className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]"
                   >
                     <span className="truncate font-medium text-[var(--ct-text-primary)]">
                       {item.label}
@@ -71,7 +73,7 @@ export function ShortcutsModal() {
                       {item.keys.map((k) => (
                         <kbd
                           key={k}
-                          className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 font-mono text-[10.5px] font-semibold text-[var(--ct-text-secondary)]"
+                          className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 font-mono text-[11px] font-semibold text-[var(--ct-text-secondary)]"
                         >
                           {k}
                         </kbd>

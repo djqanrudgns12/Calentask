@@ -65,7 +65,7 @@ export function SmartInsightWidget({
         subTone="neutral"
         rightSlot={
           <span className="inline-flex size-7 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-accent)]">
-            <UiIcon name="tags" size={14} />
+            <UiIcon name="tags" size={15} />
           </span>
         }
       />
@@ -87,7 +87,7 @@ export function SmartInsightWidget({
         subTone={hotCategory && maxCount > 0 ? 'accent' : 'neutral'}
         rightSlot={
           <span className="inline-flex size-7 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-warning)]">
-            <UiIcon name="sparkles" size={14} />
+            <UiIcon name="sparkles" size={15} />
           </span>
         }
       />
@@ -103,7 +103,7 @@ export function SmartInsightWidget({
         subTone={thisMonthCount > 0 ? 'success' : 'neutral'}
         rightSlot={
           <span className="inline-flex size-7 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-success)]">
-            <UiIcon name="calendar" size={14} />
+            <UiIcon name="calendar" size={15} />
           </span>
         }
       />

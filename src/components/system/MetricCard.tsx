@@ -34,14 +34,21 @@ export function MetricCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[12px] font-medium text-[var(--ct-text-muted)]">{label}</span>
+        <span className="truncate text-[length:var(--ct-fs-meta)] font-medium text-[var(--ct-text-muted)]">
+          {label}
+        </span>
         {rightSlot && <div className="shrink-0">{rightSlot}</div>}
       </div>
-      <div className="mt-1 font-display text-[clamp(22px,2vw,28px)] leading-[1.12] font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] whitespace-nowrap ct-tnum">
+      <div className="mt-1 font-display text-[clamp(24px,2.1vw,28px)] leading-[1.12] font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] whitespace-nowrap ct-tnum">
         {value}
       </div>
       {sub && (
-        <div className={cn('mt-1 truncate text-[12px] leading-snug ct-tnum', TONE_CLASS[subTone])}>
+        <div
+          className={cn(
+            'mt-1 truncate text-[length:var(--ct-fs-meta)] leading-snug ct-tnum',
+            TONE_CLASS[subTone],
+          )}
+        >
           {sub}
         </div>
       )}

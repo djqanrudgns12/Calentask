@@ -1,4 +1,4 @@
-/* Calentask Design Tokens v2.1 — Sequoia Pro (3-Tier Semantic Tokens) */
+/* Calentask Design Tokens v2.2 — Sequoia Pro Goldilocks Precision */
 
 :root {
   color-scheme: light;
@@ -7,8 +7,8 @@
   --ct-p-neutral-50: #f8f9fb;
   --ct-p-neutral-100: #f4f5f7;
   --ct-p-neutral-200: #eef0f4;
-  --ct-p-neutral-500: #7e8594;
-  --ct-p-neutral-700: #4e5462;
+  --ct-p-neutral-500: #687080;
+  --ct-p-neutral-700: #464c5a;
   --ct-p-neutral-900: #18191c;
   --ct-p-neutral-950: #111318;
   --ct-p-cobalt-500: #0071e3;
@@ -20,18 +20,28 @@
   --ct-bg-well: #f8f9fb;
   --ct-bg-elevated: #ffffff;
   --ct-bg-subtle: #eef0f4;
-  --ct-bg-hover: rgba(15, 23, 42, 0.045);
-  --ct-bg-active-row: rgba(15, 23, 42, 0.065);
+  --ct-bg-hover: rgba(15, 23, 42, 0.038);
+  --ct-bg-active-row: rgba(15, 23, 42, 0.08);
   --ct-bg-backdrop: rgba(15, 23, 42, 0.16);
 
   /* Tier 2 — Hairline Borders */
-  --ct-border-hairline: rgba(15, 23, 42, 0.075);
-  --ct-border-strong: rgba(15, 23, 42, 0.15);
+  --ct-border-hairline: rgba(15, 23, 42, 0.08);
+  --ct-border-strong: rgba(15, 23, 42, 0.16);
 
-  /* Tier 2 — Typography */
+  /* Tier 2 — Typography (Enhanced Slate Muted Contrast) */
   --ct-text-primary: #111318;
-  --ct-text-secondary: #4e5462;
-  --ct-text-muted: #7e8594;
+  --ct-text-secondary: #464c5a;
+  --ct-text-muted: #687080;
+
+  /* Tier 2 — Calibrated Optical Font Scale Tokens */
+  --ct-font-scale: 1;
+  --ct-fs-micro: clamp(11px, calc(11.5px * var(--ct-font-scale)), 12.5px);
+  --ct-fs-meta: calc(12.5px * var(--ct-font-scale));
+  --ct-fs-control: calc(13px * var(--ct-font-scale));
+  --ct-fs-nav: calc(13.5px * var(--ct-font-scale));
+  --ct-fs-body: calc(14px * var(--ct-font-scale));
+  --ct-fs-panel: calc(14px * var(--ct-font-scale));
+  --ct-fs-toolbar: calc(15.5px * var(--ct-font-scale));
 
   /* Tier 2 — Actions & Accent (60-30-10 Restraint) */
   --ct-cta-bg: #18191c;
@@ -70,10 +80,10 @@
   --ct-specular-top: none;
 
   /* Layout Shell Dimensions */
-  --ct-sidebar-width: 224px;
+  --ct-sidebar-width: 232px;
   --ct-sidebar-slim-width: 84px;
   --ct-toolbar-height: 48px;
-  --ct-panel-header-height: 40px;
+  --ct-panel-header-height: 42px;
 }
 
 .dark {
@@ -83,16 +93,16 @@
   --ct-bg-well: #1f2126;
   --ct-bg-elevated: #25272d;
   --ct-bg-subtle: #2a2d34;
-  --ct-bg-hover: rgba(255, 255, 255, 0.055);
-  --ct-bg-active-row: rgba(255, 255, 255, 0.085);
+  --ct-bg-hover: rgba(255, 255, 255, 0.045);
+  --ct-bg-active-row: rgba(255, 255, 255, 0.1);
   --ct-bg-backdrop: rgba(0, 0, 0, 0.56);
 
-  --ct-border-hairline: rgba(255, 255, 255, 0.08);
+  --ct-border-hairline: rgba(255, 255, 255, 0.085);
   --ct-border-strong: rgba(255, 255, 255, 0.16);
 
   --ct-text-primary: #f2f3f5;
-  --ct-text-secondary: #b4b9c4;
-  --ct-text-muted: #7e8594;
+  --ct-text-secondary: #bcc1cc;
+  --ct-text-muted: #9097a6;
 
   --ct-cta-bg: #f2f3f5;
   --ct-cta-fg: #141517;

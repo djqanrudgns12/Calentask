@@ -68,7 +68,7 @@ function PopoverDescription({ className, ...props }: PopoverPrimitive.Descriptio
   return (
     <PopoverPrimitive.Description
       data-slot="popover-description"
-      className={cn('text-[12px] text-[var(--ct-text-muted)]', className)}
+      className={cn('text-[12.5px] text-[var(--ct-text-muted)]', className)}
       {...props}
     />
   )

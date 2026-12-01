@@ -234,7 +234,7 @@ export function AnniversarySettingsView() {
 
       {/* 본문 */}
       {isLoading ? (
-        <SurfacePanel className="flex items-center justify-center gap-2 py-16 text-[13px] text-[var(--ct-text-muted)]">
+        <SurfacePanel className="flex items-center justify-center gap-2 py-16 text-[13.5px] text-[var(--ct-text-muted)]">
           <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
           기념일을 불러오는 중…
         </SurfacePanel>
@@ -277,7 +277,7 @@ export function AnniversarySettingsView() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-[5px] border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-[5px] border px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap shrink-0"
                     style={badgeStyle}
                   >
                     <UiIcon name={meta.icon} size={12} />
@@ -319,7 +319,7 @@ export function AnniversarySettingsView() {
                   <h3 className="min-w-0 truncate text-[15px] font-semibold text-[var(--ct-text-primary)]">
                     {ann.title}
                   </h3>
-                  <div className="flex items-center gap-1.5 text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                  <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--ct-text-muted)] ct-tnum">
                     <Badge variant="neutral" className="whitespace-nowrap shrink-0">
                       {ann.is_lunar ? '음력' : '양력'}
                     </Badge>

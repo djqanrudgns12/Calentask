@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Plus } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { MacIcon, UiIcon } from '@/components/system'
-import { SEQUOIA_NAV_GROUPS, isNavItemActive } from '@/config/navigation'
+import { SEQUOIA_NAV_GROUPS, getNavItemByViewMode, isNavItemActive } from '@/config/navigation'
 import { useGlobalUIStore } from '@/store/useGlobalUIStore'
 
 import { getCalendarEventDetail } from '@/app/actions/calendarMonth'
@@ -146,6 +146,10 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
   const [settingsTab, setSettingsTab] = useState<'profile' | 'calendar' | 'display'>('profile')
   const isSidebarCollapsed = useGlobalUIStore((s) => s.isSidebarCollapsed)
   const toggleSidebar = useGlobalUIStore((s) => s.toggleSidebar)
+  const expandedNavGroups = useGlobalUIStore((s) => s.expandedNavGroups)
+  const toggleNavGroup = useGlobalUIStore((s) => s.toggleNavGroup)
+  const ensureNavGroupExpanded = useGlobalUIStore((s) => s.ensureNavGroupExpanded)
+  const hydrateGlobalUI = useGlobalUIStore((s) => s.hydrateGlobalUI)
   const { data: userProfile } = useUserProfile()
   const queryClient = useQueryClient()
   const warmView = useViewWarmup()
@@ -189,12 +193,17 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
   // 마지막으로 보던 캘린더 하위 뷰 기억
   const lastCalendarViewRef = useRef<ViewMode>('monthly');
   useEffect(() => {
+    hydrateGlobalUI();
+  }, [hydrateGlobalUI]);
+
+  useEffect(() => {
+    ensureNavGroupExpanded(getNavItemByViewMode(viewMode).group);
     if (isCalendarViewMode(viewMode)) {
       lastCalendarViewRef.current = viewMode;
     } else if (!canViewTidyStats && (viewMode === 'tidy_stats' || viewMode === 'shookshok_stats')) {
       setViewMode('home');
     }
-  }, [canViewTidyStats, setViewMode, viewMode]);
+  }, [canViewTidyStats, ensureNavGroupExpanded, setViewMode, viewMode]);
 
   // 현재 viewMode가 CALENDAR_VIEWS에 속하면 'CALENDAR_GROUP'으로 취급
   const currentMajorView: MajorView = isCalendarViewMode(viewMode) ? 'CALENDAR_GROUP' : viewMode
@@ -537,49 +546,45 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
           )}
         </div>
 
-        {/* 4개 기능 그룹 × 16개 모노크롬 내비게이션 */}
+        {/* 4개 기능 그룹 × 16개 조용한 Finder 아코디언 내비게이션 */}
         <nav
           aria-label="주 메뉴"
           className={`flex-1 overflow-y-auto overflow-x-hidden ${
-            isSlimSidebar ? 'px-1.5 py-2.5 space-y-2' : 'px-2.5 py-2.5 space-y-3.5'
+            isSlimSidebar ? 'px-1.5 py-2.5 space-y-2' : 'px-2.5 py-2.5 space-y-2'
           }`}
         >
-          {SEQUOIA_NAV_GROUPS.map((group) => {
+          {SEQUOIA_NAV_GROUPS.map((group, groupIndex) => {
             const visibleItems = group.items.filter((item) => !item.adminOnly || canViewTidyStats)
             if (visibleItems.length === 0) return null
+            const isExpanded = expandedNavGroups[group.id]
+            const hasActiveInGroup = visibleItems.some((item) => isNavItemActive(item, viewMode))
 
-            return (
-              <div key={group.id} className="space-y-0.5">
-                {!isSlimSidebar && (
-                  <div className="px-2 pb-1 text-[11px] font-semibold tracking-[0.02em] text-[var(--ct-text-muted)] truncate whitespace-nowrap">
-                    {group.label}
-                  </div>
-                )}
+            if (isSlimSidebar) {
+              return (
+                <div key={group.id} className="space-y-0.5">
+                  <div className="flex flex-col gap-0.5">
+                    {visibleItems.map((item) => {
+                      const active = isNavItemActive(item, viewMode)
+                      const warmProps =
+                        item.id === 'tidy_stats'
+                          ? tidyStatsWarm.handlers
+                          : item.id === 'shookshok_stats'
+                            ? shookshokStatsWarm.handlers
+                            : item.id === 'monthly' ||
+                                item.id === 'insights' ||
+                                item.id === 'template_center'
+                              ? {
+                                  onMouseEnter: () => warmView(item.id),
+                                  onFocus: () => warmView(item.id),
+                                }
+                              : {}
 
-                <div className="flex flex-col gap-0.5">
-                  {visibleItems.map((item) => {
-                    const active = isNavItemActive(item, viewMode)
-                    const warmProps =
-                      item.id === 'tidy_stats'
-                        ? tidyStatsWarm.handlers
-                        : item.id === 'shookshok_stats'
-                          ? shookshokStatsWarm.handlers
-                          : item.id === 'monthly' ||
-                              item.id === 'insights' ||
-                              item.id === 'template_center'
-                            ? {
-                                onMouseEnter: () => warmView(item.id),
-                                onFocus: () => warmView(item.id),
-                              }
-                            : {}
+                      const handleClick = () => {
+                        if (item.id === 'tidy_stats') tidyStatsWarm.warm()
+                        if (item.id === 'shookshok_stats') shookshokStatsWarm.warm()
+                        setViewMode(item.id)
+                      }
 
-                    const handleClick = () => {
-                      if (item.id === 'tidy_stats') tidyStatsWarm.warm()
-                      if (item.id === 'shookshok_stats') shookshokStatsWarm.warm()
-                      setViewMode(item.id)
-                    }
-
-                    if (isSlimSidebar) {
                       return (
                         <Tooltip key={item.id}>
                           <TooltipTrigger
@@ -596,7 +601,11 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                               />
                             }
                           >
-                            <UiIcon name={item.iconKey} size={15} />
+                            <UiIcon
+                              name={item.iconKey}
+                              size={16}
+                              className={active ? 'text-[var(--ct-accent)]' : undefined}
+                            />
                             <span className="max-w-[72px] truncate text-[10px] leading-tight whitespace-nowrap">
                               {item.label}
                             </span>
@@ -614,48 +623,139 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                           <TooltipContent side="right">{item.label}</TooltipContent>
                         </Tooltip>
                       )
-                    }
-
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={handleClick}
-                        {...warmProps}
-                        className={`group relative flex h-8 w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2 text-[13px] transition-colors duration-[120ms] ${
-                          active
-                            ? 'bg-[var(--ct-bg-active-row)] font-semibold text-[var(--ct-text-primary)]'
-                            : 'font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0 flex-1">
-                          <UiIcon
-                            name={item.iconKey}
-                            size={15}
-                            className={
-                              active
-                                ? 'text-[var(--ct-text-primary)]'
-                                : 'text-[var(--ct-text-secondary)] group-hover:text-[var(--ct-text-primary)]'
-                            }
-                          />
-                          <span className="min-w-0 truncate text-left whitespace-nowrap">
-                            {item.label}
-                          </span>
-                        </span>
-                        {item.id === 'integrations' && syncStatusDot && (
-                          <span
-                            title={syncStatusDot === 'critical' ? '연동 확인 필요' : '중복 점검 필요'}
-                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                              syncStatusDot === 'critical'
-                                ? 'bg-[var(--ct-danger)]'
-                                : 'bg-[var(--ct-warning)]'
-                            }`}
-                          />
-                        )}
-                      </button>
-                    )
-                  })}
+                    })}
+                  </div>
                 </div>
+              )
+            }
+
+            return (
+              <div
+                key={group.id}
+                className={
+                  groupIndex > 0 ? 'border-t border-[var(--ct-border-hairline)] pt-2' : undefined
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleNavGroup(group.id)}
+                  aria-expanded={isExpanded}
+                  className="group flex h-[30px] w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2 text-left transition-colors hover:bg-[var(--ct-bg-hover)]"
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <UiIcon
+                      name="chevronRight"
+                      size={12}
+                      className={`text-[var(--ct-text-muted)] transition-transform duration-150 ${
+                        isExpanded ? 'rotate-90' : ''
+                      }`}
+                    />
+                    <span className="text-[12px] font-semibold tracking-[0.01em] text-[var(--ct-text-muted)] group-hover:text-[var(--ct-text-primary)] truncate whitespace-nowrap">
+                      {group.label}
+                    </span>
+                  </span>
+                  {!isExpanded && (hasActiveInGroup || (group.id === 'ops' && syncStatusDot)) && (
+                    <span
+                      aria-label={
+                        group.id === 'ops' && syncStatusDot
+                          ? syncStatusDot === 'critical'
+                            ? '연동 확인 필요'
+                            : '중복 점검 필요'
+                          : '현재 활성 메뉴 포함'
+                      }
+                      className={`size-1.5 shrink-0 rounded-full ${
+                        group.id === 'ops' && syncStatusDot === 'critical'
+                          ? 'bg-[var(--ct-danger)]'
+                          : group.id === 'ops' && syncStatusDot === 'warning'
+                            ? 'bg-[var(--ct-warning)]'
+                            : 'bg-[var(--ct-accent)]'
+                      }`}
+                    />
+                  )}
+                </button>
+
+                {isExpanded && (
+                  <div className="ml-2.5 mt-0.5 flex flex-col gap-0.5 border-l border-[var(--ct-border-hairline)] pl-2">
+                    {visibleItems.map((item) => {
+                      const active = isNavItemActive(item, viewMode)
+                      const warmProps =
+                        item.id === 'tidy_stats'
+                          ? tidyStatsWarm.handlers
+                          : item.id === 'shookshok_stats'
+                            ? shookshokStatsWarm.handlers
+                            : item.id === 'monthly' ||
+                                item.id === 'insights' ||
+                                item.id === 'template_center'
+                              ? {
+                                  onMouseEnter: () => warmView(item.id),
+                                  onFocus: () => warmView(item.id),
+                                }
+                              : {}
+
+                      const handleClick = () => {
+                        if (item.id === 'tidy_stats') tidyStatsWarm.warm()
+                        if (item.id === 'shookshok_stats') shookshokStatsWarm.warm()
+                        setViewMode(item.id)
+                      }
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={handleClick}
+                          {...warmProps}
+                          className={`group relative flex h-[34px] w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2 text-[length:var(--ct-fs-nav)] transition-colors duration-[120ms] ${
+                            active
+                              ? 'bg-[var(--ct-bg-active-row)] font-semibold text-[var(--ct-text-primary)]'
+                              : 'font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
+                          }`}
+                        >
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2.5px] rounded-full bg-[var(--ct-accent)]"
+                            />
+                          )}
+                          <span className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+                              <UiIcon
+                                name={item.iconKey}
+                                size={15.5}
+                                className={
+                                  active
+                                    ? 'text-[var(--ct-accent)]'
+                                    : 'text-[var(--ct-text-muted)] group-hover:text-[var(--ct-text-primary)]'
+                                }
+                              />
+                            </span>
+                            <span className="min-w-0 truncate text-left whitespace-nowrap">
+                              {item.label}
+                            </span>
+                          </span>
+                          {item.adminOnly && (
+                            <span
+                              title="rudgnswh12 전용"
+                              aria-label="관리자 전용"
+                              className="shrink-0 text-[var(--ct-text-muted)] opacity-65"
+                            >
+                              <UiIcon name="lock" size={11.5} />
+                            </span>
+                          )}
+                          {item.id === 'integrations' && syncStatusDot && (
+                            <span
+                              title={syncStatusDot === 'critical' ? '연동 확인 필요' : '중복 점검 필요'}
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                syncStatusDot === 'critical'
+                                  ? 'bg-[var(--ct-danger)]'
+                                  : 'bg-[var(--ct-warning)]'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )
           })}
@@ -671,14 +771,14 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="default"
                   onClick={() => {
                     setSettingsTab('profile')
                     setIsSettingsOpen(true)
                   }}
-                  className="flex-1 justify-start gap-1.5 px-2.5 min-w-0"
+                  className="flex-1 justify-start gap-2 px-2.5 min-w-0"
                 >
-                  <UiIcon name="settings" size={13.5} className="text-[var(--ct-text-secondary)]" />
+                  <UiIcon name="settings" size={14.5} className="text-[var(--ct-text-secondary)]" />
                   <span className="truncate whitespace-nowrap">환경설정</span>
                 </Button>
                 <ClearAllDataDialog compact />
@@ -688,20 +788,20 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon-sm"
+                        size="icon"
                         onClick={handleLogout}
                         aria-label="로그아웃"
                         className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] shrink-0"
                       />
                     }
                   >
-                    <UiIcon name="logout" size={14} />
+                    <UiIcon name="logout" size={14.5} />
                   </TooltipTrigger>
                   <TooltipContent side="top">로그아웃</TooltipContent>
                 </Tooltip>
               </div>
 
-              <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[var(--ct-text-muted)] select-none">
+              <div className="flex items-center justify-between gap-2 px-1 text-[12px] text-[var(--ct-text-muted)] select-none">
                 <span className="min-w-0 truncate font-medium">
                   {userProfile?.full_name || '사용자'}
                 </span>

@@ -14,7 +14,7 @@ export default async function InsightsPage() {
             <UiIcon name="chevronLeft" size={14} />
             <span>캘린더로 돌아가기</span>
           </Link>
-          <span className="text-[12px] font-semibold text-[var(--ct-text-muted)] whitespace-nowrap shrink-0">
+          <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] whitespace-nowrap shrink-0">
             인사이트
           </span>
         </div>

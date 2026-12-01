@@ -102,7 +102,7 @@ function KanbanCard({
       <div className="flex items-start justify-between gap-2">
         <h4
           className={cn(
-            'min-w-0 flex-1 text-[13px] font-semibold leading-snug line-clamp-2',
+            'min-w-0 flex-1 text-[13.5px] font-semibold leading-snug line-clamp-2',
             task.status === 'done'
               ? 'line-through text-[var(--ct-text-muted)]'
               : 'text-[var(--ct-text-primary)]',
@@ -147,7 +147,7 @@ function KanbanCard({
           {category && (
             <span
               style={getCategoryBadgeStyle(category.hex_color)}
-              className="inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[10.5px] font-semibold leading-tight max-w-[110px] truncate whitespace-nowrap shrink-0"
+              className="inline-flex items-center rounded-[5px] border px-2 py-0.5 text-[12px] font-semibold leading-tight max-w-[120px] truncate whitespace-nowrap shrink-0"
             >
               {category.name}
             </span>
@@ -206,7 +206,7 @@ function KanbanColumn({
       )}
     >
       <div className="flex items-center justify-between gap-2 mb-3 px-0.5">
-        <h3 className="text-[13px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+        <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
           {title}
         </h3>
         <Badge variant={badgeVariant} className="whitespace-nowrap shrink-0 ct-tnum">

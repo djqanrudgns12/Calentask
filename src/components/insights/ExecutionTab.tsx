@@ -45,7 +45,7 @@ interface ChartTooltipProps {
 const ChartTooltip = ({ active, payload, label }: ChartTooltipProps) => {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px]">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px]">
       <p className="font-semibold text-[var(--ct-text-muted)] mb-1">{label}</p>
       {payload.map((p, i) => (
         <div key={i} className="flex items-center gap-1.5 ct-tnum">
@@ -71,7 +71,7 @@ const StatusTooltip = ({ active, payload }: StatusTooltipProps) => {
   if (!active || !payload?.length) return null
   const d = payload[0].payload
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
       {d.label}: {d.count}건
     </div>
   )
@@ -171,7 +171,7 @@ export default function ExecutionTab() {
   return (
     <div className="space-y-4">
       <SurfacePanel className="p-3 flex items-center justify-between gap-2.5">
-        <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
+        <span className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
           할 일 생성 · 완료 · 기한 준수 분석
         </span>
         <SharedPeriodDropdown />
@@ -195,7 +195,7 @@ export default function ExecutionTab() {
           sub={`${analytics.doneTasks}/${analytics.totalTasks}건 완료`}
           subTone={analytics.completionRate >= 70 ? 'success' : 'neutral'}
           rightSlot={
-            <UiIcon name="checkCircle" size={14} className="text-[var(--ct-text-muted)]" />
+            <UiIcon name="checkCircle" size={15} className="text-[var(--ct-text-muted)]" />
           }
         />
 
@@ -224,7 +224,7 @@ export default function ExecutionTab() {
             </span>
           }
           sub={`${analytics.completedSubtasks}/${analytics.totalSubtasks}건 완료`}
-          rightSlot={<UiIcon name="list" size={14} className="text-[var(--ct-text-muted)]" />}
+          rightSlot={<UiIcon name="list" size={15} className="text-[var(--ct-text-muted)]" />}
         />
 
         <MetricCard
@@ -239,7 +239,7 @@ export default function ExecutionTab() {
           }
           sub={`지연 ${analytics.lateTasks}건 · 미설정 ${analytics.noDeadlineTasks}건`}
           subTone={analytics.lateTasks > 0 ? 'warning' : 'success'}
-          rightSlot={<UiIcon name="clock" size={14} className="text-[var(--ct-text-muted)]" />}
+          rightSlot={<UiIcon name="clock" size={15} className="text-[var(--ct-text-muted)]" />}
         />
       </section>
 
@@ -256,12 +256,12 @@ export default function ExecutionTab() {
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--ct-border-hairline)" />
                 <XAxis
                   dataKey="week"
-                  tick={{ fontSize: 11, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
+                  tick={{ fontSize: 12, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                  tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
                   axisLine={false}
                   tickLine={false}
                   allowDecimals={false}
@@ -279,11 +279,11 @@ export default function ExecutionTab() {
           </div>
 
           <div className="flex items-center justify-center gap-5 mt-3">
-            <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ct-text-secondary)]">
+            <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
               <span className="size-2.5 rounded-[3px] bg-[var(--ct-cat-cobalt)]" />
               <span>생성</span>
             </div>
-            <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ct-text-secondary)]">
+            <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ct-text-secondary)]">
               <span className="size-2.5 rounded-[3px] bg-[var(--ct-success)]" />
               <span>완료</span>
             </div>
@@ -306,12 +306,12 @@ export default function ExecutionTab() {
               >
                 <XAxis
                   dataKey="bucket"
-                  tick={{ fontSize: 11, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
+                  tick={{ fontSize: 12, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: 'var(--ct-text-muted)' }}
+                  tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
                   axisLine={false}
                   tickLine={false}
                   allowDecimals={false}
@@ -357,7 +357,7 @@ export default function ExecutionTab() {
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-[10.5px] font-medium text-[var(--ct-text-muted)]">합계</span>
+                <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">합계</span>
                 <span className="font-display text-[16px] font-bold text-[var(--ct-text-primary)] ct-tnum">
                   {analytics.totalTasks}
                 </span>
@@ -374,7 +374,7 @@ export default function ExecutionTab() {
                         backgroundColor: STATUS_COLORS[s.status] || 'var(--ct-text-muted)',
                       }}
                     />
-                    <span className="text-[13px] font-medium text-[var(--ct-text-primary)] truncate">
+                    <span className="text-[13.5px] font-medium text-[var(--ct-text-primary)] truncate">
                       {s.label}
                     </span>
                   </div>
@@ -412,7 +412,7 @@ export default function ExecutionTab() {
               </span>
             </div>
 
-            <div className="flex items-center gap-5 text-[12px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
+            <div className="flex items-center gap-5 text-[12.5px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
               <div className="flex items-center gap-1.5">
                 <span className="size-2 rounded-full bg-[var(--ct-accent)]" />
                 <span>완료 {analytics.completedSubtasks}건</span>
@@ -441,10 +441,10 @@ export default function ExecutionTab() {
             {analytics.overdueTasks.map((task) => (
               <HairlineRow key={task.id}>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                  <div className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                     {task.title}
                   </div>
-                  <div className="text-[11.5px] text-[var(--ct-text-muted)] ct-tnum">
+                  <div className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
                     기한: {format(new Date(task.deadline), 'M월 d일', { locale: ko })}
                   </div>
                 </div>

@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { useTheme } from 'next-themes'
 import { useCalendarStore } from '@/store/useCalendarStore'
+import { useGlobalUIStore, type UiFontScalePreset } from '@/store/useGlobalUIStore'
 import type { CalendarFontSize } from '@/lib/calendarFontSize'
 import { SurfacePanel, PanelHeader, HairlineRow, UiIcon } from '@/components/system'
 import type { UiGlyphKey } from '@/components/system'
@@ -13,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 type ThemeChoice = 'system' | 'light' | 'dark'
 
@@ -33,6 +35,12 @@ const FONT_SIZE_OPTIONS: readonly { value: CalendarFontSize; label: string }[] =
   { value: 'normal', label: '보통' },
   { value: 'large', label: '크게' },
   { value: 'x-large', label: '매우 크게' },
+]
+
+const UI_FONT_SCALE_OPTIONS: readonly { value: UiFontScalePreset; label: string }[] = [
+  { value: 'compact', label: '컴팩트' },
+  { value: 'default', label: '표준' },
+  { value: 'comfortable', label: '여유 있게' },
 ]
 
 function ThemeWireframe({ mode }: { mode: ThemeChoice }) {
@@ -98,6 +106,8 @@ export function DisplayTab() {
   )
   const calendarFontSize = useCalendarStore((s) => s.calendarFontSize)
   const setCalendarFontSize = useCalendarStore((s) => s.setCalendarFontSize)
+  const uiFontScale = useGlobalUIStore((s) => s.uiFontScale)
+  const setUiFontScale = useGlobalUIStore((s) => s.setUiFontScale)
 
   const activeTheme: ThemeChoice =
     mounted && (theme === 'light' || theme === 'dark' || theme === 'system') ? theme : 'system'
@@ -131,14 +141,14 @@ export function DisplayTab() {
                     <div className="flex items-center gap-1.5">
                       <UiIcon
                         name={option.icon}
-                        size={13}
+                        size={14}
                         className={selected ? 'text-[var(--ct-accent)]' : 'text-[var(--ct-text-secondary)]'}
                       />
-                      <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+                      <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
                         {option.label}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[var(--ct-text-muted)] truncate mt-0.5">
+                    <p className="text-[12px] text-[var(--ct-text-muted)] truncate mt-0.5">
                       {option.hint}
                     </p>
                   </div>
@@ -154,16 +164,44 @@ export function DisplayTab() {
         </div>
       </SurfacePanel>
 
-      {/* 4-Zone 타이포그래피 & 캘린더 글자 크기 */}
+      {/* 4-Zone 타이포그래피 & 화면/캘린더 글자 크기 */}
       <SurfacePanel>
         <PanelHeader icon="fileText" title="타이포그래피 · 가독성" />
-        <div className="px-4 divide-y divide-[var(--ct-border-hairline)]">
+        <div className="px-4">
+          <HairlineRow className="py-3 flex-col items-start sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="min-w-0 sm:pr-3">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
+                화면 글자 크기
+              </p>
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+                사이드바·메뉴·목록 등 앱 전체 UI 글자 배율을 조정합니다.
+              </p>
+            </div>
+            <Tabs
+              value={uiFontScale}
+              onValueChange={(value) => {
+                if (typeof value === 'string') {
+                  setUiFontScale(value as UiFontScalePreset)
+                }
+              }}
+              className="shrink-0"
+            >
+              <TabsList variant="segmented" aria-label="화면 글자 크기">
+                {UI_FONT_SCALE_OPTIONS.map((opt) => (
+                  <TabsTrigger key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </HairlineRow>
+
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
                 캘린더 글자 크기
               </p>
-              <p className="text-[11.5px] text-[var(--ct-text-muted)] mt-0.5">
+              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 월간·주간 격자와 일정 칩의 기본 글자 크기를 조정합니다.
               </p>
             </div>
@@ -188,7 +226,7 @@ export function DisplayTab() {
 
           <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-3">
-              <span className="text-[11px] font-medium text-[var(--ct-text-muted)]">
+              <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">
                 Display · Paperlogy
               </span>
               <p className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] mt-1 truncate">
@@ -196,7 +234,7 @@ export function DisplayTab() {
               </p>
             </div>
             <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-3">
-              <span className="text-[11px] font-medium text-[var(--ct-text-muted)]">
+              <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">
                 Editorial · Eulyoo1945
               </span>
               <p className="font-editorial text-[16px] font-semibold text-[var(--ct-text-primary)] mt-1 truncate">

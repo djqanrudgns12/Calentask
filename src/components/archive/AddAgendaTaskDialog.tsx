@@ -117,7 +117,7 @@ function AddAgendaTaskDialogInner({
         <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
           {/* 제목 */}
           <div className="space-y-1.5">
-            <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
               제목
             </Label>
             <Input
@@ -132,7 +132,7 @@ function AddAgendaTaskDialogInner({
           {/* 속성 3열 */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
                 <UiIcon name="tag" size={12} />
                 <span>카테고리</span>
               </Label>
@@ -166,7 +166,7 @@ function AddAgendaTaskDialogInner({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
                 <UiIcon name="clock" size={12} />
                 <span>마감일</span>
               </Label>
@@ -175,7 +175,7 @@ function AddAgendaTaskDialogInner({
                 setDate={(d: Date | null) => setDeadline(d ? d.toISOString() : null)}
                 align="start"
               >
-                <div className="flex h-8 w-full items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
+                <div className="flex h-9 w-full items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[13px] font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
                   <span
                     className={cn(
                       'flex-1 truncate text-left ct-tnum',
@@ -191,7 +191,7 @@ function AddAgendaTaskDialogInner({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
                 <UiIcon name="star" size={12} />
                 <span>우선순위</span>
               </Label>
@@ -200,7 +200,7 @@ function AddAgendaTaskDialogInner({
                 variant={isImportant ? 'secondary' : 'outline'}
                 onClick={() => setIsImportant((prev) => !prev)}
                 className={cn(
-                  'w-full justify-center whitespace-nowrap',
+                  'h-9 w-full justify-center whitespace-nowrap',
                   isImportant &&
                     'border-[color-mix(in_srgb,var(--ct-warning)_32%,transparent)] bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]',
                 )}
@@ -213,7 +213,7 @@ function AddAgendaTaskDialogInner({
 
           {/* 하위 작업 */}
           <div className="space-y-2">
-            <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
               <UiIcon name="checkCircle" size={12} />
               <span>하위 체크리스트</span>
             </Label>
@@ -225,7 +225,7 @@ function AddAgendaTaskDialogInner({
                     key={`${sub}-${idx}`}
                     className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-1.5"
                   >
-                    <span className="min-w-0 flex-1 text-[12.5px] font-medium text-[var(--ct-text-primary)] truncate">
+                    <span className="min-w-0 flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] truncate">
                       {sub}
                     </span>
                     <Button
@@ -265,7 +265,7 @@ function AddAgendaTaskDialogInner({
 
           {/* 메모 */}
           <div className="space-y-1.5">
-            <Label className="text-[12px] font-semibold text-[var(--ct-text-secondary)]">
+            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
               <UiIcon name="fileText" size={12} />
               <span>메모</span>
             </Label>

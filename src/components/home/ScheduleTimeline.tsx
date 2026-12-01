@@ -165,8 +165,8 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--ct-text-muted)] whitespace-nowrap shrink-0 ct-tnum">
-              <UiIcon name="clock" size={11} />
+            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ct-text-muted)] whitespace-nowrap shrink-0 ct-tnum">
+              <UiIcon name="clock" size={12} />
               <span>
                 {event.is_all_day
                   ? '종일'
@@ -181,13 +181,13 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
             {categoryName && (
               <span
                 style={getCategoryBadgeStyle(color)}
-                className="inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[10.5px] font-semibold leading-tight max-w-[110px] truncate whitespace-nowrap shrink-0"
+                className="inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[11.5px] font-semibold leading-tight max-w-[120px] truncate whitespace-nowrap shrink-0"
               >
                 {categoryName}
               </span>
             )}
           </div>
-          <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] leading-snug truncate">
+          <p className="text-[14px] font-semibold text-[var(--ct-text-primary)] leading-snug truncate">
             {event.title}
           </p>
         </div>
@@ -236,28 +236,16 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
         title="일정 타임라인"
         meta={`${events.length}건`}
         actions={
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => setViewMode('monthly')}
-              className="whitespace-nowrap shrink-0"
-            >
-              <span>전체 보기</span>
-              <UiIcon name="chevronRight" size={12} />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={handleAddEvent}
-              className="whitespace-nowrap shrink-0"
-            >
-              <UiIcon name="plus" size={12} />
-              <span>일정 추가</span>
-            </Button>
-          </>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewMode('monthly')}
+            className="whitespace-nowrap shrink-0"
+          >
+            <span>전체 보기</span>
+            <UiIcon name="chevronRight" size={12.5} />
+          </Button>
         }
       />
 
@@ -348,19 +336,19 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
             action={
               <Button
                 type="button"
-                variant="default"
-                size="sm"
+                variant="outline"
+                size="default"
                 onClick={handleAddEvent}
                 className="whitespace-nowrap shrink-0"
               >
-                <UiIcon name="plus" size={13} />
+                <UiIcon name="plus" size={13.5} />
                 <span>새 일정 만들기</span>
               </Button>
             }
           />
         ) : groupedEvents.type === 'daily' ? (
           groupedEvents.timed.length === 0 ? (
-            <div className="py-6 text-center text-[12.5px] text-[var(--ct-text-muted)]">
+            <div className="py-6 text-center text-[13px] text-[var(--ct-text-muted)]">
               종일 일정 외 시간 지정 일정이 없습니다.
             </div>
           ) : (
@@ -376,7 +364,7 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
               return (
                 <div key={group.dateStr} className="space-y-2">
                   <div className="sticky top-0 z-10 flex items-center gap-2 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-2.5 py-1.5">
-                    <span className="text-[12px] font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+                    <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
                       {dateStr}
                     </span>
                     {isToday && (
@@ -384,7 +372,7 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
                         오늘
                       </Badge>
                     )}
-                    <span className="ml-auto text-[11px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                    <span className="ml-auto text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                       {group.items.length}건
                     </span>
                   </div>

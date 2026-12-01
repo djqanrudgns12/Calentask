@@ -1153,10 +1153,10 @@ function AdvancedSyncSettingsModalInner({
                   <UiIcon name="sliders" size={15} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-[15px] font-semibold text-[var(--ct-text-primary)] truncate">
+                  <h2 className="text-[15.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                     전문가 고급 설정
                   </h2>
-                  <p className="text-[12px] text-[var(--ct-text-muted)] truncate">
+                  <p className="text-[12.5px] text-[var(--ct-text-muted)] truncate">
                     프로바이더별 동기화 방향, 충돌 전략, 라우팅을 제어합니다
                   </p>
                 </div>
@@ -1208,7 +1208,7 @@ function AdvancedSyncSettingsModalInner({
                 disabled={isBusy}
                 onClick={() => setActiveProvider('google')}
                 className={cn(
-                  'inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ct-radius-control)] text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 disabled:opacity-50',
+                  'inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ct-radius-control)] text-[12.5px] font-semibold border transition-colors whitespace-nowrap shrink-0 disabled:opacity-50',
                   activeProvider === 'google'
                     ? 'bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)] border-transparent'
                     : 'bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] border-[var(--ct-border-hairline)] hover:bg-[var(--ct-bg-hover)]',
@@ -1224,7 +1224,7 @@ function AdvancedSyncSettingsModalInner({
                 disabled={isBusy}
                 onClick={() => setActiveProvider('naver_caldav')}
                 className={cn(
-                  'inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ct-radius-control)] text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 disabled:opacity-50',
+                  'inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ct-radius-control)] text-[12.5px] font-semibold border transition-colors whitespace-nowrap shrink-0 disabled:opacity-50',
                   activeProvider === 'naver_caldav'
                     ? 'bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)] border-transparent'
                     : 'bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] border-[var(--ct-border-hairline)] hover:bg-[var(--ct-bg-hover)]',
@@ -1305,7 +1305,7 @@ function AdvancedSyncSettingsModalInner({
                   }
                 />
               ) : isLoading ? (
-                <div className="flex items-center justify-center h-48 text-[13px] text-[var(--ct-text-muted)] gap-2">
+                <div className="flex items-center justify-center h-48 text-[13.5px] text-[var(--ct-text-muted)] gap-2">
                   <RefreshCw className="size-4 text-[var(--ct-accent)] animate-spin" />
                   설정을 불러오는 중…
                 </div>
@@ -1321,7 +1321,7 @@ function AdvancedSyncSettingsModalInner({
                       className="space-y-6"
                     >
                       <section className="space-y-2.5">
-                        <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
+                        <h3 className="text-[14px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
                           <UiIcon name="filter" size={14} className="text-[var(--ct-accent)]" />
                           동기화 방향 제어
                         </h3>
@@ -1355,7 +1355,7 @@ function AdvancedSyncSettingsModalInner({
                       </section>
 
                       <section className="space-y-2.5">
-                        <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
+                        <h3 className="text-[14px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
                           <UiIcon name="shield" size={14} className="text-[var(--ct-accent)]" />
                           데이터 충돌 해결 전략
                         </h3>
@@ -1384,14 +1384,14 @@ function AdvancedSyncSettingsModalInner({
                       </section>
 
                       <section className="space-y-2.5">
-                        <h3 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
+                        <h3 className="text-[14px] font-semibold text-[var(--ct-text-primary)] flex items-center gap-2">
                           <ArrowDownToLine className="size-4 text-[var(--ct-accent)]" />
                           외부 캘린더 수신 범위
                         </h3>
 
                         {useV2ForActive ? (
                           <>
-                            <p className="text-[12px] text-[var(--ct-text-muted)] leading-relaxed">
+                            <p className="text-[12.5px] text-[var(--ct-text-muted)] leading-relaxed">
                               Calentask가 변경 사항을 가져올 외부 캘린더를 선택합니다. 기본 쓰기
                               캘린더는 자동으로 동기화에 포함됩니다.
                             </p>
@@ -1420,7 +1420,7 @@ function AdvancedSyncSettingsModalInner({
                                       }}
                                     />
                                     <div className="min-w-0 flex-1 flex items-center gap-1.5 flex-wrap">
-                                      <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                                      <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
                                         {cal.summary}
                                       </span>
                                       {cal.isDefaultWrite && (
@@ -1447,7 +1447,7 @@ function AdvancedSyncSettingsModalInner({
                           </>
                         ) : (
                           <>
-                            <p className="text-[12px] text-[var(--ct-text-muted)] leading-relaxed">
+                            <p className="text-[12.5px] text-[var(--ct-text-muted)] leading-relaxed">
                               외부 앱에서 캘린더를 따로 고르지 않고 일정을 만들면 보통 구글{' '}
                               <strong className="text-[var(--ct-text-primary)]">기본 캘린더</strong>
                               에 저장됩니다. 여기에서 선택한 캘린더의 변경 사항까지 실시간으로
@@ -1482,10 +1482,10 @@ function AdvancedSyncSettingsModalInner({
                                 )}
                               </div>
                               <div>
-                                <div className="font-semibold text-[var(--ct-text-primary)] text-[13px]">
+                                <div className="font-semibold text-[var(--ct-text-primary)] text-[13.5px]">
                                   구글 기본 캘린더도 받아오기
                                 </div>
-                                <div className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-relaxed">
+                                <div className="text-[12.5px] text-[var(--ct-text-muted)] mt-0.5 leading-relaxed">
                                   {effectiveSyncMode === 'google_only'
                                     ? '권장. 끄면 네이버 등 외부 서비스에서 등록한 일정이 Calentask로 들어오지 않습니다.'
                                     : '권장. Google 기본 캘린더에 등록된 외부 일정을 Calentask로 함께 가져옵니다.'}
@@ -1495,7 +1495,7 @@ function AdvancedSyncSettingsModalInner({
 
                             {localCalendarList.length > 0 && (
                               <div className="mt-3 space-y-1.5">
-                                <div className="text-[11px] font-semibold text-[var(--ct-text-muted)]">
+                                <div className="text-[12px] font-semibold text-[var(--ct-text-muted)]">
                                   추가 수신 캘린더
                                 </div>
                                 <div className="grid grid-cols-1 gap-1.5 max-h-60 overflow-y-auto pr-1">
@@ -1532,7 +1532,7 @@ function AdvancedSyncSettingsModalInner({
                                             ),
                                           }}
                                         />
-                                        <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate flex-1">
+                                        <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate flex-1 min-w-0">
                                           {cal.summary}
                                         </span>
                                         {cal.primary && <Badge variant="success">기본</Badge>}
@@ -1571,16 +1571,16 @@ function AdvancedSyncSettingsModalInner({
                           className="text-[var(--ct-accent)] shrink-0 mt-0.5"
                         />
                         <div className="space-y-1">
-                          <h4 className="font-semibold text-[var(--ct-text-primary)] text-[13.5px]">
+                          <h4 className="font-semibold text-[var(--ct-text-primary)] text-[14px]">
                             그룹 및 라우팅 관리
                           </h4>
-                          <p className="text-[12px] text-[var(--ct-text-secondary)] leading-relaxed">
+                          <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
                             카테고리를 원하는 캘린더 그룹으로 끌어다 놓으세요. 번호(
                             <strong className="text-[var(--ct-text-primary)]">#1, #2…</strong>)는
                             하나의 일정에 카테고리가 여러 개 있을 때 어느 캘린더로 보낼지 정하는
                             전역 우선순위입니다.
                           </p>
-                          <p className="text-[11.5px] font-semibold text-[var(--ct-accent)] flex items-center gap-1">
+                          <p className="text-[12px] font-semibold text-[var(--ct-accent)] flex items-center gap-1">
                             <UiIcon name="lock" size={12} />
                             비공개(&lsquo;바쁨&rsquo;) 설정은 현재 선택한 프로바이더(
                             {activeProvider === 'naver_caldav' ? 'Naver CalDAV' : 'Google'})에만
@@ -1593,14 +1593,14 @@ function AdvancedSyncSettingsModalInner({
                       <SurfaceWell className="p-3.5 flex items-start gap-3">
                         <ArrowUpFromLine className="size-4 text-[var(--ct-success)] shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
-                          <h4 className="font-semibold text-[var(--ct-text-primary)] text-[13.5px]">
+                          <h4 className="font-semibold text-[var(--ct-text-primary)] text-[14px]">
                             {activeProvider === 'naver_caldav'
                               ? 'Naver 캘린더로 전체 일정 다시 보내기'
                               : effectiveSyncMode === 'google_only'
                                 ? '외부 캘린더(네이버 등)로 다시 보내기'
                                 : 'Google 캘린더로 전체 일정 다시 보내기'}
                           </h4>
-                          <p className="text-[12px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
+                          <p className="text-[12.5px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
                             {activeProvider === 'naver_caldav'
                               ? 'Calentask에는 정상인데 네이버 캘린더에 일부 일정이 누락됐을 때 모든 일정을 CalDAV로 강제 재전송합니다.'
                               : effectiveSyncMode === 'google_only'
@@ -1608,7 +1608,7 @@ function AdvancedSyncSettingsModalInner({
                                 : '구글 캘린더로 모든 일정을 강제 재전송해 누락된 일정을 복구합니다.'}
                           </p>
                           {activeProvider === 'google' && effectiveSyncMode === 'google_only' && (
-                            <p className="text-[11px] text-[var(--ct-text-muted)] mt-1">
+                            <p className="text-[12px] text-[var(--ct-text-muted)] mt-1">
                               네이버 캘린더는 구글 구독 갱신 주기에 따라 10~30분 정도 걸릴 수
                               있습니다.
                             </p>
@@ -1653,10 +1653,10 @@ function AdvancedSyncSettingsModalInner({
                           />
                           <div className="flex-1 min-w-0 space-y-2">
                             <div>
-                              <h4 className="font-semibold text-[var(--ct-text-primary)] text-[13.5px]">
+                              <h4 className="font-semibold text-[var(--ct-text-primary)] text-[14px]">
                                 기본 대상 캘린더 (is_default_write)
                               </h4>
-                              <p className="text-[12px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
+                              <p className="text-[12.5px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
                                 아래 그룹에 배정되지 않은 카테고리 일정과 미분류 일정이 여기로
                                 저장됩니다.
                                 {unassignedCount > 0 && (
@@ -1691,7 +1691,7 @@ function AdvancedSyncSettingsModalInner({
                             </Select>
 
                             {effectiveSyncMode === 'google_only' && (
-                              <p className="text-[11px] text-[var(--ct-text-muted)] flex items-center gap-1">
+                              <p className="text-[12px] text-[var(--ct-text-muted)] flex items-center gap-1">
                                 <UiIcon name="help" size={12} />
                                 네이버 앱에서 Google 각 캘린더가 체크되어 있어야 일정이 보입니다.
                               </p>
@@ -1708,7 +1708,7 @@ function AdvancedSyncSettingsModalInner({
                             onClick={() => setIsPriorityPanelOpen((v) => !v)}
                             className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-[var(--ct-bg-hover)] transition-colors"
                           >
-                            <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+                            <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
                               <UiIcon
                                 name="sliders"
                                 size={14}
@@ -1728,7 +1728,7 @@ function AdvancedSyncSettingsModalInner({
 
                           {isPriorityPanelOpen && (
                             <div className="px-3.5 pb-3.5 pt-2 border-t border-[var(--ct-border-hairline)] space-y-1.5">
-                              <p className="text-[11px] text-[var(--ct-text-muted)] mb-1.5">
+                              <p className="text-[12px] text-[var(--ct-text-muted)] mb-1.5">
                                 한 일정에 카테고리가 여러 개 지정됐을 때, 번호가 빠른(#1에 가까운)
                                 카테고리의 캘린더가 목적지가 됩니다.
                               </p>
@@ -1751,10 +1751,10 @@ function AdvancedSyncSettingsModalInner({
                                           backgroundColor: normalizeCategoryColor(cat.hex_color),
                                         }}
                                       />
-                                      <span className="text-[12px] font-semibold text-[var(--ct-text-primary)] truncate">
+                                      <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
                                         {cat.name}
                                       </span>
-                                      <span className="text-[11px] text-[var(--ct-text-muted)] truncate">
+                                      <span className="text-[12px] text-[var(--ct-text-muted)] truncate">
                                         → {cal?.summary || route.calendarKey}
                                       </span>
                                     </div>
@@ -1793,7 +1793,7 @@ function AdvancedSyncSettingsModalInner({
                       {/* Capability 분기: Google 새 캘린더 생성 vs Naver 새로고침 */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         {!canCreateCalendar && !canEditCalendarMeta ? (
-                          <SurfaceWell className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 text-[12px] text-[var(--ct-text-secondary)]">
+                          <SurfaceWell className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 text-[12.5px] text-[var(--ct-text-secondary)]">
                             <span>
                               새 캘린더 추가·이름·색상 변경은 네이버 캘린더에서 진행한 뒤
                               새로고침하세요.
@@ -1935,7 +1935,7 @@ function AdvancedSyncSettingsModalInner({
                                   ),
                                 }}
                               />
-                              <span className="font-semibold text-[var(--ct-text-primary)] text-[13px] truncate">
+                              <span className="font-semibold text-[var(--ct-text-primary)] text-[13.5px] truncate">
                                 {activeDragItem.name}
                               </span>
                             </div>
@@ -1945,7 +1945,7 @@ function AdvancedSyncSettingsModalInner({
 
                       {readOnlyCalendars.length > 0 && (
                         <SurfaceWell className="p-3.5 space-y-2">
-                          <div className="text-[12px] font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5">
+                          <div className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5">
                             <UiIcon name="lock" size={13} />
                             읽기 전용 구독 캘린더 (내보내기·드롭 제외됨)
                           </div>
@@ -1987,7 +1987,7 @@ function AdvancedSyncSettingsModalInner({
                                 <h3 className="text-[14.5px] font-semibold text-[var(--ct-danger)]">
                                   Google 동기화 데이터 일괄 초기화
                                 </h3>
-                                <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                                <p className="text-[13px] text-[var(--ct-text-secondary)] leading-relaxed">
                                   구글 계정 연동은 유지한 상태에서, Calentask를 통해 구글 캘린더로
                                   넘어간 모든 일정 데이터만 삭제합니다.
                                 </p>
@@ -2015,7 +2015,7 @@ function AdvancedSyncSettingsModalInner({
                               <h3 className="text-[14.5px] font-semibold text-[var(--ct-warning)]">
                                 Google 중복 사본 정리
                               </h3>
-                              <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                              <p className="text-[13px] text-[var(--ct-text-secondary)] leading-relaxed">
                                 같은 일정이 구글 캘린더에 여러 개 보일 때만 사용하세요. 평소
                                 동기화는 안전을 위해 구글 이벤트를 자동 삭제하지 않습니다.
                                 {effectiveSyncMode === 'google_only' && (
@@ -2044,7 +2044,7 @@ function AdvancedSyncSettingsModalInner({
                             <UiIcon name="alert" size={16} />
                             Naver CalDAV 연결 및 사본 관리
                           </h3>
-                          <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                          <p className="text-[13px] text-[var(--ct-text-secondary)] leading-relaxed">
                             네이버 캘린더와의 전체 연결 해지(또는 내보낸 일정 일괄 정리)는{' '}
                             <strong className="text-[var(--ct-text-primary)]">
                               외부 캘린더 연동 허브 → Naver 카드 → 연결 해제
@@ -2064,7 +2064,7 @@ function AdvancedSyncSettingsModalInner({
 
           {/* 하단 액션 바 */}
           <div className="flex flex-col sm:flex-row items-center justify-between px-4 sm:px-5 py-3 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] gap-2.5 shrink-0">
-            <div className="flex items-center justify-center sm:justify-start gap-2 text-[11.5px] text-[var(--ct-text-muted)] font-medium w-full sm:w-auto">
+            <div className="flex items-center justify-center sm:justify-start gap-2 text-[12px] text-[var(--ct-text-muted)] font-medium w-full sm:w-auto">
               <span className="size-2 rounded-full bg-[var(--ct-success)] shrink-0" />
               <span>변경한 모든 설정은 실시간으로 자동 저장됩니다.</span>
             </div>
@@ -2114,7 +2114,7 @@ function AdvancedSyncSettingsModalInner({
                     <h3 className="text-[15.5px] font-semibold text-[var(--ct-text-primary)]">
                       기존 일정 캘린더 이동
                     </h3>
-                    <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                    <p className="text-[13px] text-[var(--ct-text-secondary)] leading-relaxed">
                       {migrationPrompt.count !== null ? (
                         <>
                           기존 일정{' '}
@@ -2363,7 +2363,7 @@ function DroppableCalendarGroup({
           <div className="min-w-0 flex items-center gap-2">
             <span
               className={cn(
-                'font-semibold text-[13.5px] truncate',
+                'font-semibold text-[14px] truncate',
                 isUnassigned ? 'text-[var(--ct-text-muted)]' : 'text-[var(--ct-text-primary)]',
               )}
             >
@@ -2427,7 +2427,7 @@ function DroppableCalendarGroup({
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-64 p-3.5 space-y-3">
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+                    <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--ct-text-muted)]">
                       <span>캘린더 이름</span>
                       {updateStatus === 'syncing' && (
                         <span className="text-[var(--ct-accent)] flex items-center gap-1">
@@ -2444,7 +2444,7 @@ function DroppableCalendarGroup({
                       <Input
                         value={editSummary}
                         onChange={(e) => setEditSummary(e.target.value)}
-                        className="h-7 text-[12px]"
+                        className="h-7 text-[12.5px]"
                       />
                       <Button
                         type="button"
@@ -2509,7 +2509,7 @@ function DroppableCalendarGroup({
           strategy={verticalListSortingStrategy}
         >
           {categories.length === 0 ? (
-            <div className="text-center text-[var(--ct-text-muted)] text-[12px] py-5 border border-dashed border-[var(--ct-border-strong)] rounded-[var(--ct-radius-card)]">
+            <div className="text-center text-[var(--ct-text-muted)] text-[12.5px] py-5 border border-dashed border-[var(--ct-border-strong)] rounded-[var(--ct-radius-card)]">
               여기로 카테고리를 드래그해 배치하세요
             </div>
           ) : (
@@ -2572,7 +2572,7 @@ function SortableCategory({
           className="size-3 rounded-full shrink-0 border border-[var(--ct-border-strong)]"
           style={{ backgroundColor: normalizeCategoryColor(category.hex_color) }}
         />
-        <span className="font-semibold text-[12.5px] text-[var(--ct-text-primary)] truncate">
+        <span className="font-semibold text-[13.5px] text-[var(--ct-text-primary)] truncate">
           {category.name}
         </span>
       </div>
@@ -2586,7 +2586,7 @@ function SortableCategory({
             : '제목과 메모를 그대로 외부 캘린더에 공개 전송합니다'
         }
         className={cn(
-          'inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-[var(--ct-radius-control)] text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0',
+          'inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-[var(--ct-radius-control)] text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0',
           isPrivate
             ? 'bg-[var(--ct-success-soft)] border-[var(--ct-border-hairline)] text-[var(--ct-success)]'
             : 'bg-[var(--ct-bg-well)] border-[var(--ct-border-hairline)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
@@ -2635,7 +2635,7 @@ function TabButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'w-full flex items-center justify-center sm:justify-start gap-2 px-2.5 py-2 rounded-[var(--ct-radius-control)] border transition-colors text-[12.5px]',
+        'w-full flex items-center justify-center sm:justify-start gap-2 px-2.5 py-2 rounded-[var(--ct-radius-control)] border transition-colors text-[13px] whitespace-nowrap shrink-0',
         active ? activeClasses : inactiveClasses,
       )}
     >
@@ -2680,14 +2680,14 @@ function RadioOption({
       <div className="flex-1 min-w-0">
         <h4
           className={cn(
-            'font-semibold text-[13.5px] flex items-center gap-1.5',
+            'font-semibold text-[14px] flex items-center gap-1.5',
             selected ? 'text-[var(--ct-accent)]' : 'text-[var(--ct-text-primary)]',
           )}
         >
           {icon}
           <span>{title}</span>
         </h4>
-        <p className="text-[12px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
+        <p className="text-[12.5px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
           {desc}
         </p>
       </div>

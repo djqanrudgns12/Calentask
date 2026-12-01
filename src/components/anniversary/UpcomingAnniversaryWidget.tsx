@@ -53,12 +53,12 @@ export function UpcomingAnniversaryWidget({ compact = false }: UpcomingAnniversa
             >
               <Icon className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
             </span>
-            <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--ct-text-primary)]">
+            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-[var(--ct-text-primary)]">
               {event.title}
             </span>
           </span>
           <span
-            className="shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11px] font-semibold ct-tnum leading-none"
+            className="shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11.5px] font-semibold ct-tnum leading-none"
             style={isToday ? todayBadgeStyle : badgeStyle}
           >
             {dDayText}
@@ -80,17 +80,17 @@ export function UpcomingAnniversaryWidget({ compact = false }: UpcomingAnniversa
                 <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               </div>
               <div className="flex flex-col min-w-0 flex-1">
-                <span className="text-[11px] font-medium text-[var(--ct-text-muted)] truncate">
+                <span className="text-[12px] font-medium text-[var(--ct-text-muted)] truncate">
                   다가오는 기념일
                 </span>
-                <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate leading-snug">
+                <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate leading-snug">
                   {event.title}
                 </span>
               </div>
             </div>
 
             <div
-              className="px-2.5 py-1 shrink-0 rounded-full font-semibold text-[11px] whitespace-nowrap ct-tnum border"
+              className="px-2.5 py-1 shrink-0 rounded-full font-semibold text-[11.5px] whitespace-nowrap ct-tnum border"
               style={isToday ? todayBadgeStyle : badgeStyle}
             >
               {dDayText}

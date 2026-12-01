@@ -1,4 +1,4 @@
-export { NAV_MONO_PATHS, UI_GLYPH_MAP, type NavMonoIconKey, type UiGlyphKey } from './icons'
+export { UI_GLYPH_MAP, type NavMonoIconKey, type UiGlyphKey } from './icons'
 export { UiIcon } from './UiIcon'
 export { MacIcon, type MacIconKind } from './MacIcon'
 export { SpotIllustration, type SpotName } from './SpotIllustration'
