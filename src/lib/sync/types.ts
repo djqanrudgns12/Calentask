@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { OccKey } from './occKey'
 export {
   toOccKey,
   occKeyToUtcIso,
