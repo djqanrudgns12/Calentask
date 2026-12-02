@@ -1,6 +1,14 @@
 'use client'
 
-import { useState, useEffect, useRef, useMemo, useCallback, type ReactNode } from 'react'
+import {
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQueryClient } from '@tanstack/react-query'
@@ -63,6 +71,13 @@ import { SyncHistoryTab } from './SyncHistoryTab'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Select,
@@ -101,6 +116,7 @@ import {
   SortableContext,
   useSortable,
   verticalListSortingStrategy,
+  rectSortingStrategy,
   arrayMove,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -243,6 +259,15 @@ function AdvancedSyncSettingsModalInner({
   const [savingCategoryIds, setSavingCategoryIds] = useState<string[]>([])
   // R11: 카드 안 비차단 안내 — 캘린더 키 → 아직 옮겨지지 않은 기존 일정 건수
   const [routeMovePrompts, setRouteMovePrompts] = useState<Record<string, number>>({})
+  // R16: 화면 읽기 프로그램에 배치 결과를 알린다
+  const [liveAnnouncement, setLiveAnnouncement] = useState('')
+  // R15: 모바일 "탭 → 이동 시트" 대상
+  const [moveSheetTarget, setMoveSheetTarget] = useState<{
+    category: CategoryItem
+    from: string
+  } | null>(null)
+  const isDesktop = useMediaQuery('(min-width: 1024px)')
+  const isMobile = !useMediaQuery('(min-width: 640px)')
 
   const [localCalendarList, setLocalCalendarList] = useState<UnifiedCalendarItem[]>([])
   const [calendarOrderKeys, setCalendarOrderKeys] = useState<string[]>([])
@@ -593,6 +618,32 @@ function AdvancedSyncSettingsModalInner({
   }, [writableCalendars, actualDefaultCalendarKey])
 
   const unassignedCount = (localGroups.unassigned || []).length
+
+  const categoryMoveOptions = useMemo(
+    () => [
+      ...writableCalendars.map((w) => ({ id: w.id, label: w.summary })),
+      { id: 'unassigned', label: '미배정 (기본 캘린더)' },
+    ],
+    [writableCalendars],
+  )
+
+  const moveSheetOptions = useMemo(
+    () => [
+      ...writableCalendars.map((c) => ({
+        id: c.id,
+        label: c.summary,
+        color: c.backgroundColor ?? null,
+        inactive: useV2ForActive && c.syncRole !== undefined && c.syncRole !== 'write',
+      })),
+      { id: 'unassigned', label: '미배정 (기본 캘린더)', color: null, inactive: false },
+    ],
+    [writableCalendars, useV2ForActive],
+  )
+
+  const calendarNameByKey = useMemo(
+    () => Object.fromEntries(writableCalendars.map((c) => [c.id, c.summary])) as Record<string, string>,
+    [writableCalendars],
+  )
 
   const buildRoutesArray = (
     nextPriorityOrder: string[],
@@ -1057,7 +1108,15 @@ function AdvancedSyncSettingsModalInner({
         }
         setSaveStatus('saved')
         setTimeout(() => setSaveStatus((cur) => (cur === 'saved' ? 'idle' : cur)), 2000)
+        const catName = categories.find((c) => c.id === categoryId)?.name || '카테고리'
+        const calName = toCalendarKey
+          ? localCalendarList.find((c) => c.id === toCalendarKey)?.summary || '선택한 캘린더'
+          : '미배정(기본 캘린더)'
+        setLiveAnnouncement(`${catName} → ${calName} 배정을 저장했습니다.`)
       } catch (err) {
+        setLiveAnnouncement(
+          `${categories.find((c) => c.id === categoryId)?.name || '카테고리'} 배정을 저장하지 못해 되돌렸습니다.`,
+        )
         // 이 카테고리만 원래 자리로(그 사이 다른 카테고리 변경은 유지)
         setSettings((prev) => {
           const gm = { ...(prev.groupMapping || {}) }
@@ -1223,6 +1282,14 @@ function AdvancedSyncSettingsModalInner({
       if (!snapshot) return
       setLocalGroups(snapshot.groups)
       setPriorityOrder(snapshot.priority)
+    }
+
+    /** R15: 이동 시트에서 캘린더를 고르면 시트를 닫고 같은 이동 경로로 저장한다 */
+    const handleMoveSheetPick = (targetId: string) => {
+      const target = moveSheetTarget
+      setMoveSheetTarget(null)
+      if (!target || target.from === targetId) return
+      handleSelectCategoryMove(target.category.id, target.from, targetId)
     }
 
     const handleDragCancel = () => {
@@ -1490,7 +1557,7 @@ function AdvancedSyncSettingsModalInner({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -1503,10 +1570,17 @@ function AdvancedSyncSettingsModalInner({
           initial={{ opacity: 0, scale: 0.97, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.97, y: 12 }}
-          className="relative w-full max-w-4xl ct-modal-surface rounded-[var(--ct-radius-panel)] overflow-hidden flex flex-col max-h-[92dvh]"
+          className={cn(
+            // R15: 모바일은 전체 화면 시트, R13: 데스크톱 그룹 탭은 넓게·높이 고정(탭 전환 시 높이 튐 방지)
+            'relative w-full max-w-4xl ct-modal-surface overflow-hidden flex flex-col h-[100dvh] rounded-none sm:h-auto sm:max-h-[92dvh] sm:rounded-[var(--ct-radius-panel)] lg:h-[88dvh] transition-[max-width] duration-200',
+            activeTab === 'group' && 'lg:max-w-6xl',
+          )}
         >
+          <p className="sr-only" aria-live="polite">
+            {liveAnnouncement}
+          </p>
           {/* 모달 헤더 + 프로바이더 스위처 */}
-          <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] space-y-3 shrink-0">
+          <div className="px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-4 pb-3 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] space-y-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-accent)]">
@@ -1610,7 +1684,7 @@ function AdvancedSyncSettingsModalInner({
           <div className="flex flex-1 min-h-0 overflow-hidden flex-col sm:flex-row">
             {/* 좌측/상단 탭 네비게이션 */}
             <div className="w-full sm:w-48 bg-[var(--ct-bg-sidebar)] border-b sm:border-b-0 sm:border-r border-[var(--ct-border-hairline)] p-2 sm:p-3 shrink-0">
-              <div className="grid grid-cols-2 sm:flex sm:flex-col gap-1 w-full">
+              <div className="flex sm:flex-col gap-1 w-full overflow-x-auto">
                 <TabButton
                   active={activeTab === 'core'}
                   onClick={() => setActiveTab('core')}
@@ -2122,8 +2196,18 @@ function AdvancedSyncSettingsModalInner({
                       initial={{ opacity: 0, x: 6 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: -6 }}
-                      className="space-y-4"
                     >
+                      {/* R13: 트레이와 캘린더 카드가 같은 드래그 영역을 쓰도록 탭 전체를 감싼다 */}
+                      <DndContext
+                        sensors={sensors}
+                        collisionDetection={collisionDetection}
+                        onDragStart={handleDragStart}
+                        onDragOver={handleDragOver}
+                        onDragEnd={handleDragEnd}
+                        onDragCancel={handleDragCancel}
+                      >
+                      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-5 lg:items-start">
+                      <div className="min-w-0 space-y-4">
                       <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] p-3.5 flex items-start gap-3">
                         <UiIcon
                           name="folder"
@@ -2393,15 +2477,27 @@ function AdvancedSyncSettingsModalInner({
                         )}
                       </div>
 
+                      {/* R14·R15: 좁은 화면에서는 카드 위에 고정된 미배정 띠 */}
+                      {!isDesktop && (
+                        <UnassignedDropZone
+                          variant="strip"
+                          categories={localGroups.unassigned || []}
+                          savingCategoryIds={savingCategoryIds}
+                          moveOptions={categoryMoveOptions}
+                          onSelectMove={(catId, targetId) =>
+                            handleSelectCategoryMove(catId, 'unassigned', targetId)
+                          }
+                          onRequestMove={
+                            isMobile
+                              ? (cat) => setMoveSheetTarget({ category: cat, from: 'unassigned' })
+                              : undefined
+                          }
+                          isDragging={isDragging}
+                          defaultCalendarLabel={actualDefaultCalendarLabel}
+                        />
+                      )}
+
                       {/* 드롭 가능한 쓰기 가능 캘린더 그룹들 */}
-                      <DndContext
-                        sensors={sensors}
-                        collisionDetection={collisionDetection}
-                        onDragStart={handleDragStart}
-                        onDragOver={handleDragOver}
-                        onDragEnd={handleDragEnd}
-                        onDragCancel={handleDragCancel}
-                      >
                         <div className="grid grid-cols-1 gap-3.5 pb-4">
                           {writableCalendars.map((cal, idx) => (
                             <DroppableCalendarGroup
@@ -2435,6 +2531,11 @@ function AdvancedSyncSettingsModalInner({
                               ]}
                               onSelectMove={(catId, targetId) =>
                                 handleSelectCategoryMove(catId, cal.id, targetId)
+                              }
+                              onRequestMove={
+                                isMobile
+                                  ? (cat) => setMoveSheetTarget({ category: cat, from: cal.id })
+                                  : undefined
                               }
                               onMoveCalendar={(dir: -1 | 1) => moveCalendarCardOrder(cal.id, dir)}
                               onTogglePrivacy={(catId: string, val: boolean) =>
@@ -2476,32 +2577,47 @@ function AdvancedSyncSettingsModalInner({
                             />
                           ))}
 
-                          <DroppableCalendarGroup
-                            calendar={{
-                              id: 'unassigned',
-                              summary: '미배정 카테고리 (기본 대상 캘린더로 이동)',
-                              primary: false,
-                              isWritable: true,
-                            }}
-                            categories={localGroups.unassigned || []}
-                            savingCategoryIds={savingCategoryIds}
-                            privacyMapping={settings.privacyMapping || {}}
-                            priorityMap={globalPriorityMap}
-                            canEditMeta={false}
-                            canMoveUp={false}
-                            canMoveDown={false}
-                            moveOptions={[
-                              ...writableCalendars.map((w) => ({ id: w.id, label: w.summary })),
-                              { id: 'unassigned', label: '미배정 (기본 캘린더)' },
-                            ]}
-                            onSelectMove={(catId, targetId) =>
-                              handleSelectCategoryMove(catId, 'unassigned', targetId)
-                            }
-                            onTogglePrivacy={(catId: string, val: boolean) =>
-                              updatePrivacyMapping(catId, val)
-                            }
-                          />
                         </div>
+
+
+                      {readOnlyCalendars.length > 0 && (
+                        <SurfaceWell className="p-3.5 space-y-2">
+                          <div className="text-ct-control font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5">
+                            <UiIcon name="lock" size={13} />
+                            읽기 전용 구독 캘린더 (내보내기·드롭 제외됨)
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {readOnlyCalendars.map((c) => (
+                              <Badge key={c.id} variant="neutral">
+                                <span
+                                  className="size-2 rounded-full"
+                                  style={{
+                                    backgroundColor: normalizeCategoryColor(c.backgroundColor),
+                                  }}
+                                />
+                                {c.summary}
+                              </Badge>
+                            ))}
+                          </div>
+                        </SurfaceWell>
+                      )}
+                      </div>
+
+                      {/* R13: 데스크톱 오른쪽 고정 카테고리 트레이 */}
+                      {isDesktop && (
+                        <CategoryTray
+                          unassigned={localGroups.unassigned || []}
+                          allCategories={categories}
+                          groupMapping={settings.groupMapping || {}}
+                          calendarNameByKey={calendarNameByKey}
+                          defaultCalendarLabel={actualDefaultCalendarLabel}
+                          savingCategoryIds={savingCategoryIds}
+                          moveOptions={categoryMoveOptions}
+                          onSelectMove={handleSelectCategoryMove}
+                          isDragging={isDragging}
+                        />
+                      )}
+                      </div>
 
                         <OverlayPortal>
                         <DragOverlay
@@ -2536,28 +2652,6 @@ function AdvancedSyncSettingsModalInner({
                         </DragOverlay>
                         </OverlayPortal>
                       </DndContext>
-
-                      {readOnlyCalendars.length > 0 && (
-                        <SurfaceWell className="p-3.5 space-y-2">
-                          <div className="text-ct-control font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5">
-                            <UiIcon name="lock" size={13} />
-                            읽기 전용 구독 캘린더 (내보내기·드롭 제외됨)
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {readOnlyCalendars.map((c) => (
-                              <Badge key={c.id} variant="neutral">
-                                <span
-                                  className="size-2 rounded-full"
-                                  style={{
-                                    backgroundColor: normalizeCategoryColor(c.backgroundColor),
-                                  }}
-                                />
-                                {c.summary}
-                              </Badge>
-                            ))}
-                          </div>
-                        </SurfaceWell>
-                      )}
                     </motion.div>
                   )}
 
@@ -2656,8 +2750,16 @@ function AdvancedSyncSettingsModalInner({
             </div>
           </div>
 
+          {/* R15: 모바일 탭 → 이동 시트 */}
+          <CategoryMoveSheet
+            target={moveSheetTarget}
+            options={moveSheetOptions}
+            onPick={handleMoveSheetPick}
+            onClose={() => setMoveSheetTarget(null)}
+          />
+
           {/* 하단 액션 바 */}
-          <div className="flex flex-col sm:flex-row items-center justify-between px-4 sm:px-5 py-3 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] gap-2.5 shrink-0">
+          <div className="flex flex-col sm:flex-row items-center justify-between px-4 sm:px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] gap-2.5 shrink-0">
             <div className="flex items-center justify-center sm:justify-start gap-2 text-ct-meta text-[var(--ct-text-muted)] font-medium w-full sm:w-auto">
               <span className="size-2 rounded-full bg-[var(--ct-success)] shrink-0" />
               <span>변경한 모든 설정은 실시간으로 자동 저장됩니다.</span>
@@ -2885,6 +2987,337 @@ function AdvancedSyncSettingsModalInner({
   )
 }
 
+/** R15: 모바일에서 카테고리를 보낼 캘린더를 고르는 하단 시트(44px 행) */
+function CategoryMoveSheet({
+  target,
+  options,
+  onPick,
+  onClose,
+}: {
+  target: { category: CategoryItem; from: string } | null
+  options: Array<{ id: string; label: string; color: string | null; inactive: boolean }>
+  onPick: (targetId: string) => void
+  onClose: () => void
+}) {
+  return (
+    <Sheet
+      open={Boolean(target)}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <SheetContent side="bottom" className="max-h-[80dvh] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <SheetHeader>
+          <SheetTitle>{target ? `'${target.category.name}' 보낼 캘린더` : '캘린더 선택'}</SheetTitle>
+          <SheetDescription>고르면 바로 저장됩니다.</SheetDescription>
+        </SheetHeader>
+        <div className="overflow-y-auto p-2 space-y-1">
+          {target &&
+            options.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onPick(opt.id)}
+                className={cn(
+                  'w-full min-h-11 flex items-center gap-2.5 px-3 rounded-[var(--ct-radius-control)] text-left transition-colors text-[var(--ct-text-primary)]',
+                  opt.id === target.from
+                    ? 'bg-[var(--ct-accent-soft)]'
+                    : 'hover:bg-[var(--ct-bg-hover)]',
+                )}
+              >
+                {opt.color ? (
+                  <span
+                    className="size-3 rounded-full shrink-0 border border-[var(--ct-border-strong)]"
+                    style={{ backgroundColor: normalizeCategoryColor(opt.color) }}
+                  />
+                ) : (
+                  <UiIcon name="folder" size={14} className="text-[var(--ct-text-muted)] shrink-0" />
+                )}
+                <span className="flex-1 min-w-0 truncate text-ct-body font-medium">{opt.label}</span>
+                {opt.inactive && <Badge variant="neutral">배정하면 켜짐</Badge>}
+                {opt.id === target.from && (
+                  <UiIcon name="checkCircle" size={15} className="text-[var(--ct-accent)] shrink-0" />
+                )}
+              </button>
+            ))}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** R13·R15: 화면 너비 조건(서버 렌더 시 false) */
+function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const mq = window.matchMedia(query)
+      mq.addEventListener('change', onChange)
+      return () => mq.removeEventListener('change', onChange)
+    },
+    [query],
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    () => false,
+  )
+}
+
+/**
+ * R13·R14: 미배정 카테고리 드롭 영역(id `cal_unassigned`, 화면당 하나만 그린다).
+ * - list: 데스크톱 트레이 안의 세로 목록
+ * - strip: 좁은 화면에서 카드 위에 고정되는 알약 줄
+ */
+function UnassignedDropZone({
+  variant,
+  categories,
+  savingCategoryIds,
+  moveOptions,
+  onSelectMove,
+  onRequestMove,
+  isDragging,
+  defaultCalendarLabel,
+  filterQuery = '',
+}: {
+  variant: 'list' | 'strip'
+  categories: CategoryItem[]
+  savingCategoryIds: string[]
+  moveOptions: Array<{ id: string; label: string }>
+  onSelectMove: (catId: string, targetId: string) => void
+  onRequestMove?: (category: CategoryItem) => void
+  isDragging: boolean
+  defaultCalendarLabel: string
+  filterQuery?: string
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'cal_unassigned' })
+  const q = filterQuery.trim().toLowerCase()
+  // 드래그 중에는 걸러 내지 않는다(옮기는 칩이 목록에서 사라지면 드롭 판정이 흔들림)
+  const visible =
+    !q || isDragging ? categories : categories.filter((c) => c.name.toLowerCase().includes(q))
+
+  if (variant === 'strip') {
+    return (
+      <div className="sticky top-0 z-10 -mx-1 px-1 py-1.5 bg-[var(--ct-bg-canvas)]">
+        <div
+          ref={setNodeRef}
+          className={cn(
+            'rounded-[var(--ct-radius-card)] border border-dashed p-2 transition-colors',
+            isOver
+              ? 'border-[var(--ct-accent)] bg-[var(--ct-accent-soft)]'
+              : 'border-[var(--ct-border-strong)] bg-[var(--ct-bg-well)]',
+          )}
+        >
+          <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-ct-meta text-[var(--ct-text-muted)]">
+            <span className="font-semibold text-[var(--ct-text-secondary)] whitespace-nowrap ct-tnum">
+              미배정 {categories.length}
+            </span>
+            <span className="truncate">여기로 놓으면 배정 해제 · {defaultCalendarLabel}</span>
+          </div>
+          <SortableContext items={visible.map((c) => `cat_${c.id}`)} strategy={rectSortingStrategy}>
+            {visible.length === 0 ? (
+              <div className="px-1 py-1 text-ct-meta text-[var(--ct-text-muted)]">
+                모든 카테고리가 캘린더에 배정되었습니다.
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                {visible.map((cat) => (
+                  <SortableCategory
+                    key={cat.id}
+                    compact
+                    category={cat}
+                    currentContainerId="unassigned"
+                    moveOptions={moveOptions}
+                    onSelectMove={(targetId) => onSelectMove(cat.id, targetId)}
+                    isPrivate={false}
+                    onTogglePrivacy={() => {}}
+                    isSaving={savingCategoryIds.includes(cat.id)}
+                    onRequestMove={onRequestMove ? () => onRequestMove(cat) : undefined}
+                  />
+                ))}
+              </div>
+            )}
+          </SortableContext>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn(
+        'rounded-[var(--ct-radius-card)] border border-dashed p-2 min-h-[96px] flex flex-col gap-1.5 transition-colors',
+        isOver
+          ? 'border-[var(--ct-accent)] bg-[var(--ct-accent-soft)]'
+          : 'border-[var(--ct-border-strong)] bg-[var(--ct-bg-well)]',
+      )}
+    >
+      <SortableContext items={visible.map((c) => `cat_${c.id}`)} strategy={verticalListSortingStrategy}>
+        {visible.length === 0 ? (
+          <div className="text-center text-ct-meta text-[var(--ct-text-muted)] py-5 px-2 leading-relaxed">
+            {q
+              ? '검색과 맞는 미배정 카테고리가 없습니다.'
+              : '모든 카테고리가 배정되었습니다. 카테고리를 여기로 놓으면 배정이 풀립니다.'}
+          </div>
+        ) : (
+          visible.map((cat) => (
+            <SortableCategory
+              key={cat.id}
+              category={cat}
+              currentContainerId="unassigned"
+              moveOptions={moveOptions}
+              onSelectMove={(targetId) => onSelectMove(cat.id, targetId)}
+              isPrivate={false}
+              onTogglePrivacy={() => {}}
+              hidePrivacy
+              isSaving={savingCategoryIds.includes(cat.id)}
+            />
+          ))
+        )}
+      </SortableContext>
+    </div>
+  )
+}
+
+/** R13: 데스크톱 오른쪽에 고정되는 카테고리 트레이(검색·보기 전환·미배정 드롭 영역) */
+function CategoryTray({
+  unassigned,
+  allCategories,
+  groupMapping,
+  calendarNameByKey,
+  defaultCalendarLabel,
+  savingCategoryIds,
+  moveOptions,
+  onSelectMove,
+  isDragging,
+}: {
+  unassigned: CategoryItem[]
+  allCategories: CategoryItem[]
+  groupMapping: Record<string, string>
+  calendarNameByKey: Record<string, string>
+  defaultCalendarLabel: string
+  savingCategoryIds: string[]
+  moveOptions: Array<{ id: string; label: string }>
+  onSelectMove: (categoryId: string, fromContainerId: string, targetContainerId: string) => void
+  isDragging: boolean
+}) {
+  const [query, setQuery] = useState('')
+  const [view, setView] = useState<'unassigned' | 'all'>('unassigned')
+  const q = query.trim().toLowerCase()
+  const assigned = allCategories.filter((c) => {
+    const key = groupMapping[c.id]
+    return Boolean(key && calendarNameByKey[key])
+  })
+  const assignedVisible = q ? assigned.filter((c) => c.name.toLowerCase().includes(q)) : assigned
+
+  return (
+    <aside
+      aria-label="카테고리 트레이"
+      className="sticky top-0 self-start flex flex-col gap-2.5 min-h-0 max-h-[calc(88dvh-14rem)] rounded-[var(--ct-radius-panel)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] p-3"
+    >
+      <div className="space-y-0.5">
+        <h4 className="text-ct-body font-semibold text-[var(--ct-text-primary)] flex items-center gap-1.5">
+          <UiIcon name="tags" size={14} className="text-[var(--ct-accent)]" />
+          카테고리 트레이
+        </h4>
+        <p className="text-ct-meta text-[var(--ct-text-muted)] leading-relaxed">
+          왼쪽 캘린더로 끌어 놓으면 배정되고, 여기로 놓으면 배정이 풀려 기본 캘린더(
+          {defaultCalendarLabel})로 저장됩니다.
+        </p>
+      </div>
+      <Input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="카테고리 검색"
+        aria-label="카테고리 검색"
+        className="h-8 text-ct-control"
+      />
+      <div className="flex gap-1.5" role="group" aria-label="트레이 보기">
+        {(
+          [
+            { id: 'unassigned', label: `미배정 ${unassigned.length}` },
+            { id: 'all', label: `전체 ${allCategories.length}` },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            aria-pressed={view === opt.id}
+            onClick={() => setView(opt.id)}
+            className={cn(
+              'px-2.5 py-1 rounded-[var(--ct-radius-pill)] border text-ct-control font-semibold whitespace-nowrap ct-tnum transition-colors',
+              view === opt.id
+                ? 'bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)] border-transparent'
+                : 'bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] border-[var(--ct-border-hairline)] hover:bg-[var(--ct-bg-hover)]',
+            )}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-3 -mx-1 px-1">
+        <UnassignedDropZone
+          variant="list"
+          categories={unassigned}
+          savingCategoryIds={savingCategoryIds}
+          moveOptions={moveOptions}
+          onSelectMove={(catId, targetId) => onSelectMove(catId, 'unassigned', targetId)}
+          isDragging={isDragging}
+          defaultCalendarLabel={defaultCalendarLabel}
+          filterQuery={query}
+        />
+        {view === 'all' && (
+          <div className="space-y-1.5">
+            <div className="text-ct-control-sm font-semibold text-[var(--ct-text-muted)]">
+              배정된 카테고리
+            </div>
+            {assignedVisible.length === 0 ? (
+              <div className="text-ct-meta text-[var(--ct-text-muted)] px-1">
+                {q ? '검색과 맞는 배정 카테고리가 없습니다.' : '배정된 카테고리가 없습니다.'}
+              </div>
+            ) : (
+              assignedVisible.map((cat) => {
+                const key = groupMapping[cat.id]
+                return (
+                  <div
+                    key={cat.id}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] min-w-0"
+                  >
+                    <span
+                      className="size-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: normalizeCategoryColor(cat.hex_color) }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-ct-control font-semibold text-[var(--ct-text-primary)] truncate">
+                        {cat.name}
+                      </div>
+                      <div className="text-ct-micro text-[var(--ct-text-muted)] truncate">
+                        → {calendarNameByKey[key]}
+                      </div>
+                    </div>
+                    <select
+                      value={key}
+                      aria-label={`${cat.name} 캘린더 이동`}
+                      onChange={(e) => onSelectMove(cat.id, key, e.target.value)}
+                      className="h-7 max-w-[88px] truncate rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1 text-ct-micro text-[var(--ct-text-secondary)]"
+                    >
+                      {moveOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.id === key ? '이동…' : opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        )}
+      </div>
+    </aside>
+  )
+}
+
 /** R12: 드래그 미리보기를 transform·overflow 조상 밖(document.body)에 그려 잘림·좌표 어긋남을 막는다 */
 function OverlayPortal({ children }: { children: ReactNode }) {
   if (typeof document === 'undefined') return null
@@ -2903,6 +3336,7 @@ function DroppableCalendarGroup({
   movePromptCount = 0,
   onDismissMovePrompt,
   savingCategoryIds = [],
+  onRequestMove,
   canMoveUp,
   canMoveDown,
   moveOptions,
@@ -2925,6 +3359,8 @@ function DroppableCalendarGroup({
   movePromptCount?: number
   onDismissMovePrompt?: () => void
   savingCategoryIds?: string[]
+  /** R15: 모바일에서 칩을 누르면 이동 시트를 연다 */
+  onRequestMove?: (category: CategoryItem) => void
   canMoveUp: boolean
   canMoveDown: boolean
   moveOptions: Array<{ id: string; label: string }>
@@ -3207,6 +3643,7 @@ function DroppableCalendarGroup({
                 isPrivate={Boolean(privacyMapping?.[cat.id])}
                 onTogglePrivacy={(val: boolean) => onTogglePrivacy(cat.id, val)}
                 isSaving={savingCategoryIds.includes(cat.id)}
+                onRequestMove={onRequestMove ? () => onRequestMove(cat) : undefined}
               />
             ))
           )}
@@ -3225,6 +3662,9 @@ function SortableCategory({
   isPrivate,
   onTogglePrivacy,
   isSaving = false,
+  compact = false,
+  onRequestMove,
+  hidePrivacy = false,
 }: {
   category: CategoryItem
   currentContainerId: string
@@ -3235,6 +3675,12 @@ function SortableCategory({
   onTogglePrivacy: (val: boolean) => void
   /** R9: 서버 저장 대기 중(화면은 이미 옮겨진 상태) */
   isSaving?: boolean
+  /** R14·R15: 미배정 띠용 알약 모양 */
+  compact?: boolean
+  /** R15: 지정되면 셀렉트 대신 이동 시트 버튼을 쓴다 */
+  onRequestMove?: () => void
+  /** 배정되지 않은 카테고리는 비공개(바쁨) 설정이 적용되지 않으므로 숨긴다 */
+  hidePrivacy?: boolean
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `cat_${category.id}`,
@@ -3243,6 +3689,59 @@ function SortableCategory({
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.45 : 1,
+  }
+
+  if (compact) {
+    return (
+      <div
+        ref={setNodeRef}
+        style={style}
+        className={cn(
+          'inline-flex items-center gap-1 max-w-full rounded-[var(--ct-radius-pill)] border bg-[var(--ct-bg-canvas)] pl-1 pr-1.5 py-0.5',
+          isDragging
+            ? 'border-dashed border-[var(--ct-accent)]'
+            : 'border-[var(--ct-border-hairline)]',
+        )}
+      >
+        <span
+          {...listeners}
+          {...attributes}
+          className="cursor-grab active:cursor-grabbing touch-none p-1 text-[var(--ct-text-muted)] hover:text-[var(--ct-accent)] shrink-0"
+        >
+          <UiIcon name="grip" size={13} />
+        </span>
+        <span
+          className="size-2.5 rounded-full shrink-0"
+          style={{ backgroundColor: normalizeCategoryColor(category.hex_color) }}
+        />
+        <button
+          type="button"
+          onClick={onRequestMove}
+          disabled={!onRequestMove}
+          aria-label={onRequestMove ? `${category.name} 보낼 캘린더 고르기` : undefined}
+          className="min-h-8 px-1 text-ct-control font-semibold text-[var(--ct-text-primary)] truncate disabled:cursor-default"
+        >
+          {category.name}
+        </button>
+        {isSaving && (
+          <RefreshCw className="size-3 shrink-0 animate-spin text-[var(--ct-text-muted)]" aria-label="저장 중" />
+        )}
+        {!onRequestMove && moveOptions.length > 1 && (
+          <select
+            value={currentContainerId}
+            aria-label={`${category.name} 캘린더 이동`}
+            onChange={(e) => onSelectMove(e.target.value)}
+            className="h-6 max-w-[88px] truncate rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1 text-ct-micro text-[var(--ct-text-secondary)]"
+          >
+            {moveOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.id === currentContainerId ? '이동…' : opt.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+    )
   }
   return (
     <div
@@ -3280,7 +3779,19 @@ function SortableCategory({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
-        {moveOptions.length > 1 && (
+        {onRequestMove && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onRequestMove}
+            aria-label={`${category.name} 보낼 캘린더 고르기`}
+            className="h-9 px-2.5 whitespace-nowrap shrink-0"
+          >
+            이동
+          </Button>
+        )}
+        {!onRequestMove && moveOptions.length > 1 && (
           <select
             value={currentContainerId}
             aria-label={`${category.name} 캘린더 이동`}
@@ -3295,6 +3806,7 @@ function SortableCategory({
           </select>
         )}
 
+        {!hidePrivacy && (
         <button
           type="button"
           onClick={() => onTogglePrivacy(!isPrivate)}
@@ -3322,6 +3834,7 @@ function SortableCategory({
           </>
         )}
       </button>
+        )}
       </div>
     </div>
   )
@@ -3354,7 +3867,7 @@ function TabButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'w-full flex items-center justify-center sm:justify-start gap-2 px-2.5 py-2 rounded-[var(--ct-radius-control)] border transition-colors text-ct-control whitespace-nowrap shrink-0',
+        'sm:w-full flex items-center justify-center sm:justify-start gap-2 px-2.5 py-2 rounded-[var(--ct-radius-control)] border transition-colors text-ct-control whitespace-nowrap shrink-0',
         active ? activeClasses : inactiveClasses,
       )}
     >
