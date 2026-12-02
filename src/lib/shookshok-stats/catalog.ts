@@ -80,6 +80,10 @@ export const SHOOKSHOK_TOOL_NAMES: Record<string, string> = Object.fromEntries(
   SHOOKSHOK_TOOL_CATALOG.map(t => [t.id, t.name]),
 );
 
+export const SHOOKSHOK_TOOL_BY_ID: ReadonlyMap<string, ShookshokToolMeta> = new Map(
+  SHOOKSHOK_TOOL_CATALOG.map(t => [t.id, t]),
+);
+
 export type ShookshokEventSpec = {
   name: string;
   category: ShookshokEventCategory;

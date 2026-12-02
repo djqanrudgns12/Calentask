@@ -18,6 +18,7 @@ import {
   FRESH_MS,
   OS_FILTERS,
   PERIODS,
+  isValidShookshokVersion,
   type ArchFilter,
   type ChannelFilter,
   type EnvFilter,
@@ -220,32 +221,11 @@ export function shookshokStatsWarmup(client: QueryClient, loadView: () => Promis
 const subscribeFocus = (cb: () => void) => focusManager.subscribe(cb);
 const subscribeOnline = (cb: () => void) => onlineManager.subscribe(cb);
 const signature = (d: ShookshokStatsData) =>
-  JSON.stringify([d.summary, d.daily, d.hourly, d.tools, d.versions, d.channels, d.errors, d.toolDetails, d.degraded]);
-
-function readInitialFiltersFromUrl() {
-  if (typeof window === 'undefined' || !window.location.pathname.startsWith('/shookshok-stats')) return;
-  const sp = new URLSearchParams(window.location.search);
-  const d = Number(sp.get('days'));
-  if (PERIODS.includes(d as Period)) prefs.days = d as Period;
-  const v = sp.get('version');
-  if (v && (v === 'all' || /^\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[a-zA-Z0-9.-]{1,20})?$/.test(v))) prefs.version = v;
-  const ch = sp.get('channel');
-  if (ch && CHANNELS.includes(ch as ChannelFilter)) prefs.channel = ch as ChannelFilter;
-  const o = sp.get('os');
-  if (o && OS_FILTERS.includes(o as OsFilter)) prefs.os = o as OsFilter;
-  const a = sp.get('arch');
-  if (a && ARCH_FILTERS.includes(a as ArchFilter)) prefs.arch = a as ArchFilter;
-  const env = sp.get('env');
-  if (env && ENV_FILTERS.includes(env as EnvFilter)) prefs.environment = env as EnvFilter;
-}
+  JSON.stringify([d.summary, d.daily, d.hourly, d.tools, d.versions, d.channels, d.errors, d.toolDetails, d.sections, d.degraded]);
 
 export function useShookshokStats() {
   const client = useQueryClient();
-  const initializedRef = useRef(false);
-  if (!initializedRef.current) {
-    initializedRef.current = true;
-    readInitialFiltersFromUrl();
-  }
+  const [urlReady, setUrlReady] = useState(false);
 
   const [days, setDaysState] = useState<Period>(prefs.days);
   const [version, setVersionState] = useState<string>(prefs.version);
@@ -260,9 +240,54 @@ export function useShookshokStats() {
   const visible = useSyncExternalStore(subscribeFocus, () => focusManager.isFocused(), () => true);
   const online = useSyncExternalStore(subscribeOnline, () => onlineManager.isOnline(), () => true);
 
-  // /shookshok-stats 단독 라우트에서는 필터 상태를 URL 쿼리에 동기화
+  // /shookshok-stats 단독 라우트에서는 SSR 일치 후 클라이언트 마운트 시 URL 쿼리를 1회 복원한다.
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.location.pathname.startsWith('/shookshok-stats')) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (typeof window !== 'undefined' && window.location.pathname.startsWith('/shookshok-stats')) {
+        const sp = new URLSearchParams(window.location.search);
+        const d = Number(sp.get('days'));
+        if (PERIODS.includes(d as Period)) {
+          prefs.days = d as Period;
+          setDaysState(d as Period);
+        }
+        const v = sp.get('version');
+        if (v && (v === 'all' || isValidShookshokVersion(v))) {
+          prefs.version = v;
+          setVersionState(v);
+        }
+        const ch = sp.get('channel');
+        if (ch && CHANNELS.includes(ch as ChannelFilter)) {
+          prefs.channel = ch as ChannelFilter;
+          setChannelState(ch as ChannelFilter);
+        }
+        const o = sp.get('os');
+        if (o && OS_FILTERS.includes(o as OsFilter)) {
+          prefs.os = o as OsFilter;
+          setOsState(o as OsFilter);
+        }
+        const a = sp.get('arch');
+        if (a && ARCH_FILTERS.includes(a as ArchFilter)) {
+          prefs.arch = a as ArchFilter;
+          setArchState(a as ArchFilter);
+        }
+        const env = sp.get('env');
+        if (env && ENV_FILTERS.includes(env as EnvFilter)) {
+          prefs.environment = env as EnvFilter;
+          setEnvironmentState(env as EnvFilter);
+        }
+      }
+      setUrlReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // /shookshok-stats 단독 라우트에서는 복원 완료 후 필터 상태를 URL 쿼리에 동기화
+  useEffect(() => {
+    if (!urlReady || typeof window === 'undefined' || !window.location.pathname.startsWith('/shookshok-stats')) return;
     const sp = new URLSearchParams(window.location.search);
     sp.set('days', String(days));
     if (version !== 'all') sp.set('version', version);
@@ -278,10 +303,11 @@ export function useShookshokStats() {
     const qs = sp.toString();
     const target = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
     window.history.replaceState(null, '', target);
-  }, [days, version, channel, os, arch, environment]);
+  }, [urlReady, days, version, channel, os, arch, environment]);
 
   const query = useQuery({
     ...shookshokStatsOptions(days, version, channel, os, arch, environment),
+    enabled: urlReady,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: automatic,
     refetchOnReconnect: automatic,
@@ -352,6 +378,7 @@ export function useShookshokStats() {
 
   const refresh = useCallback(() => runForceRefresh(), [runForceRefresh]);
   const retrySection = useCallback((section: OptionalSectionId) => runForceRefresh([section]), [runForceRefresh]);
+  const retrySections = useCallback((sections: OptionalSectionId[]) => runForceRefresh(sections), [runForceRefresh]);
 
   const prefetch = useCallback(
     (d: Period, v: string, c: ChannelFilter, o: OsFilter, a: ArchFilter, env: EnvFilter) => {
@@ -402,6 +429,7 @@ export function useShookshokStats() {
     query,
     refresh,
     retrySection,
+    retrySections,
     intent,
     refreshState,
     cooldownUntil,

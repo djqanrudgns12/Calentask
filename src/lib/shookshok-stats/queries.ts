@@ -67,6 +67,10 @@ export function buildShookshokQueries(
   const kstHour = `toHour(toTimeZone(timestamp, 'Asia/Seoul'))`;
   const where = `${base} AND ${current}${allFilterClause}`;
   const workflowEventList = WORKFLOW_EVENTS.map(e => `'${e}'`).join(', ');
+  const normChannelExpr = `if(${hogqlStr('channel', 'unknown')} = 'win-exe', 'win-nsis', ${hogqlStr('channel', 'unknown')})`;
+  const normArchExpr = `if(${hogqlStr('arch', 'unknown')} = 'x64', 'x86_64', ${hogqlStr('arch', 'unknown')})`;
+  const rawUpdateChannelExpr = `coalesce(nullIf(toString(properties.update_channel), ''), ${hogqlStr('channel', 'unknown')})`;
+  const normUpdateChannelExpr = `if(${rawUpdateChannelExpr} = 'win-exe', 'win-nsis', ${rawUpdateChannelExpr})`;
 
   const summary = `SELECT
     uniqExactIf(distinct_id, event = 'active_minute' AND ${current} AND ${kstDay} = '${bounds.through}'),
@@ -113,7 +117,7 @@ export function buildShookshokQueries(
     UNION ALL
     SELECT kind, item_key, cnt, idays FROM (
       SELECT 'ch' AS kind,
-        concat(${hogqlStr('channel', 'unknown')}, ':', ${hogqlStr('os', 'unknown')}, ':', ${hogqlStr('arch', 'unknown')}) AS item_key,
+        concat(${normChannelExpr}, ':', ${hogqlStr('os', 'unknown')}, ':', ${normArchExpr}) AS item_key,
         count() AS cnt,
         uniqExact(tuple(${kstDay}, distinct_id)) AS idays
         FROM events
@@ -222,7 +226,7 @@ export function buildShookshokQueries(
       event = 'record_recovered', concat('recovered:', ${hogqlStr('action', 'restore')}),
       event = 'update_action', concat(
         ${hogqlStr('action', 'check')}, ':',
-        coalesce(nullIf(toString(properties.update_channel), ''), ${hogqlStr('channel', 'unknown')}),
+        ${normUpdateChannelExpr},
         if(${hogqlStr('error_code', '')} != '', concat(':', ${hogqlStr('error_code', '')}), '')
       ),
       'other'
@@ -311,7 +315,7 @@ export function buildShookshokQueries(
         count() AS cnt,
         uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
         concat(
-          coalesce(nullIf(toString(properties.update_channel), ''), ${hogqlStr('channel', 'unknown')}),
+          ${normUpdateChannelExpr},
           ':',
           ${hogqlStr('error_code', '')}
         ) AS extra
@@ -369,7 +373,7 @@ export function buildShookshokQueries(
           toString(countIf(event = 'live_zoom_finished' AND ${hogqlBool('minimap_on')})), ',',
           toString(countIf(event = 'board_session_finished' AND ${hogqlBool('switched_templates')})), ',',
           toString(countIf(event = 'board_session_finished' AND ${hogqlBool('returned_to_screen')})), ',',
-          toString(round(avgIf(${hogqlNum('pages_count', 1)}, event = 'board_session_finished'), 1))
+          toString(if(countIf(event = 'board_session_finished') > 0, round(avgIf(${hogqlNum('pages_count', 1)}, event = 'board_session_finished'), 1), 0))
         ) AS extra
         FROM events
         WHERE ${where} AND event IN ('capture_completed', 'draw_session_finished', 'live_zoom_finished', 'board_session_finished')

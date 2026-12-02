@@ -24,6 +24,7 @@ import {
   ENV_FILTERS,
   OS_FILTERS,
   PERIODS,
+  isValidShookshokVersion,
   type ArchFilter,
   type ChannelFilter,
   type EnvFilter,
@@ -47,14 +48,13 @@ import { useShookshokStats } from './useShookshokStats';
 
 type TabId = 'overview' | 'tools' | 'ux' | 'release' | 'quality';
 
-const versionValid = (v: string) => /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v);
-
 export default function ShookshokStatsDashboard() {
   const state = useShookshokStats();
   const { data, query, days, version, channel, os, arch, environment, automatic, visible, online } = state;
 
   const [tab, setTab] = useState<TabId>('overview');
   const [selectedTool, setSelectedTool] = useState<string>('capture_region');
+  const [busyExport, setBusyExport] = useState(false);
 
   const s = data?.summary;
   const observed = !!s?.events;
@@ -65,7 +65,7 @@ export default function ShookshokStatsDashboard() {
 
   const versionKeys = data?.versions;
   const versions = useMemo(
-    () => [...new Set([...(versionKeys?.map(v => v.key).filter(versionValid) ?? []), ...(version !== 'all' ? [version] : [])])],
+    () => [...new Set([...(versionKeys?.map(v => v.key).filter(isValidShookshokVersion) ?? []), ...(version !== 'all' ? [version] : [])])],
     [versionKeys, version],
   );
 
@@ -100,12 +100,20 @@ export default function ShookshokStatsDashboard() {
           <button
             type="button"
             className={styles.button}
-            onClick={() => data && exportShookshokXlsx(data)}
-            disabled={!data || state.isPlaceholder}
+            onClick={async () => {
+              if (!data || busyExport) return;
+              setBusyExport(true);
+              try {
+                await exportShookshokXlsx(data);
+              } finally {
+                setBusyExport(false);
+              }
+            }}
+            disabled={!data || state.isPlaceholder || busyExport}
             title="전체 시트(요약·일별·시간대·도구·세부·버전·UX·커버리지) Excel 파일로 내보내기"
           >
             <Download size={15} />
-            Excel
+            {busyExport ? '생성 중…' : 'Excel'}
           </button>
           <button
             type="button"
@@ -308,7 +316,7 @@ export default function ShookshokStatsDashboard() {
           <button
             type="button"
             className={styles.button}
-            onClick={() => void state.retrySection(failedSections[0])}
+            onClick={() => void state.retrySections(failedSections)}
             disabled={query.isFetching}
           >
             <RefreshCw size={14} />

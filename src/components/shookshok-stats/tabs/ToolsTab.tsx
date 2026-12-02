@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 import { InspectorSplit } from '@/components/system';
 import {
   DETAIL_CATEGORY_LABELS,
+  SHOOKSHOK_TOOL_BY_ID,
   SHOOKSHOK_TOOL_CATALOG,
   formatShookshokDetailLabel,
 } from '@/lib/shookshok-stats/catalog';
-import type { OptionalSectionId, ShookshokStatsData } from '@/lib/shookshok-stats/model';
+import type { OptionalSectionId, ShookshokStatsData, ShookshokToolDetailRow } from '@/lib/shookshok-stats/model';
 import { Empty, Panel, SectionErrorState, ShookshokToolIcon, formatNum } from '../shared';
 import styles from '../ShookshokStats.module.css';
 
@@ -28,7 +29,7 @@ export function ToolsTab({
 
   const toolMap = useMemo(() => new Map(data.tools.map(t => [t.key, t])), [data.tools]);
   const maxMinutes = Math.max(1, ...data.tools.map(t => t.minutes));
-  const activeSpec = SHOOKSHOK_TOOL_CATALOG.find(t => t.id === selectedTool) ?? SHOOKSHOK_TOOL_CATALOG[0];
+  const activeSpec = SHOOKSHOK_TOOL_BY_ID.get(selectedTool) ?? SHOOKSHOK_TOOL_CATALOG[0];
   const activeStats = toolMap.get(activeSpec.id);
 
   const detailsForSelected = useMemo(() => {
@@ -46,15 +47,16 @@ export function ToolsTab({
     });
   }, [activeSpec, data.toolDetails]);
 
+  const { toolDetails } = data;
   const groupedAllDetails = useMemo(() => {
-    const groups = new Map<string, typeof data.toolDetails>();
-    for (const row of data.toolDetails) {
+    const groups = new Map<string, ShookshokToolDetailRow[]>();
+    for (const row of toolDetails) {
       const list = groups.get(row.category) ?? [];
       list.push(row);
       groups.set(row.category, list);
     }
     return [...groups.entries()];
-  }, [data.toolDetails]);
+  }, [toolDetails]);
 
   const cf = data.captureFunnel;
   const fa = data.featureAdoptions;
@@ -66,13 +68,13 @@ export function ToolsTab({
       <Panel title="12대 도구 사용 현황" subtitle="도구를 클릭하면 오른쪽 심층 패널에서 퍼널·세부 지표를 확인합니다.">
         <div className={styles.rankList}>
           {data.tools.map((t, i) => {
-            const spec = SHOOKSHOK_TOOL_CATALOG.find(item => item.id === t.key);
+            const spec = SHOOKSHOK_TOOL_BY_ID.get(t.key);
             const selected = activeSpec.id === t.key;
             return (
               <button
                 type="button"
                 key={t.key}
-                aria-selected={selected}
+                aria-pressed={selected}
                 className={`${styles.rank} ${styles.rankButton}`}
                 onClick={() => {
                   onSelectTool(t.key);

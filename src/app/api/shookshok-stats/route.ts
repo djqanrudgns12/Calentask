@@ -42,6 +42,7 @@ export async function POST(request: Request) {
       headers: {
         ...baseHeaders,
         'X-Stats-Degraded': data.degraded ? '1' : '0',
+        'X-Stats-Cache': data.revalidating ? 'swr' : data.cached ? 'hit' : 'miss',
         'Server-Timing': timing.join(', '),
       },
     });

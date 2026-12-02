@@ -18,7 +18,6 @@ import { SHOOKSHOK_TOOL_NAMES } from '@/lib/shookshok-stats/catalog';
 import type { OptionalSectionId, ShookshokDaily, ShookshokHourly, ShookshokStatsData } from '@/lib/shookshok-stats/model';
 import { AnimatedNumber } from '../../analytics-kit/AnimatedNumber';
 import {
-  Empty,
   Panel,
   SectionErrorState,
   ShookshokToolIcon,
@@ -155,6 +154,7 @@ export function OverviewTab({
 }) {
   const [chartView, setChartView] = useState<'auto' | 'hourly'>('auto');
   const [chartMetric, setChartMetric] = useState<'dau' | 'minutes' | 'sessions'>('dau');
+  const [hourlyMetric, setHourlyMetric] = useState<'minutes' | 'sessions' | 'installDays'>('minutes');
 
   const isHourlyMode = data.days === 1 || chartView === 'hourly';
   const today = data.daily.at(-1);
@@ -162,8 +162,12 @@ export function OverviewTab({
   const observed = s.events > 0;
   const maxToolMinutes = Math.max(1, ...data.tools.map(t => t.minutes));
   const peakHour = useMemo(
-    () => data.hourly.reduce((best, h) => (h.minutes > best.minutes ? h : best), data.hourly[0] ?? { hour: 0, minutes: 0 }),
-    [data.hourly],
+    () =>
+      data.hourly.reduce(
+        (best, h) => (h[hourlyMetric] > best[hourlyMetric] ? h : best),
+        data.hourly[0] ?? { hour: 0, minutes: 0, sessions: 0, installDays: 0 },
+      ),
+    [data.hourly, hourlyMetric],
   );
 
   return (
@@ -192,7 +196,7 @@ export function OverviewTab({
                   </button>
                 </div>
               )}
-              {!isHourlyMode && (
+              {!isHourlyMode ? (
                 <div className={styles.smallTabs}>
                   <button type="button" aria-pressed={chartMetric === 'dau'} onClick={() => setChartMetric('dau')}>
                     DAU
@@ -202,6 +206,22 @@ export function OverviewTab({
                   </button>
                   <button type="button" aria-pressed={chartMetric === 'sessions'} onClick={() => setChartMetric('sessions')}>
                     세션
+                  </button>
+                </div>
+              ) : (
+                <div className={styles.smallTabs}>
+                  <button type="button" aria-pressed={hourlyMetric === 'minutes'} onClick={() => setHourlyMetric('minutes')}>
+                    활동 분
+                  </button>
+                  <button type="button" aria-pressed={hourlyMetric === 'sessions'} onClick={() => setHourlyMetric('sessions')}>
+                    세션
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={hourlyMetric === 'installDays'}
+                    onClick={() => setHourlyMetric('installDays')}
+                  >
+                    설치·일
                   </button>
                 </div>
               )}
@@ -219,12 +239,14 @@ export function OverviewTab({
             <>
               <div className={styles.chartSummary}>
                 <strong>
-                  <AnimatedNumber value={peakHour.minutes} format={formatNum} />
-                  <small>분 (최고 {peakHour.hour}시대)</small>
+                  <AnimatedNumber value={peakHour[hourlyMetric]} format={formatNum} />
+                  <small>
+                    {hourlyMetric === 'minutes' ? '분' : hourlyMetric === 'sessions' ? '회' : '설치·일'} (최고 {peakHour.hour}시대)
+                  </small>
                 </strong>
                 <span className={styles.liveChip}>KST 시간대 집계</span>
               </div>
-              <HourlyPatternChart hourly={data.hourly} metric={chartMetric === 'sessions' ? 'sessions' : 'minutes'} />
+              <HourlyPatternChart hourly={data.hourly} metric={hourlyMetric} />
               <div className={styles.chartFooter}>
                 <span>{data.days === 1 ? '오늘(1일) 조회에서는 자동으로 시간대별 분포를 표시합니다.' : `선택 기간(${data.days}일) 합산 시간대 분포입니다.`}</span>
               </div>

@@ -5,6 +5,7 @@ import {
   STATS_OWNER_USERNAME,
   isAllowedStatsUser,
   canUserViewStatsWithLookup,
+  resolveStatsAccessWithLookup,
 } from './authCore';
 
 export { STATS_OWNER_USERNAME, isAllowedStatsUser };
@@ -46,6 +47,18 @@ export async function canUserViewShookshokStats(
 ): Promise<boolean> {
   return canUserViewStatsWithLookup(
     user,
+    resolveShookshokAllowedUserIds(),
+    (userId) => fetchUsername(supabase, userId),
+  );
+}
+
+export async function resolveStatsAccess(
+  supabase: SupabaseServerClient,
+  user: { id: string; email?: string | null } | null | undefined,
+): Promise<{ canViewTidyStats: boolean; canViewShookshokStats: boolean }> {
+  return resolveStatsAccessWithLookup(
+    user,
+    process.env.TIDY_STATS_ALLOWED_USER_IDS,
     resolveShookshokAllowedUserIds(),
     (userId) => fetchUsername(supabase, userId),
   );

@@ -7,6 +7,7 @@ import {
   STATS_OWNER_USERNAME,
   canUserViewStatsWithLookup,
   isAllowedStatsUser,
+  resolveStatsAccessWithLookup,
 } from '../src/lib/posthog-stats/authCore'
 
 const ROOT = path.resolve(__dirname, '..')
@@ -90,4 +91,39 @@ test('슉쇽 통계 페이지·API·셸 헤더는 독립 권한 가드 및 중�
   assert.match(clientSrc, /viewMode === ['"]shookshok_stats['"]/)
   assert.match(clientSrc, /canViewShookshokStats/)
   assert.doesNotMatch(dashSrc, /\.\.\/tidy-stats\//)
+})
+
+test('resolveStatsAccessWithLookup은 미허용 계정에 DB 조회 0회, 허용 계정은 1회만 조회한다', async () => {
+  let lookups = 0
+  const lookup = async () => {
+    lookups += 1
+    return { data: { username: 'rudgnswh12' }, error: null }
+  }
+
+  const denied = await resolveStatsAccessWithLookup(
+    { id: 'uid-regular', email: 'regular@example.com' },
+    'uid-owner',
+    'uid-owner',
+    lookup,
+  )
+  assert.deepEqual(denied, { canViewTidyStats: false, canViewShookshokStats: false })
+  assert.equal(lookups, 0)
+
+  const both = await resolveStatsAccessWithLookup(
+    { id: 'uid-owner', email: 'rudgnswh12@calentask.com' },
+    'uid-owner',
+    'uid-owner',
+    lookup,
+  )
+  assert.deepEqual(both, { canViewTidyStats: true, canViewShookshokStats: true })
+  assert.equal(lookups, 1)
+
+  const shookshokOnly = await resolveStatsAccessWithLookup(
+    { id: 'uid-shookshok', email: 'rudgnswh12@calentask.com' },
+    'uid-owner',
+    'uid-shookshok',
+    lookup,
+  )
+  assert.deepEqual(shookshokOnly, { canViewTidyStats: false, canViewShookshokStats: true })
+  assert.equal(lookups, 2)
 })

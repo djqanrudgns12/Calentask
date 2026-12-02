@@ -39,6 +39,9 @@ export type ArchFilter = typeof ARCH_FILTERS[number];
 export const ENV_FILTERS = ['production', 'test'] as const;
 export type EnvFilter = typeof ENV_FILTERS[number];
 
+export const isValidShookshokVersion = (version: string) =>
+  /^\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[a-zA-Z0-9.-]{1,20})?$/.test(version);
+
 export const OPTIONAL_SECTIONS = ['hourly', 'workflowDetails', 'uxAndRelease'] as const;
 export type OptionalSectionId = typeof OPTIONAL_SECTIONS[number];
 export type SectionId = 'core' | OptionalSectionId;
@@ -259,7 +262,7 @@ export function parseShookshokInput(value: unknown): ShookshokStatsInput {
   if (
     !PERIODS.includes(days as Period) ||
     typeof version !== 'string' ||
-    (version !== 'all' && !/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[a-zA-Z0-9.-]{1,20})?$/.test(version)) ||
+    (version !== 'all' && !isValidShookshokVersion(version)) ||
     !CHANNELS.includes(channel as ChannelFilter) ||
     !OS_FILTERS.includes(os as OsFilter) ||
     !ARCH_FILTERS.includes(arch as ArchFilter) ||
@@ -475,15 +478,24 @@ export function splitUxAndRelease(rows: unknown[][] | null) {
         shortcutActions.push({ event: extra || 'shortcut_changed', detail: itemKey, count: cnt, installDays: idays });
       } else if (kind === 'upd') {
         const idx = extra.indexOf(':');
-        const updateChannel = idx >= 0 ? extra.slice(0, idx) : extra;
+        const rawChannel = idx >= 0 ? extra.slice(0, idx) : extra;
+        const updateChannel = rawChannel === 'win-exe' ? 'win-nsis' : rawChannel || 'unknown';
         const errorCode = idx >= 0 ? extra.slice(idx + 1) : '';
-        updateActions.push({
-          action: itemKey,
-          updateChannel: updateChannel === 'win-exe' ? 'win-nsis' : updateChannel || 'unknown',
-          errorCode,
-          count: cnt,
-          installDays: idays,
-        });
+        const existing = updateActions.find(
+          u => u.action === itemKey && u.updateChannel === updateChannel && u.errorCode === errorCode,
+        );
+        if (existing) {
+          existing.count += cnt;
+          existing.installDays += idays;
+        } else {
+          updateActions.push({
+            action: itemKey,
+            updateChannel,
+            errorCode,
+            count: cnt,
+            installDays: idays,
+          });
+        }
       } else if (kind === 'upg') {
         versionUpgrades.push({
           prevVersion: extra || '(신규 설치)',

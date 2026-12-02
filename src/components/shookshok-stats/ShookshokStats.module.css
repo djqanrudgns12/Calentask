@@ -657,7 +657,7 @@
 .rankButton:hover {
   background: var(--ss-soft);
 }
-.rankButton[aria-selected="true"] {
+.rankButton[aria-pressed="true"] {
   background: var(--ss-accent-soft);
   border-color: color-mix(in srgb, var(--ss-accent) 30%, transparent);
 }

@@ -124,6 +124,11 @@ test('buildShookshokQueries는 6개 타입 안전 HogQL 쿼리를 생성하고 r
   assert.match(queries.workflowDetails, /arraySort\(JSONExtract/);
   assert.match(queries.workflowDetails, /capture_toast_action/);
   assert.match(queries.workflowDetails, /topmost_action/);
+  assert.match(queries.workflowDetails, /'win-exe', 'win-nsis'/);
+  assert.match(queries.breakdown, /'win-exe', 'win-nsis'/);
+  assert.match(queries.breakdown, /'x64', 'x86_64'/);
+  assert.match(queries.uxAndRelease, /'win-exe', 'win-nsis'/);
+  assert.match(queries.uxAndRelease, /countIf\(event = 'board_session_finished'\) > 0/);
   assert.match(queries.uxAndRelease, /onboarding_step/);
   assert.match(queries.uxAndRelease, /settings_action/);
 });
@@ -160,6 +165,8 @@ test('assembleShookshokStats는 5대 불변식·12대 도구·레거시 win-exe 
     ['onb', 'welcome', 3, 3, ''],
     ['onb', 'completed', 2, 2, ''],
     ['set', 'board.defaultTemplate', 4, 2, 'updated'],
+    ['upd', 'popup_shown', 3, 2, 'win-nsis:'],
+    ['upd', 'popup_shown', 2, 2, 'win-exe:'],
     ['upg', '1.8.4', 5, 4, '1.8.1'],
     ['cap_f', 'capture_started', 25, 9, ':plain'],
     ['cap_f', 'capture_completed', 19, 9, ':plain'],
@@ -191,6 +198,9 @@ test('assembleShookshokStats는 5대 불변식·12대 도구·레거시 win-exe 
   // win-exe 레거시가 win-nsis로 병합 합산됨
   const winNsis = data.channels.find(c => c.channel === 'win-nsis');
   assert.equal(winNsis?.minutes, 25);
+  assert.equal(data.updateActions.length, 1);
+  assert.equal(data.updateActions[0]?.updateChannel, 'win-nsis');
+  assert.equal(data.updateActions[0]?.count, 5);
   assert.equal(data.captureFunnel.started, 25);
   assert.equal(data.captureFunnel.completed, 19);
   assert.equal(data.eventCoverage.length, 36);
@@ -273,4 +283,36 @@ test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시
       err.diagnostic?.upstreamStatus === 400 &&
       err.diagnostic?.section === 'workflowDetails',
   );
+});
+
+test('computeConcurrency: 6 옵션은 6개 쿼리를 동시에 실행한다', async () => {
+  let active = 0;
+  let peak = 0;
+  const concurrentEngine = createPosthogStatsEngine<
+    ShookshokStatsInput,
+    ReturnType<typeof buildShookshokQueries>['queries'],
+    ReturnType<typeof buildShookshokQueries>['bounds'],
+    ShookshokStatsData,
+    typeof OPTIONAL_SECTIONS[number]
+  >({
+    computeConcurrency: 6,
+    buildQueries: buildShookshokQueries,
+    assemble: assembleShookshokStats,
+    optionalKeys: OPTIONAL_SECTIONS,
+    runSection: async (_cfg, _sql, refresh, _signal, section) => {
+      if (refresh === 'force_cache') return null;
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise(r => setTimeout(r, 20));
+      active -= 1;
+      if (section === 'daily') return { results: [], last_refresh: '2026-12-01T05:00:00Z' };
+      if (section === 'breakdown') return { results: [], last_refresh: '2026-12-01T05:00:00Z' };
+      if (section === 'hourly' || section === 'workflowDetails' || section === 'uxAndRelease') {
+        return { results: [], last_refresh: '2026-12-01T05:00:00Z' };
+      }
+      return { results: [[0, 0, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 0]], last_refresh: '2026-12-01T05:00:00Z' };
+    },
+  });
+  await concurrentEngine.getSnapshot({ key: 'k', project: '999999' }, parseShookshokInput({ days: 7, mode: 'force' }));
+  assert.equal(peak, 6);
 });

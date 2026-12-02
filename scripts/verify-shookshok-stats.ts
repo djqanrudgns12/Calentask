@@ -123,6 +123,7 @@ async function main() {
     assemble: assembleShookshokStats,
     optionalKeys: OPTIONAL_SECTIONS,
     staleIfError: true,
+    computeConcurrency: 6,
   });
   for (const days of [1, 7, 30, 90] as const) {
     const started = performance.now();

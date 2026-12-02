@@ -3,11 +3,9 @@
 import { useMemo } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { formatArchLabel, formatChannelLabel } from '@/lib/shookshok-stats/catalog';
-import type { OptionalSectionId, ShookshokStatsData } from '@/lib/shookshok-stats/model';
+import { isValidShookshokVersion, type OptionalSectionId, type ShookshokStatsData } from '@/lib/shookshok-stats/model';
 import { Empty, Panel, SectionErrorState, VersionStrip, formatNum } from '../shared';
 import styles from '../ShookshokStats.module.css';
-
-const versionValid = (v: string) => /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v);
 
 const UPDATE_STEP_LABELS: Record<string, string> = {
   popup_shown: '1. 업데이트 알림 표시',
@@ -63,7 +61,7 @@ export function ReleaseTab({
                     <td>{formatNum(v.installDays)}</td>
                     <td>{formatNum(v.minutes)}분</td>
                     <td>
-                      {versionValid(v.key) && (
+                      {isValidShookshokVersion(v.key) && (
                         <button type="button" className={styles.button} onClick={() => onSelectVersion(v.key)}>
                           필터
                           <ArrowUpRight size={14} />

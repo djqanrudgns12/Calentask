@@ -4,8 +4,10 @@ import { requireShookshokStatsUser as requireDedicatedShookshokUser } from '../p
 import { createPosthogStatsEngine, type Schedule } from '../posthog-stats/engine';
 import { runQuery, StatsError } from '../posthog-stats/transport';
 import {
+  FRESH_MS,
   OPTIONAL_SECTIONS,
   assembleShookshokStats,
+  periodBounds,
   type ShookshokStatsData,
   type ShookshokStatsInput,
 } from './model';
@@ -34,6 +36,7 @@ const engine = createPosthogStatsEngine<
   assemble: assembleShookshokStats,
   optionalKeys: OPTIONAL_SECTIONS,
   staleIfError: true,
+  computeConcurrency: 6,
 });
 
 function resolveConfig() {
@@ -58,6 +61,7 @@ const getCachedSnapshot = unstable_cache(
   async (
     project: string,
     days: ShookshokStatsInput['days'],
+    through: string,
     version: string,
     channel: ShookshokStatsInput['channel'],
     os: ShookshokStatsInput['os'],
@@ -75,7 +79,7 @@ const getCachedSnapshot = unstable_cache(
     }
     return snap;
   },
-  ['shookshok-stats-snapshot-v1'],
+  ['shookshok-stats-snapshot-v2'],
   { revalidate: 180, tags: [SHOOKSHOK_CACHE_TAG] },
 );
 
@@ -92,27 +96,34 @@ export async function getShookshokStats(input: ShookshokStatsInput, schedule?: S
     return usingFallbackKey ? { ...snap, usingFallbackKey } : snap;
   }
 
-  // L2 분산 캐시(Vercel Data Cache): swr/fresh 조회 시 멀티 인스턴스 간 3분 공유
-  if (!input.retrySections?.length) {
+  // L2 분산 캐시(Vercel Data Cache): 초기 swr 조회 시 멀티 인스턴스 간 3분 공유 (fresh 재조회는 직접 실행)
+  if (input.mode === 'swr' && !input.retrySections?.length) {
+    const { through } = periodBounds(input.days);
     try {
       const cached = await getCachedSnapshot(
         config.project,
         input.days,
+        through,
         input.version,
         input.channel,
         input.os,
         input.arch,
         input.environment,
       );
-      const ageMs = Math.max(0, Date.now() - Date.parse(cached.calculatedAt));
+      const nowMs = Date.now();
+      const calculatedMs = Date.parse(cached.calculatedAt);
+      const queriedMs = Date.parse(cached.queriedAt);
+      const ageMs = Number.isFinite(calculatedMs) ? Math.max(0, nowMs - calculatedMs) : cached.ageMs;
+      const wasL2Hit = Number.isFinite(queriedMs) && nowMs - queriedMs > 1_500;
       const snap: ShookshokStatsData = {
         ...cached,
         ageMs,
-        cached: true,
-        stale: ageMs >= 180_000,
+        cached: wasL2Hit || cached.cached,
+        stale: ageMs >= FRESH_MS,
       };
       return usingFallbackKey ? { ...snap, usingFallbackKey } : snap;
     } catch (err) {
+      if (err instanceof StatsError) throw err;
       if (err && typeof err === 'object' && 'snapshot' in err) {
         const snap = (err as { snapshot: ShookshokStatsData }).snapshot;
         return usingFallbackKey ? { ...snap, usingFallbackKey } : snap;

@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import {
   formatArchLabel,
   formatChannelLabel,
@@ -31,7 +30,8 @@ export function exportShookshokJson(data: ShookshokStatsData) {
   triggerDownload(blob, `Shookshok-스냅샷-${data.through}-${data.days}일-${data.environment}.json`);
 }
 
-export function exportShookshokXlsx(data: ShookshokStatsData) {
+export async function exportShookshokXlsx(data: ShookshokStatsData) {
+  const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
 
   const summaryRows = [

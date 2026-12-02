@@ -74,6 +74,7 @@ export function createPosthogStatsEngine<
   assemble,
   optionalKeys,
   staleIfError = false,
+  computeConcurrency = 3,
   now = Date.now,
   sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)),
   random = Math.random,
@@ -89,13 +90,14 @@ export function createPosthogStatsEngine<
   ) => TData;
   optionalKeys?: readonly TOptional[];
   staleIfError?: boolean;
+  computeConcurrency?: number;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
 }) {
   const cache = new Map<string, Entry>();
   const computing = new Map<string, Promise<Entry>>();
-  const computeLimit = pLimit(3);
+  const computeLimit = pLimit(Math.max(1, Math.min(8, Math.trunc(computeConcurrency))));
   const probeLimit = pLimit(6);
   const optionalSet = new Set<keyof TQueries>(optionalKeys ?? []);
   const invokeRun: SectionRunner =
