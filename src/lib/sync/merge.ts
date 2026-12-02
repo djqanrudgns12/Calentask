@@ -27,6 +27,8 @@ export interface MatchableLink {
   readOnly: boolean
   syncState: string
   writableCalendar?: boolean
+  /** R4: 꺼진 캘린더로 옮겨져(또는 위치가 애매해) 우리가 자동으로 연동을 멈춘 링크. 다시 보이면 재연결한다. */
+  movedOutOfScope?: boolean
 }
 
 export type SeriesMatchResult =
@@ -55,7 +57,10 @@ export function buildMatchIndexes(
           : link.remoteEventId
       currentLinkByRemoteId.set(normalizedRemoteId, link)
       currentLinkByActivityId.set(link.activityId, link)
-      activityIdsWithCurrentLink.add(link.activityId)
+      // 자동으로 멈춘 링크는 내용 지문으로도 다시 찾을 수 있게 지문 후보에 남긴다
+      if (!(link.syncState === 'detached' && link.movedOutOfScope)) {
+        activityIdsWithCurrentLink.add(link.activityId)
+      }
     }
     if (link.icalUid) {
       const list = linksByUid.get(link.icalUid) ?? []
@@ -125,6 +130,10 @@ export function matchRemoteSeries(
     for (const candidate of uidLinks) {
       if (!indexes.activityById.has(candidate.activityId)) continue
       const alreadyOnCurrent = indexes.currentLinkByActivityId.get(candidate.activityId)
+      if (alreadyOnCurrent?.syncState === 'detached' && alreadyOnCurrent.movedOutOfScope) {
+        // R4: 자동으로 멈췄던 일정이 동기화 중인 캘린더에 다시 나타남 → 재연결
+        return { kind: 'matched', activityId: candidate.activityId, via: 'ical_uid', link: alreadyOnCurrent }
+      }
       if (alreadyOnCurrent) {
         // R4(I-6): 기존 링크의 원격 위치가 이번 pull에서 사라졌다면 중복이 아니라 캘린더 간 이동이다
         const prevRemoteId =

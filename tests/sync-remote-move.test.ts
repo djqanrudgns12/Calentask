@@ -52,7 +52,8 @@ const CATEGORIES = [
 
 function makeLocal(
   categoryIds: string[],
-  componentHashes: Record<string, { hash: string }> = {}
+  componentHashes: Record<string, { hash: string }> = {},
+  linkOver: { syncState?: string; remoteEventId?: string; remoteCalendarKey?: string } = {}
 ): Map<string, RichLocalSeries> {
   const base = {
     activityId: 'act-1',
@@ -71,8 +72,8 @@ function makeLocal(
         deletedAt: null,
         linksByConn: {
           [CONN]: {
-            remoteEventId: OLD_HREF,
-            remoteCalendarKey: MY,
+            remoteEventId: linkOver.remoteEventId ?? OLD_HREF,
+            remoteCalendarKey: linkOver.remoteCalendarKey ?? MY,
             etag: null,
             icalUid: 'uid-1',
             // L = B 상태: 예전 코드라면 원격 404만으로 로컬이 삭제되는 조건
@@ -82,7 +83,7 @@ function makeLocal(
             componentHashes,
             preservedRecurrence: [],
             rawPayload: null,
-            syncState: 'synced',
+            syncState: linkOver.syncState ?? 'synced',
             isOrigin: false,
             readOnly: false,
           },
@@ -92,7 +93,19 @@ function makeLocal(
   ])
 }
 
-const LINKS = [
+const LINKS: Array<{
+  id: string
+  connectionId: string
+  provider: 'naver_caldav'
+  activityId: string
+  remoteCalendarKey: string
+  remoteEventId: string
+  icalUid: string | null
+  isOrigin: boolean
+  readOnly: boolean
+  syncState: string
+  movedOutOfScope?: boolean
+}> = [
   {
     id: 'lk-n',
     connectionId: CONN,
@@ -156,7 +169,10 @@ function plan(params: {
   categoryIds?: string[]
   pulledAll?: boolean
   componentHashes?: Record<string, { hash: string }>
+  linkOver?: { syncState?: string; remoteEventId?: string; remoteCalendarKey?: string }
+  links?: typeof LINKS
   relocatedRemoteIds?: Map<string, { calendarKey: string; remoteEventId: string }>
+  holdRemoteIds?: Set<string>
   deferDeleteRemoteIds?: Set<string>
 }) {
   return buildSyncApplyPlan({
@@ -166,10 +182,11 @@ function plan(params: {
     includeReminders: false,
     batch: params.batch,
     pulledAllActiveCalendars: params.pulledAll ?? true,
-    localSeriesMap: makeLocal(params.categoryIds ?? ['cat-my'], params.componentHashes),
-    allUserLinks: LINKS,
+    localSeriesMap: makeLocal(params.categoryIds ?? ['cat-my'], params.componentHashes, params.linkOver),
+    allUserLinks: params.links ?? LINKS,
     categories: CATEGORIES,
     relocatedRemoteIds: params.relocatedRemoteIds,
+    holdRemoteIds: params.holdRemoteIds,
     deferDeleteRemoteIds: params.deferDeleteRemoteIds,
   })
 }
@@ -354,4 +371,159 @@ test('ICS UID·태그 추출: 접힌 줄과 매개변수를 처리한다', () =>
   assert.equal(extractIcsUid(ics), 'calentask-abcdef@calentask')
   assert.equal(extractIcsCalentaskTag(ics), 'act-1')
   assert.equal(extractIcsUid('BEGIN:VCALENDAR\r\nEND:VCALENDAR'), null)
+})
+
+// ───────────── 남은 한계 보완 (2026-12-02) ─────────────
+
+function withUpsert(batch: PullBatch, calendarKey: string, series: CanonicalSeries): PullBatch {
+  batch.calendars.push({
+    calendarKey,
+    complete: true,
+    fullResync: false,
+    nextCursor: { syncToken: `tok-${calendarKey}` },
+    changes: [{ kind: 'upsert', calendarKey, series }],
+  })
+  return batch
+}
+
+test('보완: UID·태그가 모두 바뀐 이동도 같은 실행의 내용 지문으로 이동 판정한다(삭제 안 함)', () => {
+  const res = plan({
+    batch: withUpsert(deleteOnlyBatch(), WORK, movedSeries({ uid: 'naver-new-uid', calentaskTagId: null })),
+  })
+  assert.equal(hasSoftDelete(res.ops), false)
+  const [op] = upsertOps(res.ops)
+  assert.equal(op.activity.activity_id, 'act-1')
+  assert.equal(op.link?.remote_event_id, NEW_HREF)
+  assert.deepEqual(op.activity.category_ids, ['cat-work'])
+})
+
+test('보완: 같은 지문이 여럿이면 이동으로 확정하지 않고 삭제도 하지 않는다(연동만 멈춤)', () => {
+  const batch = withUpsert(deleteOnlyBatch(), WORK, movedSeries({ uid: 'x1', calentaskTagId: null }))
+  // 같은 제목·시각의 두 번째 로컬 일정이 같은 실행에서 함께 사라진 상황
+  const local = makeLocal(['cat-my'])
+  const base = local.get('act-1')!
+  local.set('act-2', {
+    ...base,
+    activityId: 'act-2',
+    linksByConn: {
+      [CONN]: { ...base.linksByConn![CONN], remoteEventId: `${MY}act-2.ics`, icalUid: 'uid-2' },
+    },
+  })
+  batch.calendars[0].changes.push({
+    kind: 'delete',
+    calendarKey: MY,
+    remoteEventId: `${MY}act-2.ics`,
+    evidence: 'sync-collection-404',
+  })
+  const res = buildSyncApplyPlan({
+    connectionId: CONN,
+    provider: 'naver_caldav',
+    settings: SETTINGS,
+    includeReminders: false,
+    batch,
+    pulledAllActiveCalendars: true,
+    localSeriesMap: local,
+    allUserLinks: [
+      ...LINKS,
+      { ...LINKS[0], id: 'lk-2', activityId: 'act-2', remoteEventId: `${MY}act-2.ics`, icalUid: 'uid-2' },
+    ],
+    categories: CATEGORIES,
+    newActivityIdFactory: () => 'act-new',
+  })
+  assert.equal(hasSoftDelete(res.ops), false)
+  const held = upsertOps(res.ops).filter((o) => o.link?.sync_state === 'detached')
+  assert.deepEqual(
+    held.map((o) => o.activity.activity_id).sort(),
+    ['act-1', 'act-2']
+  )
+})
+
+test('보완: 조회 결과 위치가 애매(hold)하면 삭제하지 않고 그 자리에서 연동만 멈춘다', () => {
+  const res = plan({ batch: deleteOnlyBatch(), holdRemoteIds: new Set([OLD_HREF]) })
+  assert.equal(hasSoftDelete(res.ops), false)
+  const [op] = upsertOps(res.ops)
+  assert.equal(op.link?.sync_state, 'detached')
+  assert.equal(op.link?.remote_event_id, OLD_HREF)
+  const hashes = op.link?.component_hashes as Record<string, { hash: string }>
+  assert.equal(hashes.__moved_out_of_scope?.hash, MY)
+})
+
+test('보완: 꺼진 캘린더로 옮겨 멈춘 일정에는 재연결 표식(원래 캘린더)을 남긴다', () => {
+  const res = plan({
+    batch: deleteOnlyBatch(),
+    relocatedRemoteIds: new Map([[OLD_HREF, { calendarKey: HIDDEN, remoteEventId: `${HIDDEN}x.ics` }]]),
+  })
+  const hashes = upsertOps(res.ops)[0].link?.component_hashes as Record<string, { hash: string }>
+  assert.equal(hashes.__moved_out_of_scope?.hash, MY)
+})
+
+test('보완: 그 캘린더를 켜서 다시 보이면 자동 재연결하고 카테고리를 그 캘린더에 맞춘다', () => {
+  const hiddenHref = `${HIDDEN}x.ics`
+  const batch: PullBatch = {
+    tombstoneSeen: false,
+    calendars: [
+      {
+        calendarKey: HIDDEN,
+        complete: true,
+        fullResync: true,
+        nextCursor: { syncToken: 'tok-hidden-1' },
+        changes: [
+          {
+            kind: 'upsert',
+            calendarKey: HIDDEN,
+            series: movedSeries({ remoteEventId: hiddenHref, remoteCalendarKey: HIDDEN }),
+          },
+        ],
+      },
+    ],
+  }
+  const res = plan({
+    batch,
+    categoryIds: ['cat-my', 'cat-free'],
+    componentHashes: { __moved_out_of_scope: { hash: MY } },
+    linkOver: { syncState: 'detached', remoteEventId: hiddenHref, remoteCalendarKey: HIDDEN },
+    links: [{ ...LINKS[0], remoteEventId: hiddenHref, remoteCalendarKey: HIDDEN, syncState: 'detached', movedOutOfScope: true }],
+  })
+  const [op] = upsertOps(res.ops)
+  assert.equal(op.link?.sync_state, 'synced')
+  // 라우트가 없는 캘린더에 머물도록 다른 캘린더로 보내는 카테고리(개인 → 내 캘린더)를 뺀다
+  assert.deepEqual(op.activity.category_ids, ['cat-free'])
+  const hashes = op.link?.component_hashes as Record<string, unknown>
+  assert.equal(hashes.__moved_out_of_scope, undefined)
+  assert.ok(
+    res.historyEntries.some((h) => (h.metadata as { kind?: string } | undefined)?.kind === 'remote_reattached')
+  )
+})
+
+test('보완: 앱에서 동기화 중인 캘린더로 다시 옮겨도(같은 UID, 새 주소) 자동 재연결한다', () => {
+  const backHref = `${WORK}back.ics`
+  const res = plan({
+    batch: withUpsert({ tombstoneSeen: false, calendars: [] }, WORK, movedSeries({ remoteEventId: backHref })),
+    componentHashes: { __moved_out_of_scope: { hash: MY } },
+    linkOver: { syncState: 'detached', remoteEventId: `${HIDDEN}x.ics`, remoteCalendarKey: HIDDEN },
+    links: [{ ...LINKS[0], remoteEventId: `${HIDDEN}x.ics`, remoteCalendarKey: HIDDEN, syncState: 'detached', movedOutOfScope: true }],
+  })
+  const [op] = upsertOps(res.ops)
+  assert.equal(op.link?.sync_state, 'synced')
+  assert.equal(op.link?.remote_event_id, backHref)
+  assert.deepEqual(op.activity.category_ids, ['cat-work'])
+})
+
+test('보완: 사용자가 직접 연동을 분리한 일정은 원격 변경도 원격 삭제도 반영하지 않는다', () => {
+  const userDetached = { syncState: 'detached' }
+  const changed: PullBatch = withUpsert(
+    { tombstoneSeen: false, calendars: [] },
+    MY,
+    movedSeries({ remoteEventId: OLD_HREF, remoteCalendarKey: MY, master: { ...MASTER, title: '원격에서 바뀐 제목' } })
+  )
+  const res1 = plan({
+    batch: changed,
+    linkOver: userDetached,
+    links: [{ ...LINKS[0], syncState: 'detached' }],
+  })
+  assert.equal(res1.ops.length, 0)
+
+  const res2 = plan({ batch: deleteOnlyBatch(), linkOver: userDetached, links: [{ ...LINKS[0], syncState: 'detached' }] })
+  assert.equal(hasSoftDelete(res2.ops), false)
+  assert.equal(res2.ops.length, 0)
 })

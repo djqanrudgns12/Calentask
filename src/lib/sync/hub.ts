@@ -140,6 +140,9 @@ export async function loadConnectionSyncSnapshot(
       readOnly: Boolean(l.read_only),
       syncState: String(l.sync_state),
       writableCalendar: connId === connection.id && rCalKey ? calWritableMap.get(rCalKey) : undefined,
+      movedOutOfScope:
+        String(l.sync_state) === 'detached' &&
+        Boolean((l.component_hashes as Record<string, unknown> | null)?.__moved_out_of_scope),
     })
 
     const mapForAct = linksByActivity.get(actId) ?? {}
@@ -452,6 +455,7 @@ export async function applyPullBatchToHub(params: {
   categories: LocalCategoryInfo[]
   includeLocation?: boolean
   relocatedRemoteIds?: Map<string, { calendarKey: string; remoteEventId: string }>
+  holdRemoteIds?: Set<string>
   deferDeleteRemoteIds?: Set<string>
 }): Promise<{ needFullConnectionPull: boolean; appliedCount: number; changedActivityIds: string[] }> {
   const { admin, connection, owner, generation, batch } = params
@@ -472,6 +476,7 @@ export async function applyPullBatchToHub(params: {
     categories: params.categories,
     importWindowSinceIso: todayKstMidnightIso(),
     relocatedRemoteIds: params.relocatedRemoteIds,
+    holdRemoteIds: params.holdRemoteIds,
     deferDeleteRemoteIds: params.deferDeleteRemoteIds,
   })
 

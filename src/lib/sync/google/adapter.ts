@@ -41,6 +41,7 @@ import {
   type PushResult,
   type PushTarget,
   type RemoteCalendar,
+  type RelocationTarget,
   type RemoteChange,
   type SyncContext,
 } from '@/lib/sync/types'
@@ -943,6 +944,68 @@ export class GoogleAdapter implements CalendarSyncAdapter {
       }
       return { ok: false, error: classifyGoogleError(err) }
     }
+  }
+
+  /**
+   * R4(I-6): 사라진 일정이 동기화하지 않는(ignore) 캘린더로 옮겨졌는지 찾는다.
+   * Google은 캘린더 간 이동(events.move)에도 이벤트 ID·iCalUID가 유지되므로 iCalUID로 정확히 찾고,
+   * 없으면 Calentask 태그(extendedProperties.private.calentask_id)로 찾는다. 같은 대상이 여러 캘린더에서
+   * 나오면 확정하지 않는다(ambiguous).
+   */
+  async locateEvents(
+    ctx: SyncContext,
+    targets: RelocationTarget[],
+    calendarKeys: string[]
+  ): Promise<{
+    found: Map<string, { calendarKey: string; remoteEventId: string }>
+    ambiguous: Set<string>
+    complete: boolean
+  }> {
+    const found = new Map<string, { calendarKey: string; remoteEventId: string }>()
+    const ambiguous = new Set<string>()
+    if (targets.length === 0 || calendarKeys.length === 0) return { found, ambiguous, complete: true }
+
+    const { calendar } = this.calendarClient(ctx)
+    let complete = true
+
+    const listLive = async (
+      params: calendar_v3.Params$Resource$Events$List
+    ): Promise<calendar_v3.Schema$Event[] | null> => {
+      try {
+        const res = await calendar.events.list({ ...params, showDeleted: false, maxResults: 5 })
+        return (res.data.items || []).filter((ev) => ev.status !== 'cancelled' && Boolean(ev.id))
+      } catch (err) {
+        const classified = classifyGoogleError(err)
+        if (classified.type === 'auth') {
+          throw Object.assign(new Error(classified.message), { code: 'AUTH_FAILED' })
+        }
+        const status = (err as { response?: { status?: number }; code?: number })?.response?.status
+        if (status === 404 || status === 410) return []
+        complete = false
+        return null
+      }
+    }
+
+    for (const t of targets) {
+      if (Date.now() > ctx.deadlineAt) {
+        complete = false
+        break
+      }
+      const hits: Array<{ calendarKey: string; remoteEventId: string }> = []
+      for (const calendarId of calendarKeys) {
+        let items = t.uid ? await listLive({ calendarId, iCalUID: t.uid }) : []
+        if (items && items.length === 0) {
+          items = await listLive({ calendarId, privateExtendedProperty: [`calentask_id=${t.activityId}`] })
+        }
+        for (const ev of items || []) {
+          hits.push({ calendarKey: calendarId, remoteEventId: String(ev.id) })
+        }
+      }
+      if (hits.length === 1) found.set(t.key, hits[0])
+      else if (hits.length > 1) ambiguous.add(t.key)
+    }
+
+    return { found, ambiguous, complete }
   }
 
   async teardown(ctx: SyncContext): Promise<void> {

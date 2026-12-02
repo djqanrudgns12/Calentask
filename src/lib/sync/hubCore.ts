@@ -1,3 +1,4 @@
+import { fingerprintKey } from '@/lib/google/correlation'
 import {
   buildMatchIndexes,
   evaluateOscillationBreaker,
@@ -409,6 +410,8 @@ export function buildSyncApplyPlan(params: {
   nowMs?: number
   /** R4: 삭제 증거가 난 원격 ID(정규화) → 동기화하지 않는 캘린더에서 찾은 새 위치 */
   relocatedRemoteIds?: Map<string, { calendarKey: string; remoteEventId: string }>
+  /** R4: 같은 내용의 일정이 여럿이라 위치를 확정할 수 없는 삭제 후보(삭제하지 않고 연동만 멈춤) */
+  holdRemoteIds?: Set<string>
   /** R4: 새 위치 조회를 끝내지 못한 삭제 후보(이번 실행에서는 삭제를 확정하지 않고 커서도 올리지 않음) */
   deferDeleteRemoteIds?: Set<string>
 }): HubMergePlanResult {
@@ -426,6 +429,7 @@ export function buildSyncApplyPlan(params: {
     categories,
     importWindowSinceIso,
     relocatedRemoteIds,
+    holdRemoteIds,
     deferDeleteRemoteIds,
   } = params
   const nowMs = params.nowMs ?? Date.now()
@@ -515,6 +519,18 @@ export function buildSyncApplyPlan(params: {
   // 쓰기 가능 캘린더(!series.readOnly)를 읽기 전용 사본보다 먼저 처리 (BUG-05)
   upsertItems.sort((a, b) => Number(a.series.readOnly) - Number(b.series.readOnly))
 
+  // R4: UID·태그를 모두 잃은 이동 대비 — 이번 pull의 삭제 후보를 내용 지문(제목+시작 시각)으로 색인한다.
+  // 새 위치 일정이 UID·태그로 안 맞아도 지문이 정확히 한 후보와 맞으면 이동으로 보고, 여럿과 맞으면 삭제를 보류한다.
+  const deleteFpIndex = new Map<string, string[]>()
+  for (const del of deleteCandidates) {
+    const fp = fingerprintKey(del.local.master.title, del.local.master.startTime)
+    const list = deleteFpIndex.get(fp) ?? []
+    if (!list.includes(del.activityId)) list.push(del.activityId)
+    deleteFpIndex.set(fp, list)
+  }
+  const fpMovedActivityIds = new Set<string>()
+  const ambiguousMoveFps = new Set<string>()
+
   const registerDynamicLink = (
     actId: string,
     series: CanonicalSeries,
@@ -562,12 +578,24 @@ export function buildSyncApplyPlan(params: {
   }
 
   for (const { cal, series } of upsertItems) {
-    const match = matchRemoteSeries(series, indexes, {
+    let match = matchRemoteSeries(series, indexes, {
       connectionId,
       provider,
       movedRemoteIdsWithTombstone,
       deletedRemoteIds,
     })
+    if (match.kind === 'unmatched' && deleteFpIndex.size > 0 && !series.readOnly) {
+      const fp = fingerprintKey(series.master.title, series.master.startTime)
+      const cands = (deleteFpIndex.get(fp) || []).filter(
+        (id) => !fpMovedActivityIds.has(id) && !upsertedActivityIds.has(id)
+      )
+      if (cands.length === 1) {
+        match = { kind: 'matched', activityId: cands[0], via: 'fingerprint' }
+        fpMovedActivityIds.add(cands[0])
+      } else if (cands.length > 1) {
+        ambiguousMoveFps.add(fp)
+      }
+    }
 
     if (match.kind === 'duplicate') {
       historyEntries.push({
@@ -699,6 +727,13 @@ export function buildSyncApplyPlan(params: {
     if (!existingLink) {
       registerDynamicLink(local.activityId, series, false)
     }
+
+    // 연동 분리: 사용자가 끊은 일정은 원격 변경을 반영하지 않는다(문구: "이 일정만 해당 캘린더와 연동을 끊었습니다").
+    // 우리가 '꺼진 캘린더로 이동·위치 불명'으로 자동으로 멈춘 일정은 동기화 중인 캘린더에 다시 보이면 재연결한다.
+    const autoDetachedMarker =
+      existingLink?.syncState === 'detached' ? existingLink.componentHashes?.__moved_out_of_scope : undefined
+    if (existingLink?.syncState === 'detached' && !autoDetachedMarker) continue
+    const reattaching = Boolean(autoDetachedMarker)
 
     const isPrivate = isRoutePrivateForCategories(local.categoryIds, settings)
     const projOpts: ProjectionOptions = {
@@ -900,10 +935,12 @@ export function buildSyncApplyPlan(params: {
     }
 
     // R4: 원격 앱에서 다른 캘린더로 옮겨졌으면 카테고리를 그 캘린더의 라우트에 맞춘다
-    const movedFromCalendarKey =
-      existingLink?.remoteCalendarKey &&
-      series.remoteCalendarKey &&
-      normCalKey(existingLink.remoteCalendarKey) !== normCalKey(series.remoteCalendarKey)
+    // 재연결이면 같은 캘린더에서 다시 보였더라도 그 캘린더의 라우트에 카테고리를 맞춘다(안 하면 다음 push가 되돌림)
+    const movedFromCalendarKey = reattaching
+      ? autoDetachedMarker?.hash || existingLink?.remoteCalendarKey || series.remoteCalendarKey
+      : existingLink?.remoteCalendarKey &&
+          series.remoteCalendarKey &&
+          normCalKey(existingLink.remoteCalendarKey) !== normCalKey(series.remoteCalendarKey)
         ? existingLink.remoteCalendarKey
         : null
     const movedCategoryIds =
@@ -1014,9 +1051,11 @@ export function buildSyncApplyPlan(params: {
         activityTitle: series.master.title || local.master.title,
         activityStartTime: series.master.startTime,
         calendarId: cal.calendarKey,
-        errorMessage: `원격 앱에서 다른 캘린더로 옮겨진 일정을 따라갔습니다(삭제하지 않음).${catNote}`,
+        errorMessage: reattaching
+          ? `연동이 멈췄던 일정이 동기화 중인 캘린더에 다시 보여 재연결했습니다.${catNote}`
+          : `원격 앱에서 다른 캘린더로 옮겨진 일정을 따라갔습니다(삭제하지 않음).${catNote}`,
         metadata: {
-          kind: 'remote_calendar_move',
+          kind: reattaching ? 'remote_reattached' : 'remote_calendar_move',
           fromCalendarKey: movedFromCalendarKey,
           addedCategoryIds: added,
           removedCategoryIds: removed,
@@ -1052,6 +1091,9 @@ export function buildSyncApplyPlan(params: {
 
     const existingLink = del.local.linksByConn?.[connectionId]
 
+    // 연동 분리된 일정은 원격 삭제도 반영하지 않는다
+    if (existingLink?.syncState === 'detached') continue
+
     // R4: 동기화하지 않는 캘린더로 옮겨졌으면 삭제하지 않고 연동만 멈춘다(링크는 새 위치로 갱신)
     const relocated = relocatedRemoteIds?.get(del.remoteEventId)
     if (relocated && existingLink) {
@@ -1070,14 +1112,18 @@ export function buildSyncApplyPlan(params: {
           base_hash:
             existingLink.baseHash ??
             (existingLink.baseSnapshot ? hashProjection(existingLink.baseSnapshot) : null),
-          component_hashes: existingLink.componentHashes,
+          // 다시 보이면 재연결하도록 자동 정지 표식(원래 캘린더)을 남긴다
+          component_hashes: {
+            ...existingLink.componentHashes,
+            __moved_out_of_scope: { hash: del.calendarKey },
+          },
           raw_payload: existingLink.rawPayload,
           preserved_recurrence: existingLink.preservedRecurrence,
           is_origin: existingLink.isOrigin,
           read_only: existingLink.readOnly,
           sync_state: 'detached',
           last_error:
-            '원격 앱에서 동기화하지 않는 캘린더로 옮겨져 이 연동을 멈췄습니다. 그 캘린더를 켜거나 일정을 다시 연결하세요.',
+            '원격 앱에서 동기화하지 않는 캘린더로 옮겨져 이 연동을 멈췄습니다. 그 캘린더를 켜면 자동으로 다시 연결합니다.',
           remote_apply_count: del.local.remoteApplyCountByConn?.[connectionId] ?? 0,
           remote_apply_window_at: del.local.remoteApplyWindowAtByConn?.[connectionId] ?? null,
         },
@@ -1092,6 +1138,53 @@ export function buildSyncApplyPlan(params: {
         errorMessage:
           '원격 앱에서 동기화하지 않는 캘린더로 옮겨진 일정입니다. 삭제하지 않고 연동만 멈췄습니다.',
         metadata: { kind: 'remote_moved_out_of_scope', fromCalendarKey: del.calendarKey },
+      })
+      continue
+    }
+
+    // R4: 같은 내용의 일정이 여럿이라 이동인지 확정할 수 없으면 삭제하지 않고 그 자리에서 연동만 멈춘다
+    const delFp = fingerprintKey(del.local.master.title, del.local.master.startTime)
+    if (existingLink && (holdRemoteIds?.has(del.remoteEventId) || ambiguousMoveFps.has(delFp))) {
+      ops.push({
+        kind: 'upsert_series',
+        activity: { mode: 'none', activity_id: del.activityId, fields: {} },
+        overrides: [],
+        exdates: { insert: [], delete: [] },
+        link: {
+          remote_calendar_key: existingLink.remoteCalendarKey,
+          remote_event_id: existingLink.remoteEventId,
+          ical_uid: existingLink.icalUid,
+          etag: null,
+          remote_updated_at: existingLink.remoteUpdatedAt,
+          base_snapshot: existingLink.baseSnapshot,
+          base_hash:
+            existingLink.baseHash ??
+            (existingLink.baseSnapshot ? hashProjection(existingLink.baseSnapshot) : null),
+          component_hashes: {
+            ...existingLink.componentHashes,
+            __moved_out_of_scope: { hash: del.calendarKey },
+          },
+          raw_payload: existingLink.rawPayload,
+          preserved_recurrence: existingLink.preservedRecurrence,
+          is_origin: existingLink.isOrigin,
+          read_only: existingLink.readOnly,
+          sync_state: 'detached',
+          last_error:
+            '원격에서 사라졌지만 같은 제목·시간의 일정이 다른 곳에 여럿 있어 삭제하지 않고 연동만 멈췄습니다. 확인 후 다시 연결하세요.',
+          remote_apply_count: del.local.remoteApplyCountByConn?.[connectionId] ?? 0,
+          remote_apply_window_at: del.local.remoteApplyWindowAtByConn?.[connectionId] ?? null,
+        },
+        pushBack: false,
+      })
+      historyEntries.push({
+        action: 'CONFLICT',
+        status: 'SKIPPED',
+        activityId: del.activityId,
+        activityTitle: del.local.master.title,
+        calendarId: del.calendarKey,
+        errorMessage:
+          '원격에서 사라졌지만 같은 내용의 일정이 여럿이라 이동인지 확정할 수 없어, 삭제하지 않고 연동만 멈췄습니다.',
+        metadata: { kind: 'remote_missing_ambiguous' },
       })
       continue
     }

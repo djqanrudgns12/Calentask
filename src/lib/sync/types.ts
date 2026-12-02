@@ -257,6 +257,18 @@ export interface LinkSnapshot {
   icalUid: string | null
 }
 
+/** R4: 사라진 일정의 새 위치 조회 대상 */
+export interface RelocationTarget {
+  /** 결과 Map의 키(호출부가 정함, 보통 활동 ID) */
+  key: string
+  uid: string | null
+  activityId: string
+  /** 내용 지문용(로컬 기준) */
+  title: string
+  startTime: string
+  isAllDay: boolean
+}
+
 export interface CalendarSyncAdapter {
   readonly provider: ProviderId
   listCalendars(ctx: SyncContext): Promise<RemoteCalendar[]>
@@ -271,11 +283,6 @@ export interface CalendarSyncAdapter {
   deleteActivity(ctx: SyncContext, link: LinkSnapshot): Promise<DeleteResult>
   teardown(ctx: SyncContext): Promise<void>
   /**
-   * R4(I-6): 동기화하지 않는(읽지 않는) 캘린더에서 UID를 찾아 일정의 새 위치를 돌려준다.
-   * 원격 앱에서 일정을 다른 캘린더로 옮긴 것을 삭제로 오인하지 않기 위한 조회.
-   * complete=false면 일부 캘린더를 일시 오류로 확인하지 못했다는 뜻(호출부는 삭제 확정을 미룬다).
-   */
-  /**
    * R5(I-7): 캘린더 이동 후 지우지 못한 원래 위치의 사본을 정리한다.
    * 같은 일정(UID 또는 X-CALENTASK-ID 일치)일 때만 지우고, 현재 위치·다른 일정은 건드리지 않는다.
    * 'done' = 정리 완료(또는 정리할 필요 없음), 'retry' = 일시 오류로 다음에 다시 시도.
@@ -284,12 +291,21 @@ export interface CalendarSyncAdapter {
     ctx: SyncContext,
     params: { href: string; icalUid: string | null; activityId: string; currentHref: string | null }
   ): Promise<'done' | 'retry'>
-  locateUids?(
+  /**
+   * R4(I-6): 동기화하지 않는(읽지 않는) 캘린더에서 사라진 일정의 새 위치를 찾는다.
+   * 원격 앱에서 일정을 다른 캘린더로 옮긴 것을 삭제로 오인하지 않기 위한 조회.
+   * 대상마다 UID → X-CALENTASK-ID(태그) → 내용 지문(제목+시작 시각) 순으로 찾는다.
+   * - found: 대상 key → 새 위치(유일하게 찾았을 때만)
+   * - ambiguous: 지문이 여러 일정과 겹쳐 확정할 수 없는 대상 key(호출부는 삭제하지 않고 연동만 멈춘다)
+   * - complete=false: 일부 캘린더를 일시 오류로 확인하지 못함(호출부는 삭제 확정을 미룬다)
+   */
+  locateEvents?(
     ctx: SyncContext,
-    uids: string[],
+    targets: RelocationTarget[],
     calendarKeys: string[]
   ): Promise<{
     found: Map<string, { calendarKey: string; remoteEventId: string }>
+    ambiguous: Set<string>
     complete: boolean
   }>
 }

@@ -800,8 +800,9 @@ function AdvancedSyncSettingsModalInner({
     const currentlyActive = cal.syncRole !== 'ignore'
     let nextRole: SyncRole
 
-    if (activeProvider === 'naver_caldav' && cal.isWritable) {
-      // R6: 쓰기 가능한 네이버 캘린더는 켜면 양방향(write), 끄면 ignore. 예전 import(읽기 전용)는 양방향으로 올린다.
+    if (cal.isWritable) {
+      // R6: 쓰기 가능한 캘린더(Google·Naver)는 켜면 양방향(write), 끄면 ignore. 예전 import(읽기 전용)는 양방향으로 올린다.
+      // Google 생일·부재중 같은 시스템 일정은 pull이 건너뛰므로 양방향으로 켜도 되밀기 실패가 없다.
       if (cal.syncRole === 'write') {
         const routedHere = (settings.routes || []).some((r) => r.calendarKey === cal.id)
         if (routedHere) {
@@ -1871,14 +1872,13 @@ function AdvancedSyncSettingsModalInner({
                         {useV2ForActive ? (
                           <>
                             <p className="text-ct-meta text-[var(--ct-text-muted)] leading-relaxed">
-                              {activeProvider === 'naver_caldav'
-                                ? '켜면 Calentask와 이 캘린더가 서로 반영됩니다(양방향). 기본 쓰기 캘린더와 카테고리를 배정한 캘린더는 자동으로 켜집니다.'
-                                : 'Calentask가 변경 사항을 가져올 외부 캘린더를 선택합니다. 기본 쓰기 캘린더는 자동으로 동기화에 포함됩니다.'}
+                              켜면 Calentask와 이 캘린더가 서로 반영됩니다(양방향). 쓰기 권한이 없는 구독
+                              캘린더는 가져오기만 합니다. 기본 쓰기 캘린더와 카테고리를 배정한 캘린더는 자동으로
+                              켜집니다.
                             </p>
                             <div className="grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto pr-1">
                               {localCalendarList.map((cal) => {
-                                const naverTwoWay =
-                                  activeProvider === 'naver_caldav' && cal.isWritable
+                                const naverTwoWay = cal.isWritable
                                 const enabled = naverTwoWay
                                   ? cal.syncRole === 'write'
                                   : cal.syncRole !== 'ignore'

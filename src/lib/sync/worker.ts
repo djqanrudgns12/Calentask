@@ -45,28 +45,40 @@ import {
   type LinkState,
   type PushError,
   type PushTarget,
+  type RelocationTarget,
   type SyncContext,
   type SyncLogger,
   type SyncRoute,
 } from './types'
 
+/** R4: 실행당 새 위치를 조회할 삭제 후보 상한(나머지는 삭제를 미루고 다음 실행에서 이어서 조회) */
+const RELOCATION_PROBE_LIMIT = 20
+
 /**
- * R4(I-6): 삭제 증거가 난 일정이 동기화하지 않는(ignore) 캘린더로 옮겨졌는지 원격에서 찾는다.
- * 같은 pull에 새 위치가 이미 보이는 일정(UID 일치)은 허브가 이동으로 처리하므로 조회하지 않는다.
+ * R4(I-6): 삭제 증거가 난 일정이 동기화하지 않는(ignore) 캘린더로 옮겨졌는지 원격에서 찾는다(Google·Naver 공통).
+ * 같은 pull에 새 위치가 이미 보이는 일정(UID·태그 일치)은 허브가 이동으로 처리하므로 조회하지 않는다.
+ * - 찾음 → relocated(연동만 멈추고 링크를 새 위치로)
+ * - 같은 지문이 여럿 → hold(삭제하지 않고 연동만 멈춤)
+ * - 조회 미완료·상한 초과 → defer(이번에는 삭제하지 않고 다음 실행에서 다시 판정)
  */
 async function probeRelocatedDeletes(
   adapter: CalendarSyncAdapter,
   ctx: SyncContext,
   batch: PullBatch,
   calendars: CalendarCursorState[],
-  allUserLinks: Array<{ connectionId: string; provider: string; activityId: string; remoteEventId: string; icalUid: string | null }>
+  allUserLinks: Array<{ connectionId: string; provider: string; activityId: string; remoteEventId: string; icalUid: string | null }>,
+  localSeriesMap: Map<string, { master: { title: string; startTime: string; isAllDay: boolean } }>
 ): Promise<{
   relocatedRemoteIds?: Map<string, { calendarKey: string; remoteEventId: string }>
+  holdRemoteIds?: Set<string>
   deferDeleteRemoteIds?: Set<string>
 }> {
-  if (!adapter.locateUids || ctx.connection.provider !== 'naver_caldav') return {}
+  if (!adapter.locateEvents) return {}
+  const provider = ctx.connection.provider
+  const norm = (id: string) => (provider === 'naver_caldav' ? canonicalizeCalDavHref(id) : id)
 
-  const searchKeys = calendars.filter((c) => c.syncRole === 'ignore').map((c) => c.remoteKey)
+  // 동기화하지 않는 쓰기 가능 캘린더만 찾는다(사용자는 쓸 수 있는 캘린더로만 옮길 수 있음)
+  const searchKeys = calendars.filter((c) => c.syncRole === 'ignore' && c.isWritable).map((c) => c.remoteKey)
   if (searchKeys.length === 0) return {}
 
   const upsertUids = new Set<string>()
@@ -79,47 +91,64 @@ async function probeRelocatedDeletes(
     }
   }
 
-  const linkByHref = new Map<string, (typeof allUserLinks)[number]>()
+  const linkByRemoteId = new Map<string, (typeof allUserLinks)[number]>()
   for (const l of allUserLinks) {
     if (l.connectionId !== ctx.connection.id) continue
-    linkByHref.set(canonicalizeCalDavHref(l.remoteEventId), l)
+    linkByRemoteId.set(norm(l.remoteEventId), l)
   }
 
-  const pending: Array<{ href: string; uid: string | null; activityId: string }> = []
+  const pending: Array<{ remoteId: string; target: RelocationTarget }> = []
   for (const cal of batch.calendars) {
     for (const ch of cal.changes) {
       if (ch.kind !== 'delete') continue
-      const href = canonicalizeCalDavHref(ch.remoteEventId)
-      const link = linkByHref.get(href)
+      const remoteId = norm(ch.remoteEventId)
+      const link = linkByRemoteId.get(remoteId)
       if (!link) continue
       if (link.icalUid && upsertUids.has(link.icalUid)) continue
       if (upsertTags.has(link.activityId)) continue
-      pending.push({ href, uid: link.icalUid, activityId: link.activityId })
+      const local = localSeriesMap.get(link.activityId)
+      if (!local) continue
+      pending.push({
+        remoteId,
+        target: {
+          key: link.activityId,
+          uid: link.icalUid,
+          activityId: link.activityId,
+          title: local.master.title,
+          startTime: local.master.startTime,
+          isAllDay: local.master.isAllDay,
+        },
+      })
     }
   }
   if (pending.length === 0) return {}
 
-  const lookupKeys = [
-    ...new Set(pending.flatMap((p) => [p.uid, `tag:${p.activityId}`].filter((v): v is string => Boolean(v)))),
-  ]
-  const res = await adapter.locateUids(ctx, lookupKeys, searchKeys)
+  const probing = pending.slice(0, RELOCATION_PROBE_LIMIT)
+  const overflow = pending.slice(RELOCATION_PROBE_LIMIT)
+  const res = await adapter.locateEvents(
+    ctx,
+    probing.map((p) => p.target),
+    searchKeys
+  )
 
   const relocated = new Map<string, { calendarKey: string; remoteEventId: string }>()
-  for (const p of pending) {
-    const hit = (p.uid ? res.found.get(p.uid) : undefined) ?? res.found.get(`tag:${p.activityId}`)
-    if (hit) relocated.set(p.href, hit)
+  const hold = new Set<string>()
+  const defer = new Set<string>(overflow.map((p) => p.remoteId))
+  for (const p of probing) {
+    const hit = res.found.get(p.target.key)
+    if (hit) relocated.set(p.remoteId, hit)
+    else if (res.ambiguous.has(p.target.key)) hold.add(p.remoteId)
+    else if (!res.complete) defer.add(p.remoteId)
   }
-  const deferred = res.complete
-    ? undefined
-    : new Set(pending.filter((p) => !relocated.has(p.href)).map((p) => p.href))
 
-  if (relocated.size > 0) {
-    ctx.log.info('원격 캘린더 간 이동 감지(동기화하지 않는 캘린더)', { count: relocated.size })
+  if (relocated.size > 0) ctx.log.info('원격 캘린더 간 이동 감지(동기화하지 않는 캘린더)', { count: relocated.size })
+  if (hold.size > 0) ctx.log.warn('같은 내용의 일정이 여럿이라 삭제하지 않고 연동만 멈춤', { count: hold.size })
+  if (defer.size > 0) ctx.log.warn('이동 여부를 확인하지 못해 삭제 확정을 미룸', { count: defer.size })
+  return {
+    relocatedRemoteIds: relocated,
+    holdRemoteIds: hold.size > 0 ? hold : undefined,
+    deferDeleteRemoteIds: defer.size > 0 ? defer : undefined,
   }
-  if (deferred && deferred.size > 0) {
-    ctx.log.warn('이동 여부를 확인하지 못해 삭제 확정을 미룸', { count: deferred.size })
-  }
-  return { relocatedRemoteIds: relocated, deferDeleteRemoteIds: deferred }
 }
 
 /** R5(I-7): 실행당 정리할 이동 잔여 사본 상한 */
@@ -495,13 +524,14 @@ export async function runConnectionSync(
 
     // R20: 네이버는 변경 알림(웹훅)이 없으므로, 쓰기 직후 킥이 아닌 실행에서 캘린더 목록을 다시 읽어
     // 네이버 앱에서 새로 만들거나 지운 캘린더를 반영한다. 실패해도 동기화는 계속한다.
-    if (connection.provider === 'naver_caldav' && reason !== 'write') {
+    // Google은 웹훅이 이벤트 변경만 알려 주므로, 웹훅·쓰기 직후 킥을 뺀 실행(새로고침·포커스·크론·잡)에서 목록을 확인한다
+    if (reason !== 'write' && (connection.provider === 'naver_caldav' || reason !== 'webhook')) {
       try {
         const remoteCals = (await adapter.listCalendars(ctx)).filter((c) => c.supportsVevent)
         if (remoteCals.length > 0) {
           const reg = await syncConnectionCalendarRegistry(admin, ctx.connection, remoteCals)
           if (reg.added.length > 0 || reg.removed.length > 0) {
-            log.info('네이버 캘린더 목록 변경 반영', {
+            log.info('캘린더 목록 변경 반영', {
               added: reg.added.length,
               removed: reg.removed.length,
             })
@@ -543,7 +573,8 @@ export async function runConnectionSync(
           ctx,
           batch,
           snapshot.calendars,
-          snapshot.allUserLinks
+          snapshot.allUserLinks,
+          snapshot.localSeriesMap
         )
         let planRes = await applyPullBatchToHub({
           admin,
@@ -567,7 +598,8 @@ export async function runConnectionSync(
             ctx,
             batch,
             snapshot.calendars,
-            snapshot.allUserLinks
+            snapshot.allUserLinks,
+            snapshot.localSeriesMap
           )
           planRes = await applyPullBatchToHub({
             admin,

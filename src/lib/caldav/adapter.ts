@@ -21,9 +21,11 @@ import {
   type PushResult,
   type PushTarget,
   type RemoteCalendar,
+  type RelocationTarget,
   type RemoteChange,
   type SyncContext,
 } from '@/lib/sync/types'
+import { fingerprintKey } from '@/lib/google/correlation'
 import { CalDavClient } from './client'
 import { classifyCalDavHttpError } from './clientErrors'
 import { discoverNaverCalendars } from './discovery'
@@ -758,23 +760,52 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
     return this.cleanupStaleCopyWithClient(this.clientFor(ctx), params)
   }
 
-  async locateUids(
+  async locateEvents(
     ctx: SyncContext,
-    uids: string[],
+    targets: RelocationTarget[],
     calendarKeys: string[]
   ): Promise<{
     found: Map<string, { calendarKey: string; remoteEventId: string }>
+    ambiguous: Set<string>
     complete: boolean
   }> {
     const found = new Map<string, { calendarKey: string; remoteEventId: string }>()
-    const want = new Set(uids.filter(Boolean))
-    if (want.size === 0 || calendarKeys.length === 0) return { found, complete: true }
+    const ambiguous = new Set<string>()
+    if (targets.length === 0 || calendarKeys.length === 0) return { found, ambiguous, complete: true }
 
     const client = this.clientFor(ctx)
     let complete = true
+    const byUid = new Map<string, RelocationTarget>()
+    const byTag = new Map<string, RelocationTarget>()
+    for (const t of targets) {
+      if (t.uid) byUid.set(t.uid, t)
+      byTag.set(t.activityId, t)
+    }
 
-    // UID만 부분 조회(RFC 4791 §9.6). 서버가 부분 조회를 거부하면 전체 calendar-data로 한 번 더 묻는다.
-    const buildXml = (partial: boolean) => `<?xml version="1.0" encoding="utf-8"?>
+    const report = async (
+      calHref: string,
+      xml: string
+    ): Promise<{ status: number; body: string } | null> => {
+      try {
+        const res = await client.request('REPORT', calHref, {
+          headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
+          body: xml,
+          timeoutMs: 20_000,
+        })
+        if (res.status === 401) {
+          throw Object.assign(new Error('네이버 인증 실패 (401)'), { code: 'AUTH_FAILED' })
+        }
+        if (res.status === 429 || res.status >= 500) complete = false
+        return res
+      } catch (err) {
+        if ((err as { code?: string })?.code === 'AUTH_FAILED') throw err
+        complete = false
+        return null
+      }
+    }
+
+    // ── 1단계: UID·X-CALENTASK-ID 두 속성만 부분 조회(RFC 4791 §9.6). 서버가 거부하면 전체 calendar-data로 한 번 더 ──
+    const idQueryXml = (partial: boolean) => `<?xml version="1.0" encoding="utf-8"?>
 <C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
   <D:prop>
     <D:getetag/>
@@ -792,55 +823,89 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
 </C:calendar-query>`
 
     for (const key of calendarKeys) {
-      if (found.size >= want.size) break
+      if (found.size >= targets.length) break
       if (Date.now() > ctx.deadlineAt) {
         complete = false
         break
       }
       const calHref = ensureTrailingSlash(key)
-      let res: Awaited<ReturnType<CalDavClient['request']>> | null = null
-      try {
-        for (const partial of [true, false]) {
-          res = await client.request('REPORT', calHref, {
-            headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
-            body: buildXml(partial),
-            timeoutMs: 20_000,
-          })
-          // 4xx(부분 조회 미지원 등)면 전체 조회로 재시도, 그 외에는 결과를 그대로 쓴다
-          if (!(partial && res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 404 && res.status !== 410)) break
-        }
-      } catch {
-        complete = false
-        continue
+      let res = await report(calHref, idQueryXml(true))
+      if (res && res.status >= 400 && res.status < 500 && res.status !== 404 && res.status !== 410) {
+        res = await report(calHref, idQueryXml(false))
       }
-      if (!res) continue
-      if (res.status === 401) {
-        throw Object.assign(new Error('네이버 인증 실패 (401)'), { code: 'AUTH_FAILED' })
-      }
-      if (res.status === 404 || res.status === 410) continue
-      if (res.status === 429 || res.status >= 500) {
-        complete = false
-        continue
-      }
-      // 그 밖의 4xx: 이 캘린더는 조회할 수 없으므로 "여기에는 없음"으로 본다(기존 동작과 같음)
-      if (res.status !== 207) continue
+      if (!res || res.status !== 207) continue
 
-      const parsed = parseMultistatusXml(res.body)
-      for (const r of parsed.responses) {
+      for (const r of parseMultistatusXml(res.body).responses) {
         if (!r.calendarData || !r.href) continue
         const location = {
           calendarKey: canonicalizeCalDavHref(calHref),
           remoteEventId: canonicalizeCalDavHref(r.href),
         }
         const uid = extractIcsUid(r.calendarData)
-        if (uid && want.has(uid) && !found.has(uid)) found.set(uid, location)
-        // 호출부는 `tag:<활동 ID>` 키로 X-CALENTASK-ID 일치도 요청할 수 있다(이동 시 UID가 바뀌는 서버 대비)
         const tag = extractIcsCalentaskTag(r.calendarData)
-        if (tag && want.has(`tag:${tag}`) && !found.has(`tag:${tag}`)) found.set(`tag:${tag}`, location)
+        const target = (uid && byUid.get(uid)) || (tag && byTag.get(tag)) || null
+        if (target && !found.has(target.key)) found.set(target.key, location)
       }
     }
 
-    return { found, complete }
+    // ── 2단계: UID·태그를 모두 잃은 이동 대비 — 남은 대상만 시작 시각 앞뒤 하루를 읽어 내용 지문으로 찾는다 ──
+    // 지문이 여러 일정과 겹치면 확정하지 않고 ambiguous로 돌려 호출부가 삭제 대신 연동만 멈추게 한다.
+    const remaining = targets.filter((t) => !found.has(t.key) && t.startTime)
+    for (const t of remaining) {
+      if (Date.now() > ctx.deadlineAt) {
+        complete = false
+        break
+      }
+      const startMs = Date.parse(t.startTime)
+      if (Number.isNaN(startMs)) continue
+      const want = fingerprintKey(t.title, t.startTime)
+      const from = formatCompactUtcIso(new Date(startMs - 24 * 60 * 60 * 1000))
+      const to = formatCompactUtcIso(new Date(startMs + 24 * 60 * 60 * 1000))
+      const rangeXml = `<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop>
+    <D:getetag/>
+    <C:calendar-data/>
+  </D:prop>
+  <C:filter>
+    <C:comp-filter name="VCALENDAR">
+      <C:comp-filter name="VEVENT">
+        <C:time-range start="${from}" end="${to}"/>
+      </C:comp-filter>
+    </C:comp-filter>
+  </C:filter>
+</C:calendar-query>`
+      const hits: Array<{ calendarKey: string; remoteEventId: string }> = []
+      for (const key of calendarKeys) {
+        const calHref = ensureTrailingSlash(key)
+        const res = await report(calHref, rangeXml)
+        if (!res || res.status !== 207) continue
+        for (const r of parseMultistatusXml(res.body).responses) {
+          if (!r.calendarData || !r.href) continue
+          let bundle: CanonicalSeries | null = null
+          try {
+            bundle = parseIcsBundle(r.calendarData, {
+              remoteEventId: canonicalizeCalDavHref(r.href),
+              remoteCalendarKey: canonicalizeCalDavHref(calHref),
+              readOnly: false,
+            })
+          } catch {
+            bundle = null
+          }
+          if (!bundle) continue
+          if (fingerprintKey(bundle.master.title, bundle.master.startTime) === want) {
+            hits.push({
+              calendarKey: canonicalizeCalDavHref(calHref),
+              remoteEventId: canonicalizeCalDavHref(r.href),
+            })
+          }
+        }
+      }
+      if (hits.length === 1) found.set(t.key, hits[0])
+      else if (hits.length > 1) ambiguous.add(t.key)
+    }
+
+    return { found, ambiguous, complete }
   }
 
   async teardown(_ctx: SyncContext): Promise<void> {

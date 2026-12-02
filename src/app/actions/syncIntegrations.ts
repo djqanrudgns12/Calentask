@@ -46,6 +46,7 @@ import {
 } from '@/lib/sync/types'
 import {
   disconnectV2Connection,
+  ensureGoogleWatchChannelsForConnection,
   kickUserConnections,
   previewRouteMigrationForConnection,
   runConnectionSync,
@@ -751,8 +752,10 @@ export async function updateConnectionSettingsV2Action(
       }).catch(() => {})
     })
   } else if (conn.provider === 'google' && conn.status === 'active') {
-    // Google v2면 새 수신 캘린더 watch 채널 갱신
+    // Google v2면 새로 켠 캘린더의 watch 채널을 먼저 만들고 다시 읽는다
+    const activatedKeys = [...activatedCalendarKeys]
     after(async () => {
+      await ensureWatchForActivatedGoogleCalendars(admin, connectionId, activatedKeys)
       await runConnectionSync(connectionId, 'refresh').catch(() => {})
     })
   } else if (conn.status === 'active' && activatedCalendarKeys.size > 0) {
@@ -842,6 +845,31 @@ export async function previewRouteMigrationAction(
   )
 }
 
+/**
+ * Google: 새로 켠 캘린더의 웹훅(watch) 채널을 바로 만든다. 없으면 다음 포커스 킥·일 1회 크론까지
+ * 그 캘린더의 변경 알림이 오지 않는다. 실패해도 동기화는 계속하고 다음 킥·크론에서 다시 보장한다.
+ */
+async function ensureWatchForActivatedGoogleCalendars(
+  admin: ReturnType<typeof createAdminClient>,
+  connectionId: string,
+  calendarKeys: string[]
+): Promise<void> {
+  if (calendarKeys.length === 0) return
+  try {
+    const { data: row } = await admin
+      .from('calendar_connections')
+      .select('*')
+      .eq('id', connectionId)
+      .maybeSingle()
+    if (!row || row.provider !== 'google' || row.status !== 'active') return
+    const connection = row as unknown as ConnectionRow
+    const creds = await loadOrMigrateConnectionCredentials(admin, connection)
+    await ensureGoogleWatchChannelsForConnection(admin, connection, creds, { calendarKeys })
+  } catch {
+    // 다음 킥·크론에서 다시 보장
+  }
+}
+
 /** R8: 이 건수 이하면 잡을 만들지 않고 Outbox에 바로 적재해 응답 후 실행한다(Google·Naver 공통). */
 const ROUTE_MOVE_INLINE_LIMIT = 10
 
@@ -885,6 +913,7 @@ async function enqueueRouteMove(
   after(async () => {
     // 새로 켜진 캘린더가 있으면 먼저 그 캘린더만 읽어(시드) 기존 사본과 링크한 뒤 push한다
     if (activatedCalendarKeys.length > 0) {
+      await ensureWatchForActivatedGoogleCalendars(admin, connectionId, activatedCalendarKeys)
       await runConnectionSync(connectionId, 'refresh', {
         targetCalendarKeys: activatedCalendarKeys,
       }).catch(() => {})
@@ -958,6 +987,7 @@ export async function applyRouteMigrationAction(
   if (!preview) {
     if (isActive && promotedCalendarKeys.length > 0) {
       after(async () => {
+        await ensureWatchForActivatedGoogleCalendars(admin, connectionId, promotedCalendarKeys)
         await runConnectionSync(connectionId, 'refresh', {
           targetCalendarKeys: promotedCalendarKeys,
         }).catch(() => {})
@@ -969,6 +999,7 @@ export async function applyRouteMigrationAction(
   if (preview.activityIds.length === 0) {
     if (isActive && promotedCalendarKeys.length > 0) {
       after(async () => {
+        await ensureWatchForActivatedGoogleCalendars(admin, connectionId, promotedCalendarKeys)
         await runConnectionSync(connectionId, 'refresh', {
           targetCalendarKeys: promotedCalendarKeys,
         }).catch(() => {})
@@ -1065,6 +1096,7 @@ export async function applyRouteChangeV2Action(
     // 새로 켜진 캘린더만 먼저 읽어 기존 사본과 링크한다(Google은 watch 채널도 갱신)
     const targetCalendarKeys = promotedCalendarKeys
     after(async () => {
+      await ensureWatchForActivatedGoogleCalendars(admin, connectionId, targetCalendarKeys)
       await runConnectionSync(connectionId, 'refresh', { targetCalendarKeys }).catch(() => {})
     })
   }
@@ -1141,6 +1173,7 @@ export async function activateRouteTargetCalendarAction(
 
   if (movable.size === 0) {
     after(async () => {
+      await ensureWatchForActivatedGoogleCalendars(admin, connectionId, [calendarKey])
       await runConnectionSync(connectionId, 'refresh', { targetCalendarKeys: [calendarKey] }).catch(
         () => {}
       )
