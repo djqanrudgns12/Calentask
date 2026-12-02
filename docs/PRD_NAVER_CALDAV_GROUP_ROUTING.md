@@ -388,6 +388,24 @@ PoC 결과는 기존처럼 익명화된 `POC SUMMARY` JSON만 `CALDAV_HYBRID_SYN
 
 ---
 
+## 12. 구현 기록
+
+### 12.1 A단계 (2026-12-02)
+
+| 요구 | 구현 | 위치 |
+|---|---|---|
+| R1 | 라우트 저장 시 **새로 배정·변경된 라우트**의 대상 캘린더만 `write` + `full_resync_required`로 승격(이전 역할은 이력 `metadata.prevRole`). 방향·우선순위 등 다른 설정 저장은 예전 라우트를 켜지 않는다(켜면 기존 일정은 안 옮겨진 채 R2 안내만 사라지므로). 드롭 이동은 승격 **전에** 이동 대상을 계산하고, 대상이 꺼져 있던 캘린더면 그 캘린더에 예전부터 배정된 다른 카테고리 일정까지 함께 옮긴다. 미리보기는 승격을 가정해 건수를 센다. 설정 저장 실패를 더 이상 무시하지 않는다. | `hubCore.ts` `planRouteTargetPromotions`·`diffNewRouteAssignments`, `syncIntegrations.ts` `promoteRouteTargetCalendars`·`updateConnectionSettingsV2Action`·`applyRouteMigrationAction`, `worker.ts` `previewRouteMigrationForConnection` |
+| R2 | 푸시 때 비활성 대상 때문에 건너뛴 라우트를 실행당 캘린더별 1건씩 `sync_history`(`ERROR`/`SKIPPED`, `metadata.kind='route_target_inactive'`)에 남긴다. 그룹 카드에 "동기화 꺼짐"/"배정하면 켜짐" 배지, 카테고리가 걸린 꺼진 캘린더에는 [켜고 일정 옮기기](`activateRouteTargetCalendarAction`: 승격 + 그 캘린더로 가야 할 기존 일정 이동). | `hubCore.ts` `findInactiveRouteTarget`, `worker.ts`, `syncIntegrations.ts`, `AdvancedSyncSettingsModal.tsx` |
+| R6 | 네이버 쓰기 가능 캘린더의 수신 토글: 켜기 = `write`, 끄기 = `ignore`, 예전 `import`는 "읽기 전용 수신 · 눌러서 양방향" 배지 후 `write`로. 카테고리가 배정된 캘린더는 끌 수 없다. Google은 기존 동작 유지. | `AdvancedSyncSettingsModal.tsx` |
+| R7 | 허브 조회가 요청 단위 `getClaims` 인증을 쓰고 인증 실패는 예외(401)로 올린다(React Query가 직전 상태 유지). 모달은 상태를 모르면 "불러오는 중", 첫 조회 실패면 [다시 시도], 재조회 실패면 얇은 안내만 띄운다. `RequestAuthUser`에 `appMetadata` 추가(구글 로그인 판정). | `auth.ts`, `syncIntegrations.ts`, `AdvancedSyncSettingsModal.tsx` |
+| R8 | 이동 시 진행 모달 자동 팝업 제거(잡이면 토스트 [진행 보기]). 10건 이하는 Google·Naver 모두 Outbox 적재 후 응답 뒤 실행(서버 액션이 원격 왕복을 기다리지 않음). | `syncIntegrations.ts` `enqueueRouteMove`, `AdvancedSyncSettingsModal.tsx` |
+
+- 시험: `tests/sync-routing.test.ts` 9건 신규, 동기화 관련 4파일 30건 통과. 타입 검사는 이번 변경과 무관한 기존 오류(로컬에 `@tanstack/react-virtual` 미설치) 외 0건.
+- 미실행: 브라우저 수동 확인, 실제 네이버 계정 왕복(사용자 확인 필요).
+- 사용자 조치: 기존에 저장된 라우트는 고급 설정 → 그룹 및 라우팅의 "동기화 꺼짐" 카드에서 [켜고 일정 옮기기]를 누르면 바로잡힌다(B단계 일괄 복구 전 수동 경로).
+
+---
+
 ## 부록 A. 증거 파일 색인
 
 | 파일 | 줄 | 내용 |

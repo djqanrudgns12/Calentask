@@ -97,6 +97,91 @@ export function pickDestinationForActivity(
   return null
 }
 
+/** 라우트 대상 판정에 필요한 캘린더 최소 정보 (`calendar_calendars` 행 요약) */
+export interface RouteCalendarInfo {
+  remoteKey: string
+  syncRole: CalendarCursorState['syncRole']
+  isWritable: boolean
+  supportsVevent?: boolean
+  removed?: boolean
+}
+
+export type RouteSkipReason = 'target_not_active' | 'target_readonly' | 'target_missing'
+
+/**
+ * I-5: 라우트가 가리키는 캘린더는 반드시 `sync_role='write'`여야 푸시 목적지로 인정된다.
+ * 쓰기 가능한데 아직 `ignore`/`import`인 대상은 승격 목록으로, 쓸 수 없거나 사라진 대상은 무효 목록으로 나눈다.
+ */
+export function planRouteTargetPromotions(
+  routes: SyncRoute[],
+  calendars: RouteCalendarInfo[]
+): {
+  promote: string[]
+  invalid: Array<{ calendarKey: string; reason: RouteSkipReason }>
+} {
+  const byKey = new Map(calendars.map((c) => [c.remoteKey, c]))
+  const promote: string[] = []
+  const invalid: Array<{ calendarKey: string; reason: RouteSkipReason }> = []
+  const seen = new Set<string>()
+
+  for (const route of routes) {
+    const key = route.calendarKey
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+
+    const cal = byKey.get(key)
+    if (!cal || cal.removed) {
+      invalid.push({ calendarKey: key, reason: 'target_missing' })
+      continue
+    }
+    if (!cal.isWritable || cal.supportsVevent === false) {
+      invalid.push({ calendarKey: key, reason: 'target_readonly' })
+      continue
+    }
+    if (cal.syncRole !== 'write') {
+      promote.push(key)
+    }
+  }
+
+  return { promote, invalid }
+}
+
+/**
+ * R1: 이번 저장에서 새로 생기거나 대상이 바뀐 라우트만 돌려준다.
+ * 방향·우선순위 같은 다른 설정 저장이 예전 라우트 대상을 조용히 켜서
+ * (기존 일정은 옮기지 않은 채) "켜고 일정 옮기기" 안내를 없애는 일을 막는다.
+ */
+export function diffNewRouteAssignments(prev: SyncRoute[], next: SyncRoute[]): SyncRoute[] {
+  const prevPairs = new Set(prev.map((r) => `${r.categoryId}\u0000${r.calendarKey}`))
+  return next.filter((r) => !prevPairs.has(`${r.categoryId}\u0000${r.calendarKey}`))
+}
+
+/**
+ * R2: 이 활동에 가장 먼저 걸리는 라우트가 비활성 캘린더라 건너뛰어졌다면 그 라우트와 이유를 돌려준다.
+ * 더 앞선 라우트가 유효하면(실제 목적지로 쓰이면) null.
+ */
+export function findInactiveRouteTarget(
+  categoryIds: string[],
+  calendars: CalendarCursorState[],
+  settings: ConnectionSettings
+): { categoryId: string; calendarKey: string; reason: RouteSkipReason } | null {
+  const categorySet = new Set(categoryIds)
+  const byKey = new Map(calendars.map((c) => [c.remoteKey, c]))
+
+  for (const route of settings.routes || []) {
+    if (!categorySet.has(route.categoryId)) continue
+    const cal = byKey.get(route.calendarKey)
+    if (cal && cal.syncRole === 'write' && cal.isWritable) return null
+    const reason: RouteSkipReason = !cal
+      ? 'target_missing'
+      : !cal.isWritable
+        ? 'target_readonly'
+        : 'target_not_active'
+    return { categoryId: route.categoryId, calendarKey: route.calendarKey, reason }
+  }
+  return null
+}
+
 export function isRoutePrivateForCategories(
   categoryIds: string[],
   settings: ConnectionSettings

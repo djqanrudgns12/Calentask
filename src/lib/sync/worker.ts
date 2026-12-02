@@ -15,6 +15,7 @@ import {
   writeSyncHistoryEntries,
   type SyncHistoryEntryInput,
 } from './hub'
+import { findInactiveRouteTarget } from './hubCore'
 import { buildSafeRedirect } from './oauthState'
 import {
   computePresentationHash,
@@ -347,6 +348,8 @@ export async function runConnectionSync(
   let pushedTotal = 0
   let authFailed = false
   let pausedByDeadline = false
+  // R2: 비활성 캘린더를 가리켜 건너뛴 라우트 집계 (실행당 캘린더별 1건만 이력 기록)
+  const inactiveRouteHits = new Map<string, { count: number; reason: string; categoryId: string }>()
 
   try {
     const [includeLocation, hasPresentationHash, hasUnchangedRpc] = await Promise.all([
@@ -627,6 +630,19 @@ export async function runConnectionSync(
                   link?.remoteCalendarKey,
                   ctx.connection.settings
                 )
+                const skippedRoute = findInactiveRouteTarget(
+                  series.categoryIds,
+                  calendars,
+                  ctx.connection.settings
+                )
+                if (skippedRoute) {
+                  const prevHit = inactiveRouteHits.get(skippedRoute.calendarKey)
+                  inactiveRouteHits.set(skippedRoute.calendarKey, {
+                    count: (prevHit?.count ?? 0) + 1,
+                    reason: skippedRoute.reason,
+                    categoryId: skippedRoute.categoryId,
+                  })
+                }
                 if (!dest) {
                   return {
                     result: {
@@ -966,6 +982,25 @@ export async function runConnectionSync(
       } else {
         break
       }
+    }
+
+    if (inactiveRouteHits.size > 0) {
+      const reasonLabel: Record<string, string> = {
+        target_not_active: '동기화가 꺼진 캘린더',
+        target_readonly: '쓰기 권한이 없는 캘린더',
+        target_missing: '목록에서 사라진 캘린더',
+      }
+      await writeSyncHistoryEntries(
+        admin,
+        ctx.connection,
+        [...inactiveRouteHits.entries()].map(([calendarKey, hit]) => ({
+          action: 'ERROR' as const,
+          status: 'SKIPPED' as const,
+          calendarId: calendarKey,
+          errorMessage: `카테고리 라우트가 ${reasonLabel[hit.reason] || '비활성 캘린더'}를 가리켜 일정 ${hit.count}건을 다른 캘린더로 보냈습니다. 고급 설정 → 그룹 및 라우팅에서 이 캘린더를 켜 주세요.`,
+          metadata: { kind: 'route_target_inactive', reason: hit.reason, categoryId: hit.categoryId, count: hit.count },
+        }))
+      )
     }
 
     if (pausedByDeadline) {
@@ -1448,7 +1483,7 @@ export async function previewRouteMigrationForConnection(
   oldCalendarKey: string,
   newCalendarKey: string
 ): Promise<{ count: number; activityIds: string[]; oldName: string; newName: string }> {
-  const [connRes, actRes, calRes] = await Promise.all([
+  const [connRes, calRes] = await Promise.all([
     admin
       .from('calendar_connections')
       .select('settings')
@@ -1456,12 +1491,8 @@ export async function previewRouteMigrationForConnection(
       .eq('user_id', userId)
       .maybeSingle(),
     admin
-      .from('activity_category_map')
-      .select('activity_id, activities!inner(id, user_id, parent_activity_id, deleted_at, type)')
-      .eq('category_id', categoryId),
-    admin
       .from('calendar_calendars')
-      .select('remote_key, display_name, sync_role, is_default_write, is_writable, sync_token, ctag, full_resync_required')
+      .select('remote_key, display_name, sync_role, is_default_write, is_writable, supports_vevent, sync_token, ctag, full_resync_required')
       .eq('connection_id', connectionId)
       .is('removed_at', null),
   ])
@@ -1471,9 +1502,12 @@ export async function previewRouteMigrationForConnection(
   for (const c of calRes.data || []) {
     calNameMap.set(canonicalizeCalDavHref(c.remote_key), c.display_name || c.remote_key)
     calNameMap.set(c.remote_key, c.display_name || c.remote_key)
+    // R1: 라우트 저장 시 대상 캘린더가 write로 승격되므로 미리보기도 승격된 상태로 계산한다
+    const willPromote =
+      c.remote_key === newCalendarKey && c.is_writable && c.supports_vevent !== false
     calCursors.push({
       remoteKey: c.remote_key,
-      syncRole: c.sync_role as CalendarCursorState['syncRole'],
+      syncRole: willPromote ? 'write' : (c.sync_role as CalendarCursorState['syncRole']),
       isDefaultWrite: c.is_default_write,
       isWritable: c.is_writable,
       syncToken: c.sync_token,
@@ -1482,6 +1516,30 @@ export async function previewRouteMigrationForConnection(
     })
   }
 
+  const baseSettings = ((connRes.data as { settings?: ConnectionSettings } | null)?.settings || {}) as ConnectionSettings
+  const baseRoutes = baseSettings.routes || []
+
+  // 대상 캘린더가 아직 꺼져 있으면(write 아님) 켜는 순간 그 캘린더에 예전부터 배정돼 있던
+  // 다른 카테고리 일정도 함께 옮겨져야 하므로 이동 후보에 포함한다.
+  const targetRow = (calRes.data || []).find((c) => c.remote_key === newCalendarKey)
+  const targetWasInactive = Boolean(
+    targetRow && targetRow.sync_role !== 'write' && targetRow.is_writable && targetRow.supports_vevent !== false
+  )
+  const categoryIdsToScan = [
+    categoryId,
+    ...(targetWasInactive
+      ? baseRoutes
+          .filter((r) => r.calendarKey === newCalendarKey && r.categoryId !== categoryId)
+          .map((r) => r.categoryId)
+      : []),
+  ]
+
+  const actRes = await admin
+    .from('activity_category_map')
+    .select('activity_id, activities!inner(id, user_id, parent_activity_id, deleted_at, type)')
+    .in('category_id', [...new Set(categoryIdsToScan)])
+
+  const candidateSet = new Set<string>()
   const candidateIds: string[] = []
   for (const row of (actRes.data || []) as Array<Record<string, unknown>>) {
     const act = row.activities as {
@@ -1493,6 +1551,8 @@ export async function previewRouteMigrationForConnection(
     } | null
     if (!act || act.user_id !== userId || act.parent_activity_id || act.deleted_at) continue
     if (act.type && act.type !== 'EVENT') continue
+    if (candidateSet.has(act.id)) continue
+    candidateSet.add(act.id)
     candidateIds.push(act.id)
   }
 
@@ -1525,8 +1585,6 @@ export async function previewRouteMigrationForConnection(
     catIdsByActivity.set(row.activity_id, list)
   }
 
-  const baseSettings = ((connRes.data as { settings?: ConnectionSettings } | null)?.settings || {}) as ConnectionSettings
-  const baseRoutes = baseSettings.routes || []
   const nextRoutes: SyncRoute[] = newCalendarKey === '__UNASSIGNED__'
     ? baseRoutes.filter((r) => r.categoryId !== categoryId)
     : (() => {

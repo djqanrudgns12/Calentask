@@ -27,6 +27,7 @@ import {
   refreshConnectionCalendarsAction,
   previewRouteMigrationAction,
   applyRouteMigrationAction,
+  activateRouteTargetCalendarAction,
   createGoogleCalendarV2Action,
   updateGoogleCalendarMetaV2Action,
   deleteGoogleCalendarV2Action,
@@ -202,7 +203,13 @@ function AdvancedSyncSettingsModalInner({
   const openSyncPanel = useSyncJobStore((s) => s.openPanel)
 
   const { data: profile, refetch: refetchProfile } = useUserProfile()
-  const { data: hubState, refetch: refetchHub } = useSyncConnections(isOpen)
+  const {
+    data: hubState,
+    refetch: refetchHub,
+    isError: isHubError,
+  } = useSyncConnections(isOpen)
+  // R7(I-8): 연결 상태를 아직 모르면(첫 조회 전) "미연결"로 그리지 않는다
+  const hubKnown = hubState !== undefined && hubState !== null
 
   const [settings, setSettings] = useState<SyncSettingsState>({
     direction: 'TWO_WAY',
@@ -223,6 +230,7 @@ function AdvancedSyncSettingsModalInner({
   const [isChangingDefault, setIsChangingDefault] = useState(false)
   const [isRefreshingCalendars, setIsRefreshingCalendars] = useState(false)
   const [isPushingColors, setIsPushingColors] = useState(false)
+  const [activatingCalendarKey, setActivatingCalendarKey] = useState<string | null>(null)
 
   const [localCalendarList, setLocalCalendarList] = useState<UnifiedCalendarItem[]>([])
   const [calendarOrderKeys, setCalendarOrderKeys] = useState<string[]>([])
@@ -572,6 +580,22 @@ function AdvancedSyncSettingsModalInner({
     return map
   }, [priorityOrder, settings.groupMapping, settings.privacyMapping])
 
+  /** R1: 서버가 라우트 대상으로 켠(write 승격) 캘린더를 화면에 즉시 반영하고 알린다 */
+  const markCalendarsWritable = (keys: string[] | undefined) => {
+    if (!keys || keys.length === 0) return
+    const keySet = new Set(keys)
+    setLocalCalendarList((prev) =>
+      prev.map((c) => (keySet.has(c.id) ? { ...c, syncRole: 'write' } : c)),
+    )
+    const names = localCalendarList
+      .filter((c) => keySet.has(c.id))
+      .map((c) => `'${c.summary}'`)
+      .join(', ')
+    toast.success(
+      `${names || '대상'} 캘린더를 동기화 대상으로 켰습니다. 배정한 카테고리 일정이 이 캘린더로 동기화됩니다.`,
+    )
+  }
+
   const persistSettings = async (
     nextSettings: SyncSettingsState,
     extraV2Patch?: {
@@ -585,7 +609,7 @@ function AdvancedSyncSettingsModalInner({
       setHasRetryableSave(false)
       try {
         if (useV2ForActive && activeConn) {
-          await updateConnectionSettingsV2Action(activeConn.id, {
+          const saved = await updateConnectionSettingsV2Action(activeConn.id, {
             direction: nextSettings.direction as SyncDirection,
             conflictStrategy: nextSettings.conflictStrategy as ConflictStrategy,
             routes: nextSettings.routes as SyncRoute[],
@@ -603,6 +627,7 @@ function AdvancedSyncSettingsModalInner({
               ? { calendarRoles: extraV2Patch.calendarRoles }
               : {}),
           })
+          if (seq === requestSeqRef.current) markCalendarsWritable(saved.promotedCalendarKeys)
           await queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
         } else if (activeProvider === 'google') {
           await updateGoogleSyncSettingsAction(nextSettings)
@@ -660,9 +685,27 @@ function AdvancedSyncSettingsModalInner({
   ) => {
     if (!activeConn || !useV2ForActive) return
     const currentlyActive = cal.syncRole !== 'ignore'
-    const nextRole: SyncRole = currentlyActive ? 'ignore' : 'import'
+    let nextRole: SyncRole
 
-    if (!currentlyActive && cal.mirrorSuspect && !confirmedMirror) {
+    if (activeProvider === 'naver_caldav' && cal.isWritable) {
+      // R6: 쓰기 가능한 네이버 캘린더는 켜면 양방향(write), 끄면 ignore. 예전 import(읽기 전용)는 양방향으로 올린다.
+      if (cal.syncRole === 'write') {
+        const routedHere = (settings.routes || []).some((r) => r.calendarKey === cal.id)
+        if (routedHere) {
+          toast.error(
+            '이 캘린더로 보내는 카테고리가 있어 끌 수 없습니다. 그룹 및 라우팅에서 먼저 다른 캘린더로 옮겨 주세요.',
+          )
+          return
+        }
+        nextRole = 'ignore'
+      } else {
+        nextRole = 'write'
+      }
+    } else {
+      nextRole = currentlyActive ? 'ignore' : 'import'
+    }
+
+    if (!currentlyActive && nextRole !== 'ignore' && cal.mirrorSuspect && !confirmedMirror) {
       setMirrorConfirmCal(cal)
       return
     }
@@ -673,6 +716,34 @@ function AdvancedSyncSettingsModalInner({
     await persistSettings(settings, {
       calendarRoles: { [cal.id]: { syncRole: nextRole } },
     })
+  }
+
+  const handleActivateRouteTarget = async (cal: UnifiedCalendarItem) => {
+    if (!activeConn || !useV2ForActive) return
+    const connId = activeConn.id
+    setActivatingCalendarKey(cal.id)
+    try {
+      const res = await activateRouteTargetCalendarAction(connId, cal.id)
+      setLocalCalendarList((prev) =>
+        prev.map((c) => (c.id === cal.id ? { ...c, syncRole: 'write' } : c)),
+      )
+      await queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
+      if (res.movedCount > 0) {
+        toast.success(
+          `'${cal.summary}' 캘린더를 켰습니다. 기존 일정 ${res.movedCount}건을 이 캘린더로 옮기는 중입니다.`,
+          res.handedOffToJob
+            ? { action: { label: '진행 보기', onClick: () => openSyncPanel(connId) } }
+            : undefined,
+        )
+      } else {
+        toast.success(`'${cal.summary}' 캘린더를 동기화 대상으로 켰습니다.`)
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '캘린더를 켜지 못했습니다.'
+      toast.error(msg)
+    } finally {
+      setActivatingCalendarKey(null)
+    }
   }
 
   const handleChangeDefaultCalendar = async (calendarKey: string) => {
@@ -1043,13 +1114,21 @@ function AdvancedSyncSettingsModalInner({
         )
         setPriorityOrder(prompt.nextPriorityOrder)
         setSettings(updated)
+        markCalendarsWritable(res.promotedCalendarKeys)
         await queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
         if (choice === 'move') {
+          // R8: 고급 설정 위로 진행 모달을 자동으로 띄우지 않는다(필요하면 토스트에서 열기)
+          const connId = activeConn.id
           if (res.handedOffToJob && res.jobId) {
-            openSyncPanel(activeConn.id)
-            toast.info(`${res.movedCount}건의 일정 이동 작업을 백그라운드에서 시작했습니다.`)
+            toast.info(`${res.movedCount}건의 일정 이동 작업을 백그라운드에서 시작했습니다.`, {
+              action: { label: '진행 보기', onClick: () => openSyncPanel(connId) },
+            })
+          } else if (res.movedCount > 0) {
+            toast.success(
+              `${res.movedCount}건의 일정을 새 캘린더로 옮기는 중입니다. 결과는 히스토리 관리에 기록됩니다.`,
+            )
           } else {
-            toast.success(`${res.movedCount}건의 일정을 새 캘린더로 이동했습니다.`)
+            toast.success('옮길 기존 일정이 없습니다. 새 일정부터 변경된 캘린더로 저장됩니다.')
           }
         } else {
           toast.success('새 일정부터 변경된 캘린더로 저장됩니다.')
@@ -1307,9 +1386,19 @@ function AdvancedSyncSettingsModalInner({
               >
                 <MacIcon kind="naver" size={16} alt="Naver" />
                 <span>Naver CalDAV</span>
-                {!isNaverConnected && <Badge variant="neutral">미연결</Badge>}
+                {hubKnown && !isNaverConnected && <Badge variant="neutral">미연결</Badge>}
               </button>
             </div>
+
+            {isHubError && hubKnown && (
+              <p
+                role="status"
+                className="flex items-center gap-1.5 text-[12px] text-[var(--ct-text-muted)]"
+              >
+                <RefreshCw className="size-3 shrink-0" />
+                연결 상태를 새로 확인하지 못해 마지막으로 불러온 상태로 표시합니다. 설정은 그대로 저장됩니다.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-1 min-h-0 overflow-hidden flex-col sm:flex-row">
@@ -1357,6 +1446,28 @@ function AdvancedSyncSettingsModalInner({
             >
               {activeTab === 'history' ? (
                 <SyncHistoryTab />
+              ) : activeProvider === 'naver_caldav' && !hubKnown ? (
+                isHubError ? (
+                  <EmptyState
+                    icon="alert"
+                    title="연결 상태를 불러오지 못했습니다"
+                    description="네트워크나 로그인 상태를 확인한 뒤 다시 시도해 주세요. 연결이나 설정은 바뀌지 않았습니다."
+                    action={
+                      <Button
+                        type="button"
+                        onClick={() => void refetchHub()}
+                        className="whitespace-nowrap shrink-0"
+                      >
+                        다시 시도
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <div className="flex items-center justify-center h-48 text-[13.5px] text-[var(--ct-text-muted)] gap-2">
+                    <RefreshCw className="size-4 text-[var(--ct-accent)] animate-spin" />
+                    연결 상태를 불러오는 중…
+                  </div>
+                )
               ) : !isActiveConnected ? (
                 <EmptyState
                   icon={activeProvider === 'naver_caldav' ? 'key' : 'globe'}
@@ -1467,12 +1578,21 @@ function AdvancedSyncSettingsModalInner({
                         {useV2ForActive ? (
                           <>
                             <p className="text-[12.5px] text-[var(--ct-text-muted)] leading-relaxed">
-                              Calentask가 변경 사항을 가져올 외부 캘린더를 선택합니다. 기본 쓰기
-                              캘린더는 자동으로 동기화에 포함됩니다.
+                              {activeProvider === 'naver_caldav'
+                                ? '켜면 Calentask와 이 캘린더가 서로 반영됩니다(양방향). 기본 쓰기 캘린더와 카테고리를 배정한 캘린더는 자동으로 켜집니다.'
+                                : 'Calentask가 변경 사항을 가져올 외부 캘린더를 선택합니다. 기본 쓰기 캘린더는 자동으로 동기화에 포함됩니다.'}
                             </p>
                             <div className="grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto pr-1">
                               {localCalendarList.map((cal) => {
-                                const enabled = cal.syncRole !== 'ignore'
+                                const naverTwoWay =
+                                  activeProvider === 'naver_caldav' && cal.isWritable
+                                const enabled = naverTwoWay
+                                  ? cal.syncRole === 'write'
+                                  : cal.syncRole !== 'ignore'
+                                const legacyReadOnlyImport = naverTwoWay && cal.syncRole === 'import'
+                                const routedHere = (settings.routes || []).some(
+                                  (r) => r.calendarKey === cal.id,
+                                )
                                 return (
                                   <button
                                     key={cal.id}
@@ -1506,6 +1626,12 @@ function AdvancedSyncSettingsModalInner({
                                       )}
                                       {cal.mirrorSuspect && (
                                         <Badge variant="warning">미러 의심</Badge>
+                                      )}
+                                      {legacyReadOnlyImport && (
+                                        <Badge variant="warning">읽기 전용 수신 · 눌러서 양방향</Badge>
+                                      )}
+                                      {routedHere && !cal.isDefaultWrite && (
+                                        <Badge variant="neutral">카테고리 배정됨</Badge>
                                       )}
                                     </div>
                                     {enabled && (
@@ -2078,6 +2204,13 @@ function AdvancedSyncSettingsModalInner({
                               privacyMapping={settings.privacyMapping || {}}
                               priorityMap={globalPriorityMap}
                               canEditMeta={canEditCalendarMeta}
+                              inactive={
+                                useV2ForActive &&
+                                cal.syncRole !== undefined &&
+                                cal.syncRole !== 'write'
+                              }
+                              isActivating={activatingCalendarKey === cal.id}
+                              onActivate={() => handleActivateRouteTarget(cal)}
                               canMoveUp={idx > 0}
                               canMoveDown={idx < writableCalendars.length - 1}
                               moveOptions={[
@@ -2539,6 +2672,9 @@ function DroppableCalendarGroup({
   privacyMapping,
   priorityMap,
   canEditMeta,
+  inactive = false,
+  isActivating = false,
+  onActivate,
   canMoveUp,
   canMoveDown,
   moveOptions,
@@ -2553,6 +2689,10 @@ function DroppableCalendarGroup({
   privacyMapping: Record<string, boolean>
   priorityMap: Record<string, number>
   canEditMeta: boolean
+  /** R2: 라우트 대상이 될 수 있지만 아직 동기화(write)가 꺼진 캘린더 */
+  inactive?: boolean
+  isActivating?: boolean
+  onActivate?: () => void
   canMoveUp: boolean
   canMoveDown: boolean
   moveOptions: Array<{ id: string; label: string }>
@@ -2617,6 +2757,11 @@ function DroppableCalendarGroup({
             </span>
             {calendar.isDefaultWrite && !isUnassigned && (
               <Badge variant="success">기본 쓰기</Badge>
+            )}
+            {inactive && !isUnassigned && (
+              <Badge variant={categories.length > 0 ? 'warning' : 'neutral'}>
+                {categories.length > 0 ? '동기화 꺼짐' : '배정하면 켜짐'}
+              </Badge>
             )}
           </div>
         </div>
@@ -2748,6 +2893,29 @@ function DroppableCalendarGroup({
           </div>
         )}
       </div>
+
+      {inactive && !isUnassigned && categories.length > 0 && onActivate && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 px-3.5 py-2.5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] text-[12.5px] text-[var(--ct-text-secondary)]">
+          <span className="flex-1 leading-relaxed">
+            이 캘린더는 아직 동기화 대상이 아니라, 배정한 카테고리 일정이 기본 캘린더에 머물러
+            있습니다.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            disabled={isActivating}
+            onClick={onActivate}
+            className="whitespace-nowrap shrink-0"
+          >
+            {isActivating ? (
+              <RefreshCw className="size-3.5 animate-spin" />
+            ) : (
+              <UiIcon name="checkCircle" size={13} />
+            )}
+            켜고 일정 옮기기
+          </Button>
+        </div>
+      )}
 
       <div className="p-2.5 min-h-[72px] flex flex-col gap-1.5">
         <SortableContext

@@ -5,6 +5,19 @@ import { createClient } from '@/lib/supabase/server'
 export interface RequestAuthUser {
   id: string
   email?: string | null
+  /** JWT `app_metadata` (provider·providers). 로그인 수단 판정용, 없을 수 있음 */
+  appMetadata?: { provider?: string; providers?: string[] } | null
+}
+
+function pickAppMetadata(raw: unknown): RequestAuthUser['appMetadata'] {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as { provider?: unknown; providers?: unknown }
+  return {
+    provider: typeof r.provider === 'string' ? r.provider : undefined,
+    providers: Array.isArray(r.providers)
+      ? r.providers.filter((p): p is string => typeof p === 'string')
+      : undefined,
+  }
 }
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
@@ -18,11 +31,11 @@ export const getRequestAuthUser = cache(
 
     const auth = supabase.auth as {
       getClaims?: () => Promise<{
-        data?: { claims?: { sub?: unknown; email?: unknown } | null } | null
+        data?: { claims?: { sub?: unknown; email?: unknown; app_metadata?: unknown } | null } | null
         error?: unknown
       }>
       getUser: () => Promise<{
-        data: { user: { id: string; email?: string | null } | null }
+        data: { user: { id: string; email?: string | null; app_metadata?: unknown } | null }
         error?: unknown
       }>
     }
@@ -33,7 +46,10 @@ export const getRequestAuthUser = cache(
         const sub = data?.claims?.sub
         if (!error && typeof sub === 'string' && sub.length > 0) {
           const email = typeof data?.claims?.email === 'string' ? data.claims.email : null
-          return { supabase, user: { id: sub, email } }
+          return {
+            supabase,
+            user: { id: sub, email, appMetadata: pickAppMetadata(data?.claims?.app_metadata) },
+          }
         }
       } catch {
         // getClaims 실패 시 아래 getUser()로 안전 폴백
@@ -50,6 +66,7 @@ export const getRequestAuthUser = cache(
       user: {
         id: userData.user.id,
         email: userData.user.email ?? null,
+        appMetadata: pickAppMetadata(userData.user.app_metadata),
       },
     }
   },

@@ -4,6 +4,9 @@ import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import pLimit from 'p-limit'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { getRequestAuthUser } from '@/lib/supabase/auth'
+import { writeSyncHistoryEntries } from '@/lib/sync/hub'
+import { diffNewRouteAssignments, planRouteTargetPromotions } from '@/lib/sync/hubCore'
 import { CalDavClient } from '@/lib/caldav/client'
 import { discoverNaverCalendars } from '@/lib/caldav/discovery'
 import { NaverCalDavAdapter } from '@/lib/caldav/adapter'
@@ -150,21 +153,18 @@ function computeSyncMode(connections: IntegrationConnectionDTO[], legacyActive: 
 }
 
 export async function getIntegrationsHubStateAction(): Promise<IntegrationsHubState | null> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-    error: authErr,
-  } = await supabase.auth.getUser()
-
-  if (authErr || !user) return null
+  // R7(I-8): 일시적 인증 실패를 null(=미연결)로 돌려주면 화면이 "연결되지 않았습니다"로 바뀐다.
+  // 요청 단위 로컬 검증(getClaims)을 쓰고, 실패는 예외로 올려 클라이언트가 직전 상태를 유지하게 한다.
+  const { user } = await getRequestAuthUser()
+  if (!user) throw new Error('Not authenticated')
 
   const admin = createAdminClient()
   const syncV2 = isSyncV2Enabled()
   const naverMode = getNaverCalDavMode()
   const naverEnabledForUser = syncV2 && isNaverCalDavEnabledForUser(user.id)
   const isGooglePrimaryLogin = Boolean(
-    user.app_metadata?.provider === 'google' ||
-      user.identities?.some((idn) => idn.provider === 'google')
+    user.appMetadata?.provider === 'google' ||
+      user.appMetadata?.providers?.includes('google')
   )
 
   const { data: uRow } = await admin
@@ -567,6 +567,67 @@ export async function reattachActivityLinkAction(connectionId: string, rawActivi
   return { ok: true }
 }
 
+/**
+ * R1(I-5): 라우트가 가리키는 쓰기 가능 캘린더를 `sync_role='write'`로 승격한다.
+ * 승격된 캘린더는 `full_resync_required=true`로 두어 다음 pull에서 처음부터 읽고(기존 일정 링크·매칭),
+ * 이전 역할은 이력 metadata.prevRole에 남긴다. 쓸 수 없거나 사라진 대상은 건드리지 않는다.
+ */
+async function promoteRouteTargetCalendars(
+  admin: ReturnType<typeof createAdminClient>,
+  connection: { id: string; user_id: string; provider: ProviderId },
+  routes: SyncRoute[]
+): Promise<string[]> {
+  if (routes.length === 0) return []
+  const { data: cals, error } = await admin
+    .from('calendar_calendars')
+    .select('id, remote_key, display_name, sync_role, is_writable, supports_vevent, removed_at')
+    .eq('connection_id', connection.id)
+  if (error) throw new Error(`캘린더 목록 조회 실패: ${error.message}`)
+
+  const rows = cals || []
+  const { promote } = planRouteTargetPromotions(
+    routes,
+    rows.map((c) => ({
+      remoteKey: c.remote_key,
+      syncRole: c.sync_role as SyncRole,
+      isWritable: Boolean(c.is_writable),
+      supportsVevent: c.supports_vevent !== false,
+      removed: Boolean(c.removed_at),
+    }))
+  )
+  if (promote.length === 0) return []
+
+  const byKey = new Map(rows.map((c) => [c.remote_key, c]))
+  for (const key of promote) {
+    const row = byKey.get(key)
+    if (!row) continue
+    const { error: updErr } = await admin
+      .from('calendar_calendars')
+      .update({ sync_role: 'write', full_resync_required: true })
+      .eq('id', row.id)
+      .eq('connection_id', connection.id)
+    if (updErr) throw new Error(`캘린더 동기화 활성화 실패: ${updErr.message}`)
+  }
+
+  await writeSyncHistoryEntries(
+    admin,
+    connection,
+    promote.map((key) => {
+      const row = byKey.get(key)
+      return {
+        action: 'UPDATED' as const,
+        status: 'SUCCESS' as const,
+        calendarId: key,
+        calendarName: row?.display_name ?? null,
+        errorMessage: null,
+        metadata: { kind: 'route_target_promoted', prevRole: row?.sync_role ?? null },
+      }
+    })
+  )
+
+  return promote
+}
+
 export async function updateConnectionSettingsV2Action(
   connectionId: string,
   patch: {
@@ -613,10 +674,23 @@ export async function updateConnectionSettingsV2Action(
     ...(patch.calendarOrderKeys !== undefined ? { calendarOrderKeys: patch.calendarOrderKeys } : {}),
   }
 
-  await admin
+  const { error: saveErr } = await admin
     .from('calendar_connections')
     .update({ settings: nextSettings })
     .eq('id', connectionId)
+    .eq('user_id', user.id)
+  if (saveErr) throw new Error(`동기화 설정 저장 실패: ${saveErr.message}`)
+
+  // R1: 이번 저장에서 새로 배정된 라우트의 대상만 켠다(예전 라우트는 R2 "켜고 일정 옮기기"로 처리)
+  const promotedCalendarKeys =
+    patch.routes !== undefined
+      ? await promoteRouteTargetCalendars(
+          admin,
+          { id: connectionId, user_id: user.id, provider: conn.provider as ProviderId },
+          diffNewRouteAssignments(curSettings.routes || [], patch.routes)
+        )
+      : []
+  const activatedCalendarKeys = new Set<string>(promotedCalendarKeys)
 
   if (patch.calendarRoles) {
     const { data: cals } = await admin
@@ -648,6 +722,7 @@ export async function updateConnectionSettingsV2Action(
           ...(nextRole !== cal.sync_role && nextRole !== 'ignore' ? { full_resync_required: true } : {}),
         })
         .eq('id', cal.id)
+      if (nextRole !== cal.sync_role && nextRole !== 'ignore') activatedCalendarKeys.add(cal.remote_key)
     }
   }
 
@@ -671,10 +746,16 @@ export async function updateConnectionSettingsV2Action(
     after(async () => {
       await runConnectionSync(connectionId, 'refresh').catch(() => {})
     })
+  } else if (conn.status === 'active' && activatedCalendarKeys.size > 0) {
+    // Naver: 새로 켜진 캘린더만 먼저 읽어 기존 일정을 링크한 뒤 대기 중 push를 처리
+    const targetCalendarKeys = [...activatedCalendarKeys]
+    after(async () => {
+      await runConnectionSync(connectionId, 'refresh', { targetCalendarKeys }).catch(() => {})
+    })
   }
 
   revalidatePath('/')
-  return { ok: true, settings: nextSettings }
+  return { ok: true, settings: nextSettings, promotedCalendarKeys }
 }
 
 export async function refreshConnectionCalendarsAction(connectionId: string) {
@@ -788,6 +869,59 @@ export async function previewRouteMigrationAction(
   )
 }
 
+/** R8: 이 건수 이하면 잡을 만들지 않고 Outbox에 바로 적재해 응답 후 실행한다(Google·Naver 공통). */
+const ROUTE_MOVE_INLINE_LIMIT = 10
+
+/**
+ * 이동 대상 활동을 Outbox(소량) 또는 ROUTE_MIGRATE 잡(대량)으로 넘기고 응답 뒤 워커를 깨운다.
+ * 서버 액션이 원격 왕복을 기다리지 않으므로 다음 드래그 저장이 줄 서지 않는다.
+ */
+async function enqueueRouteMove(
+  admin: ReturnType<typeof createAdminClient>,
+  connectionId: string,
+  activityIds: string[],
+  activatedCalendarKeys: string[]
+): Promise<{ handedOffToJob: boolean; jobId: string | null }> {
+  if (activityIds.length > ROUTE_MOVE_INLINE_LIMIT) {
+    const { data: jobId, error: jobErr } = await admin.rpc('sync_enqueue_job', {
+      p_conn: connectionId,
+      p_kind: 'ROUTE_MIGRATE',
+      p_force: true,
+      p_activity_ids: activityIds,
+      p_since: null,
+    })
+    if (jobErr) throw new Error(jobErr.message)
+    const deadlineMs = getJobSoftDeadlineMs()
+    after(async () => {
+      await runConnectionSync(connectionId, 'job', {
+        jobId: (jobId as string | null) ?? undefined,
+        deadlineMs,
+      }).catch(() => {})
+    })
+    return { handedOffToJob: true, jobId: (jobId as string | null) ?? null }
+  }
+
+  const { error: enqErr } = await admin.rpc('sync_enqueue_outbox_items', {
+    p_conn: connectionId,
+    p_activity_ids: activityIds,
+    p_op: 'UPSERT',
+    p_force: true,
+  })
+  if (enqErr) throw new Error(enqErr.message)
+
+  after(async () => {
+    // 새로 켜진 캘린더가 있으면 먼저 그 캘린더만 읽어(시드) 기존 사본과 링크한 뒤 push한다
+    if (activatedCalendarKeys.length > 0) {
+      await runConnectionSync(connectionId, 'refresh', {
+        targetCalendarKeys: activatedCalendarKeys,
+      }).catch(() => {})
+    } else {
+      await runConnectionSync(connectionId, 'write').catch(() => {})
+    }
+  })
+  return { handedOffToJob: false, jobId: null }
+}
+
 export async function applyRouteMigrationAction(
   connectionId: string,
   categoryId: string,
@@ -800,6 +934,7 @@ export async function applyRouteMigrationAction(
   movedCount: number
   handedOffToJob: boolean
   jobId: string | null
+  promotedCalendarKeys: string[]
 }> {
   const supabase = await createClient()
   const {
@@ -810,7 +945,7 @@ export async function applyRouteMigrationAction(
   const admin = createAdminClient()
   const { data: conn } = await admin
     .from('calendar_connections')
-    .select('id, provider, settings')
+    .select('id, provider, status, settings')
     .eq('id', connectionId)
     .eq('user_id', user.id)
     .single()
@@ -818,70 +953,170 @@ export async function applyRouteMigrationAction(
   if (!conn) throw new Error('연결을 찾을 수 없습니다.')
 
   const curSettings = (conn.settings as ConnectionSettings | null) || {}
-  await admin
+  const { error: saveErr } = await admin
     .from('calendar_connections')
     .update({ settings: { ...curSettings, routes: nextRoutes } })
     .eq('id', connectionId)
+    .eq('user_id', user.id)
+  if (saveErr) throw new Error(`동기화 설정 저장 실패: ${saveErr.message}`)
 
-  if (!applyExisting) {
+  // 이동 대상은 승격 전에 계산한다: 대상이 꺼져 있던 캘린더면 그 캘린더에 예전부터 배정된
+  // 다른 카테고리 일정까지 함께 옮겨야 하기 때문이다(미리보기가 승격을 가정해 계산).
+  const preview = applyExisting
+    ? await previewRouteMigrationForConnection(
+        admin,
+        user.id,
+        connectionId,
+        categoryId,
+        oldCalendarKey,
+        newCalendarKey
+      )
+    : null
+
+  // R1: 드롭한 대상 캘린더만 write로 켠다(다른 캘린더의 예전 라우트는 R2 안내로 처리)
+  const promotedCalendarKeys =
+    newCalendarKey === '__UNASSIGNED__'
+      ? []
+      : await promoteRouteTargetCalendars(
+          admin,
+          { id: connectionId, user_id: user.id, provider: conn.provider as ProviderId },
+          [{ categoryId, calendarKey: newCalendarKey }]
+        )
+  const isActive = conn.status === 'active'
+
+  if (!preview) {
+    if (isActive && promotedCalendarKeys.length > 0) {
+      after(async () => {
+        await runConnectionSync(connectionId, 'refresh', {
+          targetCalendarKeys: promotedCalendarKeys,
+        }).catch(() => {})
+      })
+    }
     revalidatePath('/')
-    return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null }
+    return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null, promotedCalendarKeys }
   }
-
-  const preview = await previewRouteMigrationForConnection(
-    admin,
-    user.id,
-    connectionId,
-    categoryId,
-    oldCalendarKey,
-    newCalendarKey
-  )
 
   if (preview.activityIds.length === 0) {
+    if (isActive && promotedCalendarKeys.length > 0) {
+      after(async () => {
+        await runConnectionSync(connectionId, 'refresh', {
+          targetCalendarKeys: promotedCalendarKeys,
+        }).catch(() => {})
+      })
+    }
+    revalidatePath('/')
+    return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null, promotedCalendarKeys }
+  }
+
+  const { handedOffToJob, jobId } = await enqueueRouteMove(
+    admin,
+    connectionId,
+    preview.activityIds,
+    promotedCalendarKeys
+  )
+  revalidatePath('/')
+  return {
+    ok: true,
+    movedCount: preview.activityIds.length,
+    handedOffToJob,
+    jobId,
+    promotedCalendarKeys,
+  }
+}
+
+/**
+ * R2: 라우트가 가리키지만 동기화가 꺼져 있던 캘린더를 켜고, 그 캘린더로 가야 하는 기존 일정을 옮긴다.
+ * (R1 이전에 저장된 라우트를 사용자가 한 번에 바로잡는 경로)
+ */
+export async function activateRouteTargetCalendarAction(
+  connectionId: string,
+  calendarKey: string
+): Promise<{
+  ok: boolean
+  movedCount: number
+  handedOffToJob: boolean
+  jobId: string | null
+}> {
+  const { user } = await getRequestAuthUser()
+  if (!user) throw new Error('로그인이 필요합니다.')
+
+  const admin = createAdminClient()
+  const { data: conn } = await admin
+    .from('calendar_connections')
+    .select('id, provider, status, settings')
+    .eq('id', connectionId)
+    .eq('user_id', user.id)
+    .single()
+  if (!conn) throw new Error('연결을 찾을 수 없습니다.')
+
+  const settings = (conn.settings as ConnectionSettings | null) || {}
+  const routes = (settings.routes || []).filter((r) => r.calendarKey === calendarKey)
+
+  const { data: calRow } = await admin
+    .from('calendar_calendars')
+    .select('id, remote_key, sync_role, is_writable, supports_vevent, removed_at')
+    .eq('connection_id', connectionId)
+    .eq('remote_key', calendarKey)
+    .maybeSingle()
+  if (!calRow || calRow.removed_at) throw new Error('캘린더를 찾을 수 없습니다. 캘린더 목록을 새로고침해 주세요.')
+  if (!calRow.is_writable || calRow.supports_vevent === false) {
+    throw new Error('쓰기 권한이 없는 캘린더는 동기화 대상으로 켤 수 없습니다.')
+  }
+
+  const promotedCalendarKeys =
+    calRow.sync_role === 'write'
+      ? []
+      : await promoteRouteTargetCalendars(
+          admin,
+          { id: connectionId, user_id: user.id, provider: conn.provider as ProviderId },
+          [{ categoryId: routes[0]?.categoryId ?? '', calendarKey }]
+        )
+
+  const { data: defaultRow } = await admin
+    .from('calendar_calendars')
+    .select('remote_key')
+    .eq('connection_id', connectionId)
+    .eq('is_default_write', true)
+    .is('removed_at', null)
+    .maybeSingle()
+  const oldKey = defaultRow?.remote_key || calendarKey
+
+  const movable = new Set<string>()
+  for (const route of routes) {
+    const preview = await previewRouteMigrationForConnection(
+      admin,
+      user.id,
+      connectionId,
+      route.categoryId,
+      oldKey,
+      calendarKey
+    )
+    for (const id of preview.activityIds) movable.add(id)
+  }
+
+  if (conn.status !== 'active') {
     revalidatePath('/')
     return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null }
   }
 
-  // Naver CalDAV > 10건이거나 대량 이동은 백그라운드 잡으로 핸드오프(PUT 새 컬렉션 → 성공 후 DELETE)
-  const useBackgroundJob = conn.provider === 'naver_caldav' || preview.activityIds.length > 10
-  if (useBackgroundJob) {
-    const { data: jobId } = await admin.rpc('sync_enqueue_job', {
-      p_conn: connectionId,
-      p_kind: 'ROUTE_MIGRATE',
-      p_force: true,
-      p_activity_ids: preview.activityIds,
-      p_since: null,
-    })
-
-    const deadlineMs = getJobSoftDeadlineMs()
+  if (movable.size === 0) {
     after(async () => {
-      await runConnectionSync(connectionId, 'job', {
-        jobId: (jobId as string | null) ?? undefined,
-        deadlineMs,
-      }).catch(() => {})
+      await runConnectionSync(connectionId, 'refresh', { targetCalendarKeys: [calendarKey] }).catch(
+        () => {}
+      )
     })
-
     revalidatePath('/')
-    return {
-      ok: true,
-      movedCount: preview.activityIds.length,
-      handedOffToJob: true,
-      jobId: (jobId as string | null) ?? null,
-    }
+    return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null }
   }
 
-  // 소량 즉시 Outbox 적재 + 실행
-  const { error: enqErr } = await admin.rpc('sync_enqueue_outbox_items', {
-    p_conn: connectionId,
-    p_activity_ids: preview.activityIds,
-    p_op: 'UPSERT',
-    p_force: true,
-  })
-  if (enqErr) throw new Error(enqErr.message)
-
-  await runConnectionSync(connectionId, 'write')
+  const { handedOffToJob, jobId } = await enqueueRouteMove(
+    admin,
+    connectionId,
+    [...movable],
+    promotedCalendarKeys.length > 0 ? promotedCalendarKeys : [calendarKey]
+  )
   revalidatePath('/')
-  return { ok: true, movedCount: preview.activityIds.length, handedOffToJob: false, jobId: null }
+  return { ok: true, movedCount: movable.size, handedOffToJob, jobId }
 }
 
 function mirrorGateSinceForPolicy(policy?: 'from_now' | 'window' | 'all' | 'none'): string | null {
