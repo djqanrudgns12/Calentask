@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
+import { useState, useEffect, useRef, useMemo, useCallback, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -27,6 +28,7 @@ import {
   refreshConnectionCalendarsAction,
   previewRouteMigrationAction,
   applyRouteMigrationAction,
+  applyRouteChangeV2Action,
   activateRouteTargetCalendarAction,
   createGoogleCalendarV2Action,
   updateGoogleCalendarMetaV2Action,
@@ -81,6 +83,9 @@ import {
   DndContext,
   DragOverlay,
   pointerWithin,
+  rectIntersection,
+  type CollisionDetection,
+  type UniqueIdentifier,
   KeyboardSensor,
   MouseSensor,
   TouchSensor,
@@ -231,6 +236,13 @@ function AdvancedSyncSettingsModalInner({
   const [isRefreshingCalendars, setIsRefreshingCalendars] = useState(false)
   const [isPushingColors, setIsPushingColors] = useState(false)
   const [activatingCalendarKey, setActivatingCalendarKey] = useState<string | null>(null)
+  // R9: 드래그·저장 중에는 서버 재조회가 화면 배치를 덮어쓰지 않는다(상태는 재실행 신호, 판단은 ref)
+  const [isDragging, setIsDragging] = useState(false)
+  const [pendingSaveCount, setPendingSaveCount] = useState(0)
+  const [serverSyncTick, setServerSyncTick] = useState(0)
+  const [savingCategoryIds, setSavingCategoryIds] = useState<string[]>([])
+  // R11: 카드 안 비차단 안내 — 캘린더 키 → 아직 옮겨지지 않은 기존 일정 건수
+  const [routeMovePrompts, setRouteMovePrompts] = useState<Record<string, number>>({})
 
   const [localCalendarList, setLocalCalendarList] = useState<UnifiedCalendarItem[]>([])
   const [calendarOrderKeys, setCalendarOrderKeys] = useState<string[]>([])
@@ -257,6 +269,39 @@ function AdvancedSyncSettingsModalInner({
     groups: Record<string, CategoryItem[]>
     priority: string[]
   } | null>(null)
+  const isDraggingRef = useRef(false)
+  const selectMoveRef = useRef<
+    (categoryId: string, fromContainerId: string, targetContainerId: string) => void
+  >(() => {})
+  const pendingSavesRef = useRef(0)
+  const awaitingServerEchoRef = useRef(false)
+  const lastOverIdRef = useRef<UniqueIdentifier | null>(null)
+  const lastSyncedProviderRef = useRef<ProviderId | null>(null)
+
+  /** 서버 재조회를 화면에 반영해도 되는지(드래그·저장·저장 직후 재조회 대기 중이면 보류) */
+  const isServerSyncBlocked = () =>
+    isDraggingRef.current || pendingSavesRef.current > 0 || awaitingServerEchoRef.current
+
+  const beginPendingSave = () => {
+    pendingSavesRef.current += 1
+    setPendingSaveCount(pendingSavesRef.current)
+    void queryClient.cancelQueries({ queryKey: ['syncConnections'] })
+  }
+
+  const endPendingSave = () => {
+    pendingSavesRef.current = Math.max(0, pendingSavesRef.current - 1)
+    setPendingSaveCount(pendingSavesRef.current)
+    if (pendingSavesRef.current === 0) {
+      // 마지막 저장이 끝난 뒤 새로 받은 서버 상태로만 화면을 맞춘다(저장 전 응답으로 되돌아가는 깜빡임 방지)
+      awaitingServerEchoRef.current = true
+      void queryClient
+        .invalidateQueries({ queryKey: ['syncConnections'] })
+        .finally(() => {
+          awaitingServerEchoRef.current = false
+          setServerSyncTick((t) => t + 1)
+        })
+    }
+  }
 
   useEffect(() => {
     isMigrationPromptOpenRef.current = Boolean(migrationPrompt)
@@ -305,11 +350,14 @@ function AdvancedSyncSettingsModalInner({
   )
 
   useEffect(() => {
-    if (!isOpen || isMigrationPromptOpenRef.current) return
+    if (!isOpen || isMigrationPromptOpenRef.current || isServerSyncBlocked()) return
     const seq = ++requestSeqRef.current
     const timer = setTimeout(() => {
-      if (seq !== requestSeqRef.current) return
-      setSaveStatus('idle')
+      if (seq !== requestSeqRef.current || isServerSyncBlocked()) return
+      if (lastSyncedProviderRef.current !== activeProvider) {
+        lastSyncedProviderRef.current = activeProvider
+        setSaveStatus('idle')
+      }
 
       if (activeProvider === 'naver_caldav') {
         if (!naverConn) {
@@ -444,6 +492,9 @@ function AdvancedSyncSettingsModalInner({
     useV2ForActive,
     calendarList,
     profile?.google_sync_calendar_id,
+    isDragging,
+    pendingSaveCount,
+    serverSyncTick,
   ])
 
   const writableCalendars = useMemo(() => {
@@ -489,8 +540,9 @@ function AdvancedSyncSettingsModalInner({
   }, [isLoading, localCalendarList, settings.routes, settings.calendarOrderKeys])
 
   useEffect(() => {
-    if (isLoading || isMigrationPromptOpenRef.current) return
+    if (isLoading || isMigrationPromptOpenRef.current || isDraggingRef.current) return
     const timer = setTimeout(() => {
+      if (isDraggingRef.current) return
       const writableSet = new Set(writableCalendars.map((c) => c.id))
       const newGroups: Record<string, CategoryItem[]> = { unassigned: [] }
       writableCalendars.forEach((cal) => {
@@ -515,7 +567,7 @@ function AdvancedSyncSettingsModalInner({
       setLocalGroups(newGroups)
     }, 0)
     return () => clearTimeout(timer)
-  }, [categories, writableCalendars, settings.groupMapping, priorityOrder, isLoading])
+  }, [categories, writableCalendars, settings.groupMapping, priorityOrder, isLoading, isDragging])
 
   const actualDefaultCalendarKey = useMemo(() => {
     if (useV2ForActive && activeConn) {
@@ -609,7 +661,10 @@ function AdvancedSyncSettingsModalInner({
       setHasRetryableSave(false)
       try {
         if (useV2ForActive && activeConn) {
-          const saved = await updateConnectionSettingsV2Action(activeConn.id, {
+          beginPendingSave()
+          let saved: Awaited<ReturnType<typeof updateConnectionSettingsV2Action>>
+          try {
+          saved = await updateConnectionSettingsV2Action(activeConn.id, {
             direction: nextSettings.direction as SyncDirection,
             conflictStrategy: nextSettings.conflictStrategy as ConflictStrategy,
             routes: nextSettings.routes as SyncRoute[],
@@ -627,8 +682,10 @@ function AdvancedSyncSettingsModalInner({
               ? { calendarRoles: extraV2Patch.calendarRoles }
               : {}),
           })
+          } finally {
+            endPendingSave()
+          }
           if (seq === requestSeqRef.current) markCalendarsWritable(saved.promotedCalendarKeys)
-          await queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
         } else if (activeProvider === 'google') {
           await updateGoogleSyncSettingsAction(nextSettings)
         }
@@ -721,16 +778,27 @@ function AdvancedSyncSettingsModalInner({
   const handleActivateRouteTarget = async (cal: UnifiedCalendarItem) => {
     if (!activeConn || !useV2ForActive) return
     const connId = activeConn.id
+    const wasActive = cal.syncRole === 'write'
     setActivatingCalendarKey(cal.id)
     try {
       const res = await activateRouteTargetCalendarAction(connId, cal.id)
       setLocalCalendarList((prev) =>
         prev.map((c) => (c.id === cal.id ? { ...c, syncRole: 'write' } : c)),
       )
-      await queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
+      setRouteMovePrompts((prev) => {
+        if (!(cal.id in prev)) return prev
+        const next = { ...prev }
+        delete next[cal.id]
+        return next
+      })
+      if (!isServerSyncBlocked()) {
+        await queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
+      }
       if (res.movedCount > 0) {
         toast.success(
-          `'${cal.summary}' 캘린더를 켰습니다. 기존 일정 ${res.movedCount}건을 이 캘린더로 옮기는 중입니다.`,
+          wasActive
+            ? `기존 일정 ${res.movedCount}건을 '${cal.summary}' 캘린더로 옮기는 중입니다.`
+            : `'${cal.summary}' 캘린더를 켰습니다. 기존 일정 ${res.movedCount}건을 이 캘린더로 옮기는 중입니다.`,
           res.handedOffToJob
             ? { action: { label: '진행 보기', onClick: () => openSyncPanel(connId) } }
             : undefined,
@@ -854,13 +922,34 @@ function AdvancedSyncSettingsModalInner({
       ),
       priority: [...priorityOrder],
     }
+    isDraggingRef.current = true
+    lastOverIdRef.current = null
+    setIsDragging(true)
     setActiveDragItem(cat)
   }
+
+  /** R12: 드래그를 끝내거나 취소하면 서버 재조회 반영 보류를 푼다 */
+  const finishDragging = () => {
+    isDraggingRef.current = false
+    setIsDragging(false)
+    setActiveDragItem(null)
+  }
+
+  /** R12: 포인터가 카드 사이 빈틈·스크롤 경계에 있어도 직전 대상이나 겹치는 카드로 판정한다 */
+  const collisionDetection: CollisionDetection = useCallback((args) => {
+    const pointerHits = pointerWithin(args)
+    if (pointerHits.length > 0) return pointerHits
+    const rectHits = rectIntersection(args)
+    if (rectHits.length > 0) return rectHits
+    const last = lastOverIdRef.current
+    return last ? [{ id: last }] : []
+  }, [])
 
   const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event
     const overId = over?.id
     if (!overId) return
+    lastOverIdRef.current = overId
 
     const activeContainer = findContainer(String(active.id))
     const overContainer =
@@ -906,12 +995,107 @@ function AdvancedSyncSettingsModalInner({
     return nextIds
   }
 
+    /**
+     * R9·R10·R11: v2 연결의 카테고리 이동 — 화면을 먼저 확정하고(낙관적) 서버에는 한 번만 저장한다.
+     * 실패하면 이 카테고리만 되돌리고, 옮겨야 할 기존 일정이 있으면 대상 카드에 비차단 안내를 띄운다.
+     */
+    const commitRouteChangeV2 = async (
+      categoryId: string,
+      newContainer: string,
+      groupsSnapshot: Record<string, CategoryItem[]>,
+    ) => {
+      if (!activeConn) return
+      const connId = activeConn.id
+      const currentCalendarKey = settings.groupMapping?.[categoryId] || null
+      const toCalendarKey = newContainer === 'unassigned' ? null : newContainer
+      if (toCalendarKey === currentCalendarKey) return
+
+      const prevRoutes = (settings.routes || []) as SyncRoute[]
+      const originalRouteIndex = prevRoutes.findIndex((r) => r.categoryId === categoryId)
+      const originalRoute = originalRouteIndex >= 0 ? prevRoutes[originalRouteIndex] : null
+
+      const nextGroupMapping = { ...(settings.groupMapping || {}) }
+      if (toCalendarKey) nextGroupMapping[categoryId] = toCalendarKey
+      else delete nextGroupMapping[categoryId]
+      const nextPriority = rebuildPriorityFromGroups(groupsSnapshot)
+      const nextRoutes = buildRoutesArray(
+        nextPriority,
+        nextGroupMapping,
+        settings.privacyMapping || {},
+      )
+
+      setPriorityOrder(nextPriority)
+      setSettings((prev) => ({ ...prev, groupMapping: nextGroupMapping, routes: nextRoutes }))
+      if (toCalendarKey) {
+        // 서버가 새 배정 대상 캘린더를 켜므로(R1) 화면에도 먼저 켠 상태로 보여 준다
+        setLocalCalendarList((prev) =>
+          prev.map((c) =>
+            c.id === toCalendarKey && c.isWritable && c.syncRole !== 'write'
+              ? { ...c, syncRole: 'write' }
+              : c,
+          ),
+        )
+      }
+      setSavingCategoryIds((prev) => [...prev.filter((id) => id !== categoryId), categoryId])
+      beginPendingSave()
+      setSaveStatus('saving')
+
+      try {
+        const res = await applyRouteChangeV2Action(connId, {
+          categoryId,
+          toCalendarKey,
+          routes: nextRoutes,
+        })
+        markCalendarsWritable(res.promotedCalendarKeys)
+        if (toCalendarKey) {
+          setRouteMovePrompts((prev) => {
+            const next = { ...prev }
+            if (res.movableCount > 0) next[toCalendarKey] = res.movableCount
+            else delete next[toCalendarKey]
+            return next
+          })
+        }
+        setSaveStatus('saved')
+        setTimeout(() => setSaveStatus((cur) => (cur === 'saved' ? 'idle' : cur)), 2000)
+      } catch (err) {
+        // 이 카테고리만 원래 자리로(그 사이 다른 카테고리 변경은 유지)
+        setSettings((prev) => {
+          const gm = { ...(prev.groupMapping || {}) }
+          if (currentCalendarKey) gm[categoryId] = currentCalendarKey
+          else delete gm[categoryId]
+          const routes = ((prev.routes || []) as SyncRoute[]).filter(
+            (r) => r.categoryId !== categoryId,
+          )
+          if (originalRoute) {
+            routes.splice(Math.min(originalRouteIndex, routes.length), 0, originalRoute)
+          }
+          return { ...prev, groupMapping: gm, routes }
+        })
+        setSaveStatus('error')
+        const msg = err instanceof Error ? err.message : '카테고리 배치를 저장하지 못했습니다.'
+        toast.error(`${msg} 원래 위치로 되돌렸습니다.`, {
+          action: {
+            label: '다시 시도',
+            onClick: () =>
+              selectMoveRef.current(categoryId, currentCalendarKey || 'unassigned', newContainer),
+          },
+        })
+      } finally {
+        setSavingCategoryIds((prev) => prev.filter((id) => id !== categoryId))
+        endPendingSave()
+      }
+    }
+
     const commitMoveCategory = async (
       categoryId: string,
       newContainer: string,
       groupsSnapshot: Record<string, CategoryItem[]>,
       rollbackSnapshot?: { groups: Record<string, CategoryItem[]>; priority: string[] } | null,
     ) => {
+      if (useV2ForActive && activeConn) {
+        await commitRouteChangeV2(categoryId, newContainer, groupsSnapshot)
+        return
+      }
       const currentCalendarKey = settings.groupMapping?.[categoryId] || null
       if (newContainer === 'unassigned' && !currentCalendarKey) return
       if (currentCalendarKey === newContainer) return
@@ -1027,17 +1211,35 @@ function AdvancedSyncSettingsModalInner({
       void commitMoveCategory(categoryId, targetContainerId, nextGroups, prevSnapshot)
     }
 
+    // 토스트 [다시 시도]가 오래된 클로저를 쓰지 않도록 최신 이동 함수를 ref에 둔다
+    useEffect(() => {
+      selectMoveRef.current = handleSelectCategoryMove
+    })
+
+    /** R12: 드래그 전 상태로 명시 복원 */
+    const restorePreDragSnapshot = (
+      snapshot: { groups: Record<string, CategoryItem[]>; priority: string[] } | null,
+    ) => {
+      if (!snapshot) return
+      setLocalGroups(snapshot.groups)
+      setPriorityOrder(snapshot.priority)
+    }
+
+    const handleDragCancel = () => {
+      const snapshot = preDragSnapshotRef.current
+      preDragSnapshotRef.current = null
+      finishDragging()
+      restorePreDragSnapshot(snapshot)
+    }
+
     const handleDragEnd = async (event: DragEndEvent) => {
       const { active, over } = event
-      setActiveDragItem(null)
+      finishDragging()
       const snapshot = preDragSnapshotRef.current
       preDragSnapshotRef.current = null
 
       if (!over) {
-        if (snapshot) {
-          setLocalGroups(snapshot.groups)
-          setPriorityOrder(snapshot.priority)
-        }
+        restorePreDragSnapshot(snapshot)
         return
       }
 
@@ -1049,7 +1251,11 @@ function AdvancedSyncSettingsModalInner({
       const categoryId = active.id.toString().replace('cat_', '')
       const currentCalendarKey = settings.groupMapping?.[categoryId] || null
 
-      if (!overContainer) return
+      if (!overContainer) {
+        // 놓을 곳을 못 찾았는데 화면만 옮겨진 채로 남지 않게 되돌린다
+        restorePreDragSnapshot(snapshot)
+        return
+      }
 
       if (
         activeContainer &&
@@ -2190,10 +2396,11 @@ function AdvancedSyncSettingsModalInner({
                       {/* 드롭 가능한 쓰기 가능 캘린더 그룹들 */}
                       <DndContext
                         sensors={sensors}
-                        collisionDetection={pointerWithin}
+                        collisionDetection={collisionDetection}
                         onDragStart={handleDragStart}
                         onDragOver={handleDragOver}
                         onDragEnd={handleDragEnd}
+                        onDragCancel={handleDragCancel}
                       >
                         <div className="grid grid-cols-1 gap-3.5 pb-4">
                           {writableCalendars.map((cal, idx) => (
@@ -2211,6 +2418,15 @@ function AdvancedSyncSettingsModalInner({
                               }
                               isActivating={activatingCalendarKey === cal.id}
                               onActivate={() => handleActivateRouteTarget(cal)}
+                              movePromptCount={routeMovePrompts[cal.id] ?? 0}
+                              onDismissMovePrompt={() =>
+                                setRouteMovePrompts((prev) => {
+                                  const next = { ...prev }
+                                  delete next[cal.id]
+                                  return next
+                                })
+                              }
+                              savingCategoryIds={savingCategoryIds}
                               canMoveUp={idx > 0}
                               canMoveDown={idx < writableCalendars.length - 1}
                               moveOptions={[
@@ -2268,6 +2484,7 @@ function AdvancedSyncSettingsModalInner({
                               isWritable: true,
                             }}
                             categories={localGroups.unassigned || []}
+                            savingCategoryIds={savingCategoryIds}
                             privacyMapping={settings.privacyMapping || {}}
                             priorityMap={globalPriorityMap}
                             canEditMeta={false}
@@ -2286,6 +2503,7 @@ function AdvancedSyncSettingsModalInner({
                           />
                         </div>
 
+                        <OverlayPortal>
                         <DragOverlay
                           dropAnimation={{
                             duration: 220,
@@ -2316,6 +2534,7 @@ function AdvancedSyncSettingsModalInner({
                             </div>
                           ) : null}
                         </DragOverlay>
+                        </OverlayPortal>
                       </DndContext>
 
                       {readOnlyCalendars.length > 0 && (
@@ -2666,6 +2885,12 @@ function AdvancedSyncSettingsModalInner({
   )
 }
 
+/** R12: 드래그 미리보기를 transform·overflow 조상 밖(document.body)에 그려 잘림·좌표 어긋남을 막는다 */
+function OverlayPortal({ children }: { children: ReactNode }) {
+  if (typeof document === 'undefined') return null
+  return createPortal(children, document.body)
+}
+
 function DroppableCalendarGroup({
   calendar,
   categories,
@@ -2675,6 +2900,9 @@ function DroppableCalendarGroup({
   inactive = false,
   isActivating = false,
   onActivate,
+  movePromptCount = 0,
+  onDismissMovePrompt,
+  savingCategoryIds = [],
   canMoveUp,
   canMoveDown,
   moveOptions,
@@ -2693,6 +2921,10 @@ function DroppableCalendarGroup({
   inactive?: boolean
   isActivating?: boolean
   onActivate?: () => void
+  /** R11: 이 캘린더로 와야 하는데 아직 다른 캘린더에 있는 기존 일정 건수 */
+  movePromptCount?: number
+  onDismissMovePrompt?: () => void
+  savingCategoryIds?: string[]
   canMoveUp: boolean
   canMoveDown: boolean
   moveOptions: Array<{ id: string; label: string }>
@@ -2917,6 +3149,43 @@ function DroppableCalendarGroup({
         </div>
       )}
 
+      {!inactive && !isUnassigned && movePromptCount > 0 && onActivate && (
+        <div
+          role="status"
+          className="flex flex-col sm:flex-row sm:items-center gap-2 px-3.5 py-2.5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-accent-soft)] text-[12.5px] text-[var(--ct-text-secondary)]"
+        >
+          <span className="flex-1 leading-relaxed">
+            배정한 카테고리의 기존 일정 {movePromptCount}건이 아직 다른 캘린더에 있습니다.
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              disabled={isActivating}
+              onClick={onActivate}
+              className="whitespace-nowrap shrink-0"
+            >
+              {isActivating ? (
+                <RefreshCw className="size-3.5 animate-spin" />
+              ) : (
+                <ArrowRightLeft className="size-3.5" />
+              )}
+              지금 옮기기
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={isActivating}
+              onClick={onDismissMovePrompt}
+              className="whitespace-nowrap shrink-0"
+            >
+              새 일정부터
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="p-2.5 min-h-[72px] flex flex-col gap-1.5">
         <SortableContext
           items={categories.map((c) => `cat_${c.id}`)}
@@ -2937,6 +3206,7 @@ function DroppableCalendarGroup({
                 priorityRank={priorityMap[cat.id]}
                 isPrivate={Boolean(privacyMapping?.[cat.id])}
                 onTogglePrivacy={(val: boolean) => onTogglePrivacy(cat.id, val)}
+                isSaving={savingCategoryIds.includes(cat.id)}
               />
             ))
           )}
@@ -2954,6 +3224,7 @@ function SortableCategory({
   priorityRank,
   isPrivate,
   onTogglePrivacy,
+  isSaving = false,
 }: {
   category: CategoryItem
   currentContainerId: string
@@ -2962,6 +3233,8 @@ function SortableCategory({
   priorityRank?: number
   isPrivate: boolean
   onTogglePrivacy: (val: boolean) => void
+  /** R9: 서버 저장 대기 중(화면은 이미 옮겨진 상태) */
+  isSaving?: boolean
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `cat_${category.id}`,
@@ -2998,6 +3271,12 @@ function SortableCategory({
         <span className="font-semibold text-[13.5px] text-[var(--ct-text-primary)] truncate">
           {category.name}
         </span>
+        {isSaving && (
+          <RefreshCw
+            className="size-3 shrink-0 animate-spin text-[var(--ct-text-muted)]"
+            aria-label="저장 중"
+          />
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">

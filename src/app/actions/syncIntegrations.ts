@@ -643,10 +643,8 @@ export async function updateConnectionSettingsV2Action(
     calendarRoles?: Record<string, { syncRole?: SyncRole; isDefaultWrite?: boolean }>
   }
 ) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // R10: 요청 단위 로컬 인증(getClaims)으로 네트워크 왕복을 줄인다
+  const { user } = await getRequestAuthUser()
   if (!user) throw new Error('로그인이 필요합니다.')
 
   const admin = createAdminClient()
@@ -754,7 +752,6 @@ export async function updateConnectionSettingsV2Action(
     })
   }
 
-  revalidatePath('/')
   return { ok: true, settings: nextSettings, promotedCalendarKeys }
 }
 
@@ -852,10 +849,8 @@ export async function previewRouteMigrationAction(
   oldCalendarKey: string,
   newCalendarKey: string
 ) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // R10: 요청 단위 로컬 인증(getClaims)으로 네트워크 왕복을 줄인다
+  const { user } = await getRequestAuthUser()
   if (!user) throw new Error('로그인이 필요합니다.')
 
   const admin = createAdminClient()
@@ -936,10 +931,8 @@ export async function applyRouteMigrationAction(
   jobId: string | null
   promotedCalendarKeys: string[]
 }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // R10: 요청 단위 로컬 인증(getClaims)으로 네트워크 왕복을 줄인다
+  const { user } = await getRequestAuthUser()
   if (!user) throw new Error('로그인이 필요합니다.')
 
   const admin = createAdminClient()
@@ -992,7 +985,6 @@ export async function applyRouteMigrationAction(
         }).catch(() => {})
       })
     }
-    revalidatePath('/')
     return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null, promotedCalendarKeys }
   }
 
@@ -1004,7 +996,6 @@ export async function applyRouteMigrationAction(
         }).catch(() => {})
       })
     }
-    revalidatePath('/')
     return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null, promotedCalendarKeys }
   }
 
@@ -1014,7 +1005,6 @@ export async function applyRouteMigrationAction(
     preview.activityIds,
     promotedCalendarKeys
   )
-  revalidatePath('/')
   return {
     ok: true,
     movedCount: preview.activityIds.length,
@@ -1022,6 +1012,86 @@ export async function applyRouteMigrationAction(
     jobId,
     promotedCalendarKeys,
   }
+}
+
+/**
+ * R10: 카테고리 라우트 변경을 한 번의 왕복으로 처리한다.
+ * 대상 검증 → routes 저장 → 새로 배정된 대상 캘린더 활성화(R1) → 옮겨야 할 기존 일정 건수 계산.
+ * 실제 이동은 사용자가 고른 뒤 `activateRouteTargetCalendarAction`으로 한다(R11 비차단 안내).
+ */
+export async function applyRouteChangeV2Action(
+  connectionId: string,
+  change: { categoryId: string; toCalendarKey: string | null; routes: SyncRoute[] }
+): Promise<{
+  ok: boolean
+  promotedCalendarKeys: string[]
+  movableCount: number
+}> {
+  const { user } = await getRequestAuthUser()
+  if (!user) throw new Error('로그인이 필요합니다.')
+
+  const admin = createAdminClient()
+  const { data: conn } = await admin
+    .from('calendar_connections')
+    .select('id, provider, status, settings')
+    .eq('id', connectionId)
+    .eq('user_id', user.id)
+    .single()
+  if (!conn) throw new Error('연결을 찾을 수 없습니다.')
+
+  if (change.toCalendarKey) {
+    const { data: cal } = await admin
+      .from('calendar_calendars')
+      .select('remote_key, is_writable, supports_vevent, removed_at')
+      .eq('connection_id', connectionId)
+      .eq('remote_key', change.toCalendarKey)
+      .maybeSingle()
+    if (!cal || cal.removed_at) {
+      throw new Error('캘린더를 찾을 수 없습니다. 캘린더 목록을 새로고침해 주세요.')
+    }
+    if (!cal.is_writable || cal.supports_vevent === false) {
+      throw new Error('쓰기 권한이 없는 캘린더에는 카테고리를 배정할 수 없습니다.')
+    }
+  }
+
+  const curSettings = (conn.settings as ConnectionSettings | null) || {}
+  const { error: saveErr } = await admin
+    .from('calendar_connections')
+    .update({ settings: { ...curSettings, routes: change.routes } })
+    .eq('id', connectionId)
+    .eq('user_id', user.id)
+  if (saveErr) throw new Error(`동기화 설정 저장 실패: ${saveErr.message}`)
+
+  const promotedCalendarKeys = await promoteRouteTargetCalendars(
+    admin,
+    { id: connectionId, user_id: user.id, provider: conn.provider as ProviderId },
+    diffNewRouteAssignments(curSettings.routes || [], change.routes)
+  )
+
+  let movableCount = 0
+  if (change.toCalendarKey) {
+    const prevKey =
+      (curSettings.routes || []).find((r) => r.categoryId === change.categoryId)?.calendarKey || ''
+    const preview = await previewRouteMigrationForConnection(
+      admin,
+      user.id,
+      connectionId,
+      change.categoryId,
+      prevKey,
+      change.toCalendarKey
+    )
+    movableCount = preview.activityIds.length
+  }
+
+  if (conn.status === 'active' && promotedCalendarKeys.length > 0) {
+    // 새로 켜진 캘린더만 먼저 읽어 기존 사본과 링크한다(Google은 watch 채널도 갱신)
+    const targetCalendarKeys = promotedCalendarKeys
+    after(async () => {
+      await runConnectionSync(connectionId, 'refresh', { targetCalendarKeys }).catch(() => {})
+    })
+  }
+
+  return { ok: true, promotedCalendarKeys, movableCount }
 }
 
 /**
@@ -1072,30 +1142,22 @@ export async function activateRouteTargetCalendarAction(
           [{ categoryId: routes[0]?.categoryId ?? '', calendarKey }]
         )
 
-  const { data: defaultRow } = await admin
-    .from('calendar_calendars')
-    .select('remote_key')
-    .eq('connection_id', connectionId)
-    .eq('is_default_write', true)
-    .is('removed_at', null)
-    .maybeSingle()
-  const oldKey = defaultRow?.remote_key || calendarKey
-
+  // 미리보기는 대상 캘린더로 배정된 모든 카테고리 일정을 함께 세므로 한 번이면 된다.
+  // 기준 키 ''는 "이미 대상 캘린더에 있는 것만 빼고 전부"라는 뜻이다.
   const movable = new Set<string>()
-  for (const route of routes) {
+  if (routes.length > 0) {
     const preview = await previewRouteMigrationForConnection(
       admin,
       user.id,
       connectionId,
-      route.categoryId,
-      oldKey,
+      routes[0].categoryId,
+      '',
       calendarKey
     )
     for (const id of preview.activityIds) movable.add(id)
   }
 
   if (conn.status !== 'active') {
-    revalidatePath('/')
     return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null }
   }
 
@@ -1105,7 +1167,6 @@ export async function activateRouteTargetCalendarAction(
         () => {}
       )
     })
-    revalidatePath('/')
     return { ok: true, movedCount: 0, handedOffToJob: false, jobId: null }
   }
 
@@ -1115,7 +1176,6 @@ export async function activateRouteTargetCalendarAction(
     [...movable],
     promotedCalendarKeys.length > 0 ? promotedCalendarKeys : [calendarKey]
   )
-  revalidatePath('/')
   return { ok: true, movedCount: movable.size, handedOffToJob, jobId }
 }
 

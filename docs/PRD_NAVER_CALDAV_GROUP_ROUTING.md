@@ -424,6 +424,19 @@ PoC 결과는 기존처럼 익명화된 `POC SUMMARY` JSON만 `CALDAV_HYBRID_SYN
   - 정리 표식은 링크당 1개라, 같은 일정의 이동 정리가 연속 두 번 실패하면 앞선 사본 주소는 잊힌다(드묾).
 - 미실행: 실제 네이버 계정 왕복(P-11), 운영 데이터 확인.
 
+### 12.3 D단계 (2026-12-02)
+
+| 요구 | 구현 | 위치 |
+|---|---|---|
+| R9 낙관적 업데이트 | 드롭 즉시 `settings.groupMapping`·`routes`·캘린더 활성 표시를 바꾸고, 칩에 저장 중 스피너를 띄운다. 드래그 중·저장 대기 중·마지막 저장 직후 재조회가 끝날 때까지는 서버 상태가 화면을 덮어쓰지 않는다(판단은 ref, 재실행 신호는 상태). 저장 대기 중에는 진행 중인 재조회를 취소하고, 마지막 저장이 끝난 뒤 한 번만 다시 불러온다. 실패하면 그 카테고리만 원래 자리로 되돌리고 토스트 [다시 시도]. | `AdvancedSyncSettingsModal.tsx` `beginPendingSave`·`endPendingSave`·`commitRouteChangeV2` |
+| R10 서버 1회 왕복 | `applyRouteChangeV2Action`: 대상 검증(쓰기 가능·VEVENT) → routes 저장 → 새 배정 대상 활성화(R1) → 옮길 기존 일정 건수 계산을 한 번에. 라우트 관련 액션은 `getRequestAuthUser`(getClaims)로 인증하고 `revalidatePath('/')`를 뺐다(화면은 React Query가 관리). | `syncIntegrations.ts` |
+| R11 비차단 안내 | 드롭 뒤 기존 일정이 남아 있으면 모달 위 확인창 대신 대상 카드 안에 "기존 일정 N건이 아직 다른 캘린더에 있습니다 [지금 옮기기] [새 일정부터]"를 띄운다. [지금 옮기기]는 그 캘린더로 배정된 모든 카테고리 일정을 옮긴다(`activateRouteTargetCalendarAction`). 건수는 같은 캘린더로 배정된 다른 카테고리의 남은 일정까지 함께 센다. | 모달, `worker.ts` `previewRouteMigrationForConnection` |
+| R12 드래그 안정성 | 충돌 판정을 `pointerWithin` → `rectIntersection` → 마지막으로 머문 대상 순으로 보강(카드 사이 빈틈에서 놓아도 튕기지 않음). 대상 컨테이너를 못 찾거나 취소(`Esc`)하면 드래그 전 상태로 명시 복원. `DragOverlay`를 `document.body` 포털로 옮김. | 모달 |
+
+- v1(구 Google 연결)은 기존 확인창 흐름을 그대로 쓴다.
+- 연속 드래그는 순서대로 저장한다(합치기는 적용하지 않음. 각 저장이 전체 routes를 보내므로 최종 상태는 같다).
+- 시험: 동기화 시험 5파일 42건 통과, 타입 검사·린트 새 오류 0건. 화면 동작(드래그·포털·안내 막대)은 로그인과 실제 연결이 필요해 **브라우저 확인 미실행**.
+
 ---
 
 ## 부록 A. 증거 파일 색인

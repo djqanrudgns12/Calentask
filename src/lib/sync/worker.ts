@@ -1665,19 +1665,15 @@ export async function previewRouteMigrationForConnection(
   const baseSettings = ((connRes.data as { settings?: ConnectionSettings } | null)?.settings || {}) as ConnectionSettings
   const baseRoutes = baseSettings.routes || []
 
-  // 대상 캘린더가 아직 꺼져 있으면(write 아님) 켜는 순간 그 캘린더에 예전부터 배정돼 있던
-  // 다른 카테고리 일정도 함께 옮겨져야 하므로 이동 후보에 포함한다.
-  const targetRow = (calRes.data || []).find((c) => c.remote_key === newCalendarKey)
-  const targetWasInactive = Boolean(
-    targetRow && targetRow.sync_role !== 'write' && targetRow.is_writable && targetRow.supports_vevent !== false
-  )
+  // 같은 캘린더로 배정된 다른 카테고리 일정 중 아직 그 캘린더에 없는 것(꺼져 있던 캘린더에 묶여 있던
+  // 예전 라우트 등)도 함께 센다. 이미 그 캘린더에 있는 일정은 아래 필터에서 빠지므로 중복 이동은 없다.
   const categoryIdsToScan = [
     categoryId,
-    ...(targetWasInactive
-      ? baseRoutes
+    ...(newCalendarKey === '__UNASSIGNED__'
+      ? []
+      : baseRoutes
           .filter((r) => r.calendarKey === newCalendarKey && r.categoryId !== categoryId)
-          .map((r) => r.categoryId)
-      : []),
+          .map((r) => r.categoryId)),
   ]
 
   const actRes = await admin
