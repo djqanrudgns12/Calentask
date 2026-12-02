@@ -203,7 +203,12 @@ export async function POST(request: Request) {
           })
         }
 
-        return NextResponse.json({ ok: true, job: jobRow, started })
+        // calendar_sync_jobs에는 provider 열이 없어, 그대로 주면 진행 창이 첫 화면을 기본값(Google)으로 그린다
+        return NextResponse.json({
+          ok: true,
+          job: jobRow ? { ...jobRow, provider: conn.provider } : jobRow,
+          started,
+        })
       }
     }
 
