@@ -172,6 +172,8 @@ interface UnifiedCalendarItem {
   isWritable: boolean
   mirrorSuspect?: boolean
   syncRole?: SyncRole
+  /** R20: 원격에서 최근 새로 감지된 캘린더 */
+  detectedRecently?: boolean
 }
 
 interface MigrationPromptState {
@@ -401,6 +403,7 @@ function AdvancedSyncSettingsModalInner({
             isWritable: c.isWritable,
             mirrorSuspect: c.mirrorSuspect,
             syncRole: c.syncRole,
+            detectedRecently: c.detectedRecently,
           }))
         const routes: SyncRoute[] = naverConn.settings?.routes || []
         const groupMapping: Record<string, string> = {}
@@ -440,6 +443,7 @@ function AdvancedSyncSettingsModalInner({
             isWritable: c.isWritable,
             mirrorSuspect: c.mirrorSuspect,
             syncRole: c.syncRole,
+            detectedRecently: c.detectedRecently,
           }))
         const routes: SyncRoute[] = googleConn.settings?.routes || []
         const groupMapping: Record<string, string> = {}
@@ -618,6 +622,7 @@ function AdvancedSyncSettingsModalInner({
   }, [writableCalendars, actualDefaultCalendarKey])
 
   const unassignedCount = (localGroups.unassigned || []).length
+  const recentlyDetectedCount = writableCalendars.filter((c) => c.detectedRecently).length
 
   const categoryMoveOptions = useMemo(
     () => [
@@ -897,10 +902,18 @@ function AdvancedSyncSettingsModalInner({
     if (!activeConn) return
     setIsRefreshingCalendars(true)
     try {
-      await refreshConnectionCalendarsAction(activeConn.id)
+      const refreshed = await refreshConnectionCalendarsAction(activeConn.id)
       await queryClient.invalidateQueries({ queryKey: ['syncConnections'] })
       await refetchHub()
-      toast.success('캘린더 목록을 새로고침했습니다.')
+      if (refreshed.added > 0) {
+        toast.success(
+          `새 캘린더 ${refreshed.added}개를 찾았습니다. 카테고리를 끌어 놓으면 동기화가 켜집니다.`,
+        )
+      } else if (refreshed.removed > 0) {
+        toast.info(`원격에서 사라진 캘린더 ${refreshed.removed}개를 목록에서 뺐습니다.`)
+      } else {
+        toast.success('캘린더 목록을 새로고침했습니다. 바뀐 캘린더는 없습니다.')
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '새로고침에 실패했습니다.'
       toast.error(msg)
@@ -2437,11 +2450,39 @@ function AdvancedSyncSettingsModalInner({
                       {/* Capability 분기: Google 새 캘린더 생성 vs Naver 새로고침 */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         {!canCreateCalendar && !canEditCalendarMeta ? (
-                          <SurfaceWell className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 text-ct-meta text-[var(--ct-text-secondary)]">
-                            <span>
-                              새 캘린더 추가·이름·색상 변경은 네이버 캘린더에서 진행한 뒤
-                              새로고침하세요.
-                            </span>
+                          <SurfaceWell className="flex-1 flex flex-col gap-2.5 p-3.5 text-ct-meta text-[var(--ct-text-secondary)]">
+                            {/* R19: 네이버는 Calentask에서 캘린더를 만들 수 없다(2026-12-02 실측: MKCALENDAR 406) */}
+                            <div className="flex items-start gap-2">
+                              <UiIcon
+                                name="help"
+                                size={14}
+                                className="text-[var(--ct-accent)] shrink-0 mt-0.5"
+                              />
+                              <div className="space-y-1 leading-relaxed">
+                                <p className="font-semibold text-[var(--ct-text-primary)]">
+                                  새 캘린더 그룹은 네이버 캘린더에서 만들어 주세요
+                                </p>
+                                <ol className="list-decimal pl-4 space-y-0.5">
+                                  <li>네이버 캘린더(앱 또는 웹)에서 캘린더를 만듭니다. 이름·색 변경과 삭제도 네이버에서 합니다.</li>
+                                  <li>여기로 돌아오면 자동으로 감지해 카드에 &lsquo;새로 감지됨&rsquo;으로 표시합니다.</li>
+                                  <li>카테고리를 그 카드로 끌어 놓으면 동기화가 켜집니다.</li>
+                                </ol>
+                                {recentlyDetectedCount > 0 && (
+                                  <p className="font-semibold text-[var(--ct-accent)] ct-tnum">
+                                    새로 감지된 캘린더 {recentlyDetectedCount}개가 있습니다. 보낼 카테고리를 배정해 주세요.
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              <a
+                                href="https://calendar.naver.com"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 h-8 px-3 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-ct-control font-semibold text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] whitespace-nowrap shrink-0"
+                              >
+                                네이버 캘린더 열기
+                              </a>
                             <Button
                               type="button"
                               size="sm"
@@ -2458,6 +2499,7 @@ function AdvancedSyncSettingsModalInner({
                               />
                               캘린더 목록 새로고침
                             </Button>
+                            </div>
                           </SurfaceWell>
                         ) : (
                           <div className="flex-1 flex justify-end">
@@ -3425,6 +3467,9 @@ function DroppableCalendarGroup({
             </span>
             {calendar.isDefaultWrite && !isUnassigned && (
               <Badge variant="success">기본 쓰기</Badge>
+            )}
+            {calendar.detectedRecently && !isUnassigned && categories.length === 0 && (
+              <Badge variant="accent">새로 감지됨</Badge>
             )}
             {inactive && !isUnassigned && (
               <Badge variant={categories.length > 0 ? 'warning' : 'neutral'}>

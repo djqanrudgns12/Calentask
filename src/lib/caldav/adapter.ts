@@ -491,7 +491,7 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
     }
 
     const uid = link?.icalUid || series.siblingIcalUid || `calentask-${series.activityId}@calentask`
-    const targetHref =
+    let targetHref =
       link && !isMovingCalendar && link.remoteEventId
         ? canonicalizeCalDavHref(link.remoteEventId)
         : canonicalizeCalDavHref(`${targetCollection}${series.activityId}.ics`)
@@ -539,6 +539,35 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
       }
     }
 
+    // R5: 캘린더 이동은 먼저 서버 MOVE(원자적 이동)로 옮긴다.
+    // 2026-12-02 실측: 리소스 MOVE 201, 원래 주소 404, UID·X-CALENTASK-ID 보존(네이버 앱도 파일 이름 유지).
+    // 원본 없음(404)·도착지 충돌(412)·미지원(405/501)·오류면 아래 기존 경로(새 주소 PUT → 원본 DELETE)로 간다.
+    let movedByServer = false
+    if (isMovingCalendar && link?.remoteEventId) {
+      const oldHref = canonicalizeCalDavHref(link.remoteEventId)
+      const baseName = oldHref.split('/').filter(Boolean).pop() || `${series.activityId}.ics`
+      const moveTarget = canonicalizeCalDavHref(`${targetCollection}${baseName}`)
+      if (oldHref && moveTarget && moveTarget !== oldHref) {
+        try {
+          const mv = await client.request('MOVE', oldHref, {
+            headers: { Destination: CalDavClient.resolveUrl(moveTarget), Overwrite: 'F' },
+          })
+          if (mv.status === 401) {
+            return { ok: false, error: classifyCalDavHttpError(401) }
+          }
+          if (mv.status === 201 || mv.status === 204) {
+            movedByServer = true
+            targetHref = moveTarget
+            // 옮겨진 원본을 기준으로 바뀐 필드만 덮어쓴다(외부 속성 보존)
+            const movedGet = await client.request('GET', targetHref)
+            if (movedGet.status === 200 && movedGet.body) effectiveExistingRaw = movedGet.body
+          }
+        } catch {
+          // 기존 PUT + DELETE 경로로 계속
+        }
+      }
+    }
+
     let icsPayload: string
     try {
       icsPayload = patchOrBuildIcsBundle({
@@ -565,7 +594,7 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
     const headers: Record<string, string> = {
       'Content-Type': 'text/calendar; charset=utf-8',
     }
-    const isCreate = !link || isMovingCalendar
+    const isCreate = !link || (isMovingCalendar && !movedByServer)
     if (isCreate) {
       headers['If-None-Match'] = '*'
     }
@@ -633,7 +662,8 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
     }
 
     // 다른 캘린더로 이동 완료 시에만 기존 컬렉션 리소스 DELETE (무손실: PUT 성공 확인 후 DELETE)
-    if (isMovingCalendar && link?.remoteEventId) {
+    // 서버 MOVE로 옮겼으면 원본이 이미 없으므로 지우지 않는다
+    if (isMovingCalendar && !movedByServer && link?.remoteEventId) {
       const oldHref = canonicalizeCalDavHref(link.remoteEventId)
       if (oldHref && oldHref !== targetHref) {
         let deleteStatus: number | null = null

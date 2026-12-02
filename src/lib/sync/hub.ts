@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ProjectedSeries } from './projection'
 import {
   buildSyncApplyPlan,
+  planCalendarRegistrySync,
+  type CalendarRegistryRow,
   type LocalCategoryInfo,
   type RichLocalSeries,
   type SyncHistoryEntryInput,
@@ -22,6 +24,7 @@ import {
   type LinkState,
   type ProviderId,
   type PullBatch,
+  type RemoteCalendar,
 } from './types'
 
 export {
@@ -522,6 +525,79 @@ export async function applyPullBatchToHub(params: {
     needFullConnectionPull: false,
     appliedCount,
     changedActivityIds: plan.changedActivityIds,
+  }
+}
+
+/**
+ * R20: 원격 캘린더 목록을 DB(`calendar_calendars`)에 반영한다. 새 캘린더는 `ignore`로 등록하고,
+ * 사라진 캘린더는 `removed_at`만 기록한다(일정·라우트는 지우지 않음). 추가·제거는 동기화 기록에 남긴다.
+ */
+export async function syncConnectionCalendarRegistry(
+  admin: SupabaseClient,
+  connection: Pick<ConnectionRow, 'id' | 'user_id' | 'provider'>,
+  remote: RemoteCalendar[]
+): Promise<{ added: string[]; removed: string[]; updated: number }> {
+  const { data, error } = await admin
+    .from('calendar_calendars')
+    .select(
+      'id, remote_key, display_name, color, is_writable, supports_vevent, is_primary, mirror_suspect, sync_role, is_default_write, removed_at'
+    )
+    .eq('connection_id', connection.id)
+  if (error) throw new Error(`캘린더 목록 조회 실패: ${error.message}`)
+
+  const plan = planCalendarRegistrySync((data || []) as CalendarRegistryRow[], remote, connection.provider)
+
+  if (plan.inserts.length > 0) {
+    const { error: insErr } = await admin.from('calendar_calendars').upsert(
+      plan.inserts.map((row) => ({ ...row, user_id: connection.user_id, connection_id: connection.id })),
+      { onConflict: 'connection_id,remote_key', ignoreDuplicates: true }
+    )
+    if (insErr) throw new Error(`새 캘린더 등록 실패: ${insErr.message}`)
+  }
+  for (const u of plan.updates) {
+    const { error: updErr } = await admin
+      .from('calendar_calendars')
+      .update(u.patch)
+      .eq('id', u.id)
+      .eq('connection_id', connection.id)
+    if (updErr) throw new Error(`캘린더 정보 갱신 실패: ${updErr.message}`)
+  }
+  if (plan.removals.length > 0) {
+    const { error: remErr } = await admin
+      .from('calendar_calendars')
+      .update({ removed_at: new Date().toISOString() })
+      .in(
+        'id',
+        plan.removals.map((r) => r.id)
+      )
+      .eq('connection_id', connection.id)
+    if (remErr) throw new Error(`사라진 캘린더 표시 실패: ${remErr.message}`)
+  }
+
+  const history: SyncHistoryEntryInput[] = [
+    ...plan.inserts.map((row) => ({
+      action: 'UPDATED' as const,
+      status: 'SUCCESS' as const,
+      calendarId: row.remote_key,
+      calendarName: row.display_name,
+      errorMessage: `새 캘린더 '${row.display_name}' 감지 — 카테고리를 배정하면 동기화가 켜집니다.`,
+      metadata: { kind: 'calendar_detected' },
+    })),
+    ...plan.removals.map((row) => ({
+      action: 'UPDATED' as const,
+      status: 'SKIPPED' as const,
+      calendarId: row.remoteKey,
+      calendarName: row.displayName,
+      errorMessage: `캘린더 '${row.displayName || '이름 없음'}'이 원격에서 사라져 동기화 목록에서 뺐습니다. 이 캘린더로 가던 카테고리는 다른 캘린더로 다시 배정해 주세요.`,
+      metadata: { kind: 'calendar_removed' },
+    })),
+  ]
+  await writeSyncHistoryEntries(admin, connection, history)
+
+  return {
+    added: plan.inserts.map((r) => r.remote_key),
+    removed: plan.removals.map((r) => r.remoteKey),
+    updated: plan.updates.length,
   }
 }
 

@@ -28,6 +28,7 @@ import {
   type ProviderId,
   type PullBatch,
   type PushTarget,
+  type RemoteCalendar,
   type SyncRoute,
 } from './types'
 
@@ -228,6 +229,101 @@ export function categoriesAfterRemoteMove(params: {
 
   const same = next.length === current.length && next.every((id) => current.includes(id))
   return same ? null : next
+}
+
+/** `calendar_calendars` 행 요약(목록 동기화 판정용) */
+export interface CalendarRegistryRow {
+  id: string
+  remote_key: string
+  display_name: string | null
+  color: string | null
+  is_writable: boolean
+  supports_vevent: boolean
+  is_primary: boolean
+  mirror_suspect: boolean
+  sync_role: string
+  is_default_write: boolean
+  removed_at: string | null
+}
+
+/**
+ * R20: 원격 캘린더 목록과 DB를 비교해 추가·변경·제거를 계획한다(새로고침 버튼과 동기화 워커가 함께 쓴다).
+ * - 새 캘린더: `ignore`로 등록(카테고리를 배정하는 순간 R1로 write 승격)
+ * - 이름·색·권한 변경 반영, 쓸 수 없게 된 write 캘린더는 import로 낮추고 기본 쓰기 해제
+ * - 원격에서 사라진 캘린더: `removed_at` 기록(라우트·일정은 자동으로 지우지 않음), 다시 나타나면 복원
+ * - 원격 목록이 비어 있으면 일시 오류로 보고 제거하지 않는다
+ */
+export function planCalendarRegistrySync(
+  existing: CalendarRegistryRow[],
+  remote: RemoteCalendar[],
+  provider: ProviderId
+): {
+  inserts: Array<{
+    remote_key: string
+    display_name: string
+    color: string | null
+    is_writable: boolean
+    supports_vevent: boolean
+    is_primary: boolean
+    mirror_suspect: boolean
+    sync_role: 'ignore'
+    is_default_write: false
+    removed_at: null
+  }>
+  updates: Array<{ id: string; patch: Record<string, unknown> }>
+  removals: Array<{ id: string; remoteKey: string; displayName: string | null }>
+} {
+  // 캘린더(컬렉션) 주소는 인코딩·끝 슬래시 차이와 무관하게 같은 캘린더로 본다(비교 전용, 저장 값은 그대로)
+  const norm = (k: string) =>
+    provider === 'naver_caldav' ? canonicalizeCalDavHref(k).replace(/\/+$/, '') : k
+  const existingByKey = new Map(existing.map((row) => [norm(row.remote_key), row]))
+  const remoteKeys = new Set(remote.map((c) => norm(c.remoteKey)))
+
+  const inserts: ReturnType<typeof planCalendarRegistrySync>['inserts'] = []
+  const updates: ReturnType<typeof planCalendarRegistrySync>['updates'] = []
+  const removals: ReturnType<typeof planCalendarRegistrySync>['removals'] = []
+
+  for (const cal of remote) {
+    const prev = existingByKey.get(norm(cal.remoteKey))
+    if (!prev) {
+      inserts.push({
+        remote_key: cal.remoteKey,
+        display_name: cal.displayName,
+        color: cal.color ?? null,
+        is_writable: cal.isWritable,
+        supports_vevent: cal.supportsVevent,
+        is_primary: cal.isPrimary,
+        mirror_suspect: cal.mirrorSuspect,
+        sync_role: 'ignore',
+        is_default_write: false,
+        removed_at: null,
+      })
+      continue
+    }
+
+    const patch: Record<string, unknown> = {}
+    if (cal.displayName && cal.displayName !== prev.display_name) patch.display_name = cal.displayName
+    if (cal.color && cal.color !== prev.color) patch.color = cal.color
+    if (cal.isWritable !== prev.is_writable) patch.is_writable = cal.isWritable
+    if (cal.supportsVevent !== prev.supports_vevent) patch.supports_vevent = cal.supportsVevent
+    if (cal.isPrimary !== prev.is_primary) patch.is_primary = cal.isPrimary
+    if (cal.mirrorSuspect !== prev.mirror_suspect) patch.mirror_suspect = cal.mirrorSuspect
+    if (!cal.isWritable && prev.sync_role === 'write') patch.sync_role = 'import'
+    if (!cal.isWritable && prev.is_default_write) patch.is_default_write = false
+    if (prev.removed_at) patch.removed_at = null
+    if (Object.keys(patch).length > 0) updates.push({ id: prev.id, patch })
+  }
+
+  if (remote.length > 0) {
+    for (const row of existing) {
+      if (row.removed_at) continue
+      if (!remoteKeys.has(norm(row.remote_key))) {
+        removals.push({ id: row.id, remoteKey: row.remote_key, displayName: row.display_name })
+      }
+    }
+  }
+
+  return { inserts, updates, removals }
 }
 
 export function isRoutePrivateForCategories(

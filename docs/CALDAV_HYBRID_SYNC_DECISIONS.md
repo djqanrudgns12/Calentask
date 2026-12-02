@@ -216,3 +216,49 @@
 
 </details>
 
+### 4.5 F단계 실측 — 캘린더 간 이동 (2026-12-02, `--probe-move`)
+
+- **판정: GO.** C단계의 이동 판정 전제가 모두 성립하고, 서버 측 `MOVE`도 쓸 수 있다.
+- **앱 이동**(사용자가 네이버 웹에서 `업무` → `개인용무`로 이동)
+  - 원래 주소 `GET` 404, 원래 캘린더의 `sync-collection`이 그 주소를 사라짐으로 보고(`aSyncReportsOldHrefGone=true`).
+  - 새 캘린더에서 **같은 파일 이름**(`hrefKeptSameName=true`)으로, **UID·`X-CALENTASK-ID` 모두 보존**. 사본은 1벌.
+- **서버 이동**: 리소스 단위 `MOVE`(Destination, `Overwrite: F`) → **201**. 원래 주소 404, 새 주소 200, UID·태그 보존.
+  - 캘린더 홈의 `OPTIONS` `Allow`에는 `MOVE`가 없지만, 리소스에서는 동작한다.
+- **UID `prop-filter` 조회**: 두 번 실행한 결과가 달랐다(한 번은 전체 반환, 한 번은 1건만). **신뢰하지 않는다.** 앱의 꺼진 캘린더 조회(`locateUids`)는 이 필터를 쓰지 않고 UID·태그 부분 조회 목록을 쓰므로 현행을 유지한다.
+- 테스트 일정·표시 일정 정리 확인(`cleanupVerified=true`), 남은 리소스 없음.
+- 같은 실행의 P-12(해석기 수정 후): 캘린더 이름이 정상으로 읽혔다(길이 2~6자, 한글).
+
+<details>
+<summary>POC SUMMARY 발췌 (2026-12-02 --probe-move, 두 번째 실행)</summary>
+
+```json
+{
+  "serverMove": {
+    "createStatus": 201,
+    "moveStatus": 201,
+    "moveSupported": true,
+    "oldGetStatus": 404,
+    "newGetStatus": 200,
+    "uidPreserved": true,
+    "tagPreserved": true,
+    "uidPropFilterSupported": true,
+    "copiesFoundByUidQuery": 1,
+    "cleanupVerified": true
+  },
+  "appMove": {
+    "userMoved": true,
+    "oldGetStatus": 404,
+    "aSyncReportsOldHrefGone": true,
+    "bChangedHrefCount": 2,
+    "foundInB": true,
+    "hrefKeptSameName": true,
+    "uidPreserved": true,
+    "tagPreserved": true,
+    "copiesTotal": 1,
+    "cleanupVerified": true
+  }
+}
+```
+
+</details>
+

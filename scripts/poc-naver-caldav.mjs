@@ -432,6 +432,22 @@ function calendarDataOf(respBody) {
   return decodeXmlEntities(block.replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, ''))
 }
 
+/** 상태 200인 propstat 안에서만 속성 값을 읽는다(앱의 xmlCore와 같은 규칙, 404 블록의 빈 칸을 집지 않음) */
+function okPropText(xml, localName) {
+  for (const ps of matchTagBlocks(xml, 'propstat')) {
+    if (parseHttpStatusLine(firstTagText(ps, 'status')) !== 200) continue
+    const value = firstTagText(ps, localName)
+    if (value) return value
+  }
+  return null
+}
+
+/** 사람에게 보여 줄 날짜(한국 시간): 2027년 1월 3일 오전 3시 */
+function kstEventLabel(daysAhead) {
+  const ymd = getKstYmdAfterDays(daysAhead)
+  return `${Number(ymd.slice(0, 4))}년 ${Number(ymd.slice(4, 6))}월 ${Number(ymd.slice(6, 8))}일 오전 3시`
+}
+
 /** 사람 확인 질문(y/n). 터미널이 아니면 null(건너뜀). */
 async function askYesNo(question) {
   if (!process.stdin.isTTY) return null
@@ -1032,9 +1048,9 @@ async function run() {
             const href = ensureTrailingSlash(new URL(rawHref, homeSetUrl).toString())
             const cal = mappedCalendars.find((c) => c.href && ensureTrailingSlash(c.href) === href)
             if (!cal) continue
-            const name = firstTagText(respBody, 'displayname') || ''
-            const color = firstTagText(respBody, 'calendar-color')
-            const order = firstTagText(respBody, 'calendar-order')
+            const name = okPropText(respBody, 'displayname') || ''
+            const color = okPropText(respBody, 'calendar-color')
+            const order = okPropText(respBody, 'calendar-order')
             displayNameByHref.set(href, name)
             p12.calendars.push({
               alias: cal.alias,
@@ -1623,8 +1639,8 @@ async function run() {
               p10.verifyIsCalendar = Boolean(r?.isCalendar)
               p10.verifySupportsVevent = Boolean(r?.supportsVevent)
               p10.verifyCanWrite = r?.hasPrivilegeSet ? r.canWrite : null
-              p10.verifyDisplayNamePreserved = firstTagText(v.body, 'displayname') === createName
-              p10.verifyColorFormat = classifyColorFormat(firstTagText(v.body, 'calendar-color'))
+              p10.verifyDisplayNamePreserved = okPropText(v.body, 'displayname') === createName
+              p10.verifyColorFormat = classifyColorFormat(okPropText(v.body, 'calendar-color'))
             }
 
             const list = await davRequest('PROPFIND', homeSetUrl, {
@@ -1839,7 +1855,7 @@ async function run() {
               }
 
               sm.humanSingleCopy = await askYesNo(
-                `\n[사람 확인] 네이버 앱에서 31일 뒤 '[Calentask PoC] 서버 이동 테스트' 일정이 '${nameOf(calB)}' 캘린더에만 한 벌 보이나요?`
+                `\n[사람 확인] 네이버 캘린더 ${kstEventLabel(31)}에 '[Calentask PoC] 서버 이동 테스트' 일정이 딱 한 개만 보이나요? 들어 있는 캘린더: '${nameOf(calB)}'\n  (앱은 늦게 보일 수 있어 당겨서 새로고침하세요. 웹 calendar.naver.com이 더 빠릅니다. 두 개 보이거나 안 보이면 n)`
               )
             }
           } catch (err) {
@@ -1861,6 +1877,7 @@ async function run() {
             skipped: false,
             reason: null,
             createStatus: null,
+            markerCreateStatus: null,
             syncTokenBeforeA: false,
             syncTokenBeforeB: false,
             userMoved: null,
@@ -1882,6 +1899,9 @@ async function run() {
           } else {
             const uid2 = `calentask-poc-appmove-${randomUUID()}`
             const url2A = new URL(`${uid2}.ics`, hrefA).toString()
+            // 캘린더 이름을 몰라도 옮길 곳을 알 수 있게, 도착 캘린더에 같은 시각 표시 일정을 둔다
+            const markerUid = `calentask-poc-marker-${randomUUID()}`
+            const markerUrl = new URL(`${markerUid}.ics`, hrefB).toString()
             let foundHrefB = null
             try {
               const c2 = await davRequest('PUT', url2A, {
@@ -1895,6 +1915,16 @@ async function run() {
               })
               am.createStatus = c2.status
               if (c2.status >= 200 && c2.status < 300) {
+                const mk = await davRequest('PUT', markerUrl, {
+                  headers: icsHeaders,
+                  body: buildPocIcs({
+                    uid: markerUid,
+                    summary: '[Calentask PoC] 이 캘린더로 옮기세요',
+                    ymd: getKstYmdAfterDays(32),
+                    sequence: 0,
+                  }),
+                })
+                am.markerCreateStatus = mk.status
                 const tokenOf = async (h) => {
                   const r = await davRequest('PROPFIND', h, {
                     headers: { 'Content-Type': 'application/xml; charset=utf-8', Depth: '0' },
@@ -1910,7 +1940,14 @@ async function run() {
                 am.syncTokenBeforeB = Boolean(tokB)
 
                 const answer = await promptLine(
-                  `\n[사람 작업] 네이버 캘린더 앱(또는 웹)에서 32일 뒤 '[Calentask PoC] 앱 이동 테스트' 일정을 '${nameOf(calA)}' → '${nameOf(calB)}' 캘린더로 옮긴 뒤 Enter를 누르세요(건너뛰려면 s 입력): `
+                  [
+                    '',
+                    `[사람 작업] 네이버 캘린더 ${kstEventLabel(32)}에 일정 두 개가 생겼습니다(앱은 새로고침, 웹이 더 빠름).`,
+                    `  ① '[Calentask PoC] 앱 이동 테스트'  — 지금 '${nameOf(calA)}' 캘린더에 있음`,
+                    `  ② '[Calentask PoC] 이 캘린더로 옮기세요' — 도착할 '${nameOf(calB)}' 캘린더 표시`,
+                    '  ①을 열어 [수정] → [캘린더]에서 ②와 같은 캘린더를 골라 저장한 뒤 Enter를 누르세요.',
+                    '  (모르겠으면 s 입력 후 Enter — 건너뛰고 테스트 일정은 자동으로 지웁니다): ',
+                  ].join('\n')
                 )
                 am.userMoved = answer.toLowerCase() !== 's'
 
@@ -1986,11 +2023,12 @@ async function run() {
             } catch (err) {
               am.error = maskText(err instanceof Error ? err.message : String(err))
             } finally {
-              // 지우는 대상: 원래 주소(이 실행의 고유 UID 이름) + B에서 UID·X-CALENTASK-ID로 확인한 주소뿐
+              // 지우는 대상: 원래 주소·표시 일정(이 실행의 고유 UID 이름) + B에서 UID·X-CALENTASK-ID로 확인한 주소뿐
+              await davRequest('DELETE', markerUrl).catch(() => {})
               await davRequest('DELETE', url2A).catch(() => {})
               if (foundHrefB) await davRequest('DELETE', foundHrefB).catch(() => {})
               const checks = await Promise.all(
-                [url2A, ...(foundHrefB ? [foundHrefB] : [])].map((u) =>
+                [url2A, markerUrl, ...(foundHrefB ? [foundHrefB] : [])].map((u) =>
                   davRequest('GET', u).catch(() => ({ status: 0 }))
                 )
               )

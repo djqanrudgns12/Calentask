@@ -40,7 +40,7 @@ export class CalDavClient {
   }
 
   async request(
-    method: 'PROPFIND' | 'REPORT' | 'GET' | 'PUT' | 'DELETE' | 'OPTIONS',
+    method: 'PROPFIND' | 'REPORT' | 'GET' | 'PUT' | 'DELETE' | 'OPTIONS' | 'MOVE',
     hrefOrPath: string,
     opts?: {
       headers?: Record<string, string>

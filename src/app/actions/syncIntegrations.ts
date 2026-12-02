@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import pLimit from 'p-limit'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { getRequestAuthUser } from '@/lib/supabase/auth'
-import { writeSyncHistoryEntries } from '@/lib/sync/hub'
+import { syncConnectionCalendarRegistry, writeSyncHistoryEntries } from '@/lib/sync/hub'
 import { diffNewRouteAssignments, planRouteTargetPromotions } from '@/lib/sync/hubCore'
 import { CalDavClient } from '@/lib/caldav/client'
 import { discoverNaverCalendars } from '@/lib/caldav/discovery'
@@ -67,7 +67,12 @@ export interface IntegrationCalendarDTO {
   isDefaultWrite: boolean
   lastSyncedAt: string | null
   removedAt: string | null
+  /** R20: 최근 7일 안에 원격에서 새로 감지됐고 아직 동기화가 꺼진 캘린더 */
+  detectedRecently: boolean
 }
+
+/** R20: "새로 감지됨" 표시 기간 */
+const DETECTED_RECENTLY_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface IntegrationConnectionDTO {
   id: string
@@ -247,6 +252,12 @@ export async function getIntegrationsHubStateAction(): Promise<IntegrationsHubSt
           isDefaultWrite: Boolean(c.is_default_write),
           lastSyncedAt: c.last_synced_at ?? null,
           removedAt: c.removed_at ?? null,
+          detectedRecently: Boolean(
+            !c.removed_at &&
+              c.sync_role !== 'write' &&
+              c.created_at &&
+              Date.now() - Date.parse(c.created_at) < DETECTED_RECENTLY_MS
+          ),
         })
         calMap.set(c.connection_id, list)
       }
@@ -799,48 +810,15 @@ export async function refreshConnectionCalendarsAction(connectionId: string) {
           ).calendars.filter((c) => c.supportsVevent)
         : await new NaverCalDavAdapter().listCalendars(ctx)
 
-  const { data: existing } = await admin
-    .from('calendar_calendars')
-    .select('*')
-    .eq('connection_id', connectionId)
-
-  const remoteKeys = new Set(remoteCals.map((c) => c.remoteKey))
-  const existingMap = new Map((existing || []).map((e) => [e.remote_key, e]))
-
-  const upserts = remoteCals.map((c) => {
-    const prev = existingMap.get(c.remoteKey)
-    return {
-      user_id: user.id,
-      connection_id: connectionId,
-      remote_key: c.remoteKey,
-      display_name: c.displayName,
-      color: c.color ?? prev?.color ?? null,
-      is_writable: c.isWritable,
-      supports_vevent: c.supportsVevent,
-      is_primary: c.isPrimary,
-      mirror_suspect: c.mirrorSuspect,
-      sync_role: prev ? (!c.isWritable && prev.sync_role === 'write' ? 'import' : prev.sync_role) : 'ignore',
-      is_default_write: prev ? Boolean(prev.is_default_write && c.isWritable) : false,
-      removed_at: null,
-    }
-  })
-
-  if (upserts.length > 0) {
-    await admin.from('calendar_calendars').upsert(upserts, { onConflict: 'connection_id,remote_key' })
-  }
-
-  // 원격에서 삭제된 캘린더 표기
-  for (const prev of existing || []) {
-    if (!remoteKeys.has(prev.remote_key) && !prev.removed_at) {
-      await admin
-        .from('calendar_calendars')
-        .update({ removed_at: new Date().toISOString() })
-        .eq('id', prev.id)
-    }
-  }
+  // R20: 새 캘린더는 ignore로 등록, 사라진 캘린더는 removed_at만 기록(동기화 워커와 같은 규칙)
+  const res = await syncConnectionCalendarRegistry(
+    admin,
+    { id: connectionId, user_id: user.id, provider: connection.provider },
+    remoteCals
+  )
 
   revalidatePath('/')
-  return { ok: true, count: upserts.length }
+  return { ok: true, count: remoteCals.length, added: res.added.length, removed: res.removed.length }
 }
 
 export async function previewRouteMigrationAction(

@@ -12,6 +12,7 @@ import {
   loadConnectionSyncSnapshot,
   loadSingleLocalSeriesForPush,
   pickDestinationForActivity,
+  syncConnectionCalendarRegistry,
   writeSyncHistoryEntries,
   type SyncHistoryEntryInput,
 } from './hub'
@@ -491,6 +492,27 @@ export async function runConnectionSync(
     }
 
     await ensureV2GoogleBootstrap(admin, ctx, adapter)
+
+    // R20: 네이버는 변경 알림(웹훅)이 없으므로, 쓰기 직후 킥이 아닌 실행에서 캘린더 목록을 다시 읽어
+    // 네이버 앱에서 새로 만들거나 지운 캘린더를 반영한다. 실패해도 동기화는 계속한다.
+    if (connection.provider === 'naver_caldav' && reason !== 'write') {
+      try {
+        const remoteCals = (await adapter.listCalendars(ctx)).filter((c) => c.supportsVevent)
+        if (remoteCals.length > 0) {
+          const reg = await syncConnectionCalendarRegistry(admin, ctx.connection, remoteCals)
+          if (reg.added.length > 0 || reg.removed.length > 0) {
+            log.info('네이버 캘린더 목록 변경 반영', {
+              added: reg.added.length,
+              removed: reg.removed.length,
+            })
+          }
+        }
+      } catch (err) {
+        log.warn('캘린더 목록 확인 실패(다음 실행에서 재시도)', {
+          msg: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
 
     const direction = ctx.connection.settings.direction || 'TWO_WAY'
     const mirrorGatePending = ctx.connection.settings.mirrorGate?.status === 'pending'
