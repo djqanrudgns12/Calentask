@@ -235,7 +235,9 @@ function matchTagBlocks(xml, localName) {
 function firstTagText(xml, localName) {
   const blocks = matchTagBlocks(xml, localName)
   if (blocks.length === 0) return null
-  return decodeXmlEntities(blocks[0].replace(/<[^>]+>/g, '').trim())
+  // 네이버는 한글 값(displayname 등)을 CDATA로 감싸 보낸다 → 태그 제거 전에 먼저 푼다
+  const unwrapped = blocks[0].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  return decodeXmlEntities(unwrapped.replace(/<[^>]+>/g, '').trim())
 }
 
 function hasSelfOrOpenTag(xml, localName) {

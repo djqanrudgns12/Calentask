@@ -178,3 +178,41 @@
 ```
 
 </details>
+
+### 4.4 F단계 실측 — 캘린더 생성 가능성 (2026-12-02, `--read-only` · `--probe-mkcalendar`)
+
+- **판정: Calentask 안에서 네이버 캘린더 생성 NO-GO** (`probeMkcalendar.verdict = "NO-GO"`)
+  - `MKCALENDAR` → **406**, RFC 5689 확장 `MKCOL` → **404**. 테스트 캘린더는 만들어지지 않았다(정리할 리소스 없음).
+  - 캘린더 홈의 `OPTIONS` `Allow`는 `OPTIONS, PROPFIND, REPORT`뿐이고, `DAV` 헤더 토큰은 없다. 홈의 `current-user-privilege-set`에도 권한이 나오지 않는다.
+  - 따라서 PRD R18(생성·이름·색·삭제)은 채택하지 않는다. **R19(네이버에서 만들고 돌아오기 안내) + R20(새 캘린더 자동 감지·배정 제안)**으로 간다.
+- 캘린더 8개 중 VEVENT 7개, 모두 쓰기 가능·`getctag`·`sync-token`을 지원한다. `sync-collection` 207, 기본 캘린더 항목 252건(내용 미조회).
+- P-12: 모든 캘린더의 `calendar-color`가 `#RRGGBB`, `calendar-order`가 있다. 이름(`displayname`)은 CDATA로 온다. 첫 실행에서는 PoC 해석기가 CDATA를 지워 길이 0으로 기록됐고, 해석기는 같은 날 수정했다.
+- 안정성: 요청 9건, 평균 77ms, 403·429 0건.
+
+<details>
+<summary>POC SUMMARY 발췌 (2026-12-02 --probe-mkcalendar)</summary>
+
+```json
+{
+  "probeCreateCapability": {
+    "optionsStatus": 200,
+    "allowMethods": ["OPTIONS", "PROPFIND", "REPORT"],
+    "davTokens": [],
+    "allowsMkcalendar": false,
+    "allowsMkcol": false,
+    "allowsProppatch": false,
+    "allowsMove": false,
+    "homePrivileges": [],
+    "verdictCreateCalendarLikely": false
+  },
+  "probeMkcalendar": {
+    "mkcalendarStatus": 406,
+    "mkcolStatus": 404,
+    "created": false,
+    "verdict": "NO-GO"
+  }
+}
+```
+
+</details>
+

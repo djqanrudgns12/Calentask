@@ -477,6 +477,11 @@ PoC 결과는 기존처럼 익명화된 `POC SUMMARY` JSON만 `CALDAV_HYBRID_SYN
 - 실행 중에는 Calentask 화면을 닫아 둔다. 테스트 일정이 Calentask로 잠깐 들어왔다가 지워질 수 있다.
 - 결과는 `POC SUMMARY` JSON만 `docs/CALDAV_HYBRID_SYNC_DECISIONS.md` 4절에 붙인다.
 
+**실측 결과 (2026-12-02)**: P-9·P-10·P-12 완료, P-11 대기.
+- 캘린더 생성은 **NO-GO**다. `MKCALENDAR` 406, 확장 `MKCOL` 404이고, 홈 `Allow`는 조회 메서드뿐이다.
+- 그래서 F단계는 R19(네이버에서 만들고 돌아오기 안내) + R20(새 캘린더 자동 감지·배정 제안)으로 확정한다. 근거는 `docs/CALDAV_HYBRID_SYNC_DECISIONS.md` 4.4절에 있다.
+- 실측 중 PoC 해석기가 CDATA로 온 캘린더 이름을 지우는 결함을 찾아 고쳤다. P-11 안내 문구에 실제 이름을 보여 주기 위해서다.
+
 ---
 
 ## 부록 A. 증거 파일 색인
