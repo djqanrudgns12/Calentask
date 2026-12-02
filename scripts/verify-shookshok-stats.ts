@@ -1,8 +1,9 @@
-/** 실제 서버 환경변수로 슉쇽 PostHog 4개 쿼리·5대 불변식·캐시·기간/필터를 검증한다. */
+/** 실제 서버 환경변수로 슉쇽 PostHog 6개 쿼리·5대 불변식·부분 격리·필터 조합을 검증한다. */
 import { loadEnvConfig } from '@next/env';
 import { createPosthogStatsEngine } from '../src/lib/posthog-stats/engine';
 import { runQuery } from '../src/lib/posthog-stats/transport';
 import {
+  OPTIONAL_SECTIONS,
   assembleShookshokStats,
   parseShookshokInput,
   splitShookshokBreakdown,
@@ -26,9 +27,15 @@ async function main() {
   if (!key || !project || !/^\d+$/.test(project)) {
     throw new Error('SHOOKSHOK_POSTHOG_PROJECT_ID 및 PostHog 개인 API 키 환경변수가 필요합니다.');
   }
-  const allowed = process.env.TIDY_STATS_ALLOWED_USER_IDS?.split(',').filter(v => v.trim());
+  const allowed = (
+    process.env.SHOOKSHOK_STATS_ALLOWED_USER_IDS ||
+    process.env.STATS_ALLOWED_USER_IDS ||
+    process.env.TIDY_STATS_ALLOWED_USER_IDS
+  )
+    ?.split(',')
+    .filter(v => v.trim());
   if (!allowed?.length) {
-    throw new Error('TIDY_STATS_ALLOWED_USER_IDS 설정이 필요합니다.');
+    throw new Error('SHOOKSHOK_STATS_ALLOWED_USER_IDS 또는 TIDY_STATS_ALLOWED_USER_IDS 설정이 필요합니다.');
   }
   const config = { key, project };
 
@@ -40,7 +47,11 @@ async function main() {
   const results: Record<string, unknown[][]> = {};
   for (const [name, sql] of Object.entries(queries)) {
     const started = performance.now();
-    const result = await runQuery(config, sql, 'force_blocking', AbortSignal.timeout(40_000), undefined, 'Calentask 슉쇽 통계');
+    const result = await runQuery(config, sql, 'force_blocking', AbortSignal.timeout(40_000), undefined, {
+      queryName: 'Calentask 슉쇽 통계',
+      filterTestAccounts: false,
+      section: name,
+    });
     results[name] = result.results;
     console.log(`${name}: 정상 (${result.results.length}행, ${ms(started)})`);
   }
@@ -52,7 +63,9 @@ async function main() {
       summary: results.summary,
       daily: results.daily,
       breakdown: results.breakdown,
-      toolDetails: results.toolDetails,
+      hourly: results.hourly,
+      workflowDetails: results.workflowDetails,
+      uxAndRelease: results.uxAndRelease,
     },
     { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false },
   );
@@ -70,48 +83,55 @@ async function main() {
     peakDau: data.summary.peakDau,
     activeInstallDays: data.summary.activeInstallDays,
     minutes: data.summary.minutes,
-    tools: data.tools.length,
+    observedTools: data.observedToolsCount,
     versions: data.versions.length,
     channels: data.channels.length,
     details: data.toolDetails.length,
+    observedEvents: data.eventCoverage.filter(e => e.observed).length,
   });
 
   const topVer = data.versions.find(v => /^\d+\.\d+\.\d+/.test(v.key));
   if (topVer) {
     const filtered = buildShookshokQueries(parseShookshokInput({ days: 30, version: topVer.key, environment: envArg }), past);
-    const verSummary = await runQuery(config, filtered.queries.summary, 'force_blocking', AbortSignal.timeout(40_000));
+    const verSummary = await runQuery(config, filtered.queries.summary, 'force_blocking', AbortSignal.timeout(40_000), undefined, {
+      filterTestAccounts: false,
+    });
     const verBreakdown = splitShookshokBreakdown(
-      (await runQuery(config, filtered.queries.breakdown, 'force_blocking', AbortSignal.timeout(40_000))).results,
+      (await runQuery(config, filtered.queries.breakdown, 'force_blocking', AbortSignal.timeout(40_000), undefined, {
+        filterTestAccounts: false,
+      })).results,
     );
     check(Number(verSummary.results[0][4]) === topVer.minutes, '선택 버전 활동 분 일치');
     check(verBreakdown.versions.length === data.versions.length, '버전 필터 적용 시에도 버전 목록 유지');
     console.log('버전 필터 검증 정상');
   }
 
-  let started = performance.now();
-  const probed = await runQuery(config, queries.summary, 'force_cache', AbortSignal.timeout(10_000));
-  if (probed) console.log(`공유 캐시 확인 정상 (${ms(started)})`);
-  else console.warn('경고: force_cache가 미스를 반환했습니다.');
-
   const engine = createPosthogStatsEngine<
     ShookshokStatsInput,
     ReturnType<typeof buildShookshokQueries>['queries'],
     ReturnType<typeof buildShookshokQueries>['bounds'],
-    ShookshokStatsData
+    ShookshokStatsData,
+    typeof OPTIONAL_SECTIONS[number]
   >({
-    run: (cfg, sql, refresh, signal) => runQuery(cfg, sql, refresh, signal, undefined, 'Calentask 슉쇽 통계'),
+    runSection: (cfg, sql, refresh, signal, section) =>
+      runQuery(cfg, sql, refresh, signal, undefined, {
+        queryName: 'Calentask 슉쇽 통계',
+        filterTestAccounts: false,
+        section,
+      }),
     buildQueries: buildShookshokQueries,
     assemble: assembleShookshokStats,
+    optionalKeys: OPTIONAL_SECTIONS,
+    staleIfError: true,
   });
   for (const days of [1, 7, 30, 90] as const) {
-    started = performance.now();
+    const started = performance.now();
     const snap = await engine.getSnapshot(config, parseShookshokInput({ days, environment: envArg, mode: 'fresh' }));
     check(snap.days === days && snap.daily.length === days, `${days}일 조회 범위 일치`);
+    check(!snap.degraded, `${days}일 조회 부분 실패 0건`);
     console.log(`실행기 ${days}일: 정상 (${ms(started)})`);
   }
-  const forced = await engine.getSnapshot(config, parseShookshokInput({ days: 7, environment: envArg, mode: 'force' }));
-  check(!forced.stale && !forced.revalidating, '수동 갱신 완료');
-  console.log('슉쇽 PostHog 4쿼리 · 5불변식 · 캐시 · 필터 검증 완료');
+  console.log('슉쇽 PostHog 6쿼리 · 5불변식 · 부분 격리 · 필터 검증 완료');
 }
 
 main().catch(error => {

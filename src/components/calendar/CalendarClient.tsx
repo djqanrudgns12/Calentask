@@ -139,8 +139,16 @@ function isCalendarViewMode(mode: ViewMode): mode is CalendarViewMode {
   return (CALENDAR_VIEWS as readonly ViewMode[]).includes(mode)
 }
 
-export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?: boolean }) {
-  const majorViews = MAJOR_VIEWS.filter(v => (v !== 'tidy_stats' && v !== 'shookshok_stats') || canViewTidyStats)
+export function CalendarClient({
+  canViewTidyStats = false,
+  canViewShookshokStats = canViewTidyStats,
+}: {
+  canViewTidyStats?: boolean
+  canViewShookshokStats?: boolean
+}) {
+  const majorViews = MAJOR_VIEWS.filter(
+    v => (v !== 'tidy_stats' || canViewTidyStats) && (v !== 'shookshok_stats' || canViewShookshokStats),
+  )
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<'profile' | 'calendar' | 'display'>('profile')
@@ -200,10 +208,13 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
     ensureNavGroupExpanded(getNavItemByViewMode(viewMode).group);
     if (isCalendarViewMode(viewMode)) {
       lastCalendarViewRef.current = viewMode;
-    } else if (!canViewTidyStats && (viewMode === 'tidy_stats' || viewMode === 'shookshok_stats')) {
+    } else if (
+      (viewMode === 'tidy_stats' && !canViewTidyStats) ||
+      (viewMode === 'shookshok_stats' && !canViewShookshokStats)
+    ) {
       setViewMode('home');
     }
-  }, [canViewTidyStats, ensureNavGroupExpanded, setViewMode, viewMode]);
+  }, [canViewShookshokStats, canViewTidyStats, ensureNavGroupExpanded, setViewMode, viewMode]);
 
   // 현재 viewMode가 CALENDAR_VIEWS에 속하면 'CALENDAR_GROUP'으로 취급
   const currentMajorView: MajorView = isCalendarViewMode(viewMode) ? 'CALENDAR_GROUP' : viewMode
@@ -557,7 +568,11 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
           }`}
         >
           {SEQUOIA_NAV_GROUPS.map((group, groupIndex) => {
-            const visibleItems = group.items.filter((item) => !item.adminOnly || canViewTidyStats)
+            const visibleItems = group.items.filter((item) => {
+              if (!item.adminOnly) return true
+              if (item.id === 'shookshok_stats') return canViewShookshokStats
+              return canViewTidyStats
+            })
             if (visibleItems.length === 0) return null
             const isExpanded = expandedNavGroups[group.id]
             const hasActiveInGroup = visibleItems.some((item) => isNavItemActive(item, viewMode))
@@ -939,10 +954,10 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
                   <p className="p-6 text-[var(--ct-text-muted)]">이 계정에는 통계 열람 권한이 없습니다.</p>
                 ))}
               {viewMode === 'shookshok_stats' &&
-                (canViewTidyStats ? (
+                (canViewShookshokStats ? (
                   <ShookshokStatsDashboard />
                 ) : (
-                  <p className="p-6 text-[var(--ct-text-muted)]">이 계정에는 통계 열람 권한이 없습니다.</p>
+                  <p className="p-6 text-[var(--ct-text-muted)]">이 계정에는 슉쇽 통계 열람 권한이 없습니다.</p>
                 ))}
               {viewMode === 'nice_import' && <NiceImportView />}
               {viewMode === 'anniversary' && <AnniversarySettingsView />}
@@ -1026,6 +1041,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
       {isMobileSidebarOpen && (
         <MobileSidebar
           canViewTidyStats={canViewTidyStats}
+          canViewShookshokStats={canViewShookshokStats}
           open={isMobileSidebarOpen}
           onOpenChange={setIsMobileSidebarOpen}
           onOpenSettings={() => { setSettingsTab('profile'); setIsSettingsOpen(true); }}
@@ -1079,6 +1095,7 @@ export function CalendarClient({ canViewTidyStats = false }: { canViewTidyStats?
       {/* Global Command Palette */}
       <CommandPaletteProvider
         canViewTidyStats={canViewTidyStats}
+        canViewShookshokStats={canViewShookshokStats}
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
     </div>

@@ -16,11 +16,13 @@ const GlobalCommandPalette = dynamic(
 
 interface CommandPaletteProviderProps {
   canViewTidyStats?: boolean
+  canViewShookshokStats?: boolean
   onOpenSettings?: () => void
 }
 
 export function CommandPaletteProvider({
   canViewTidyStats = false,
+  canViewShookshokStats = canViewTidyStats,
   onOpenSettings,
 }: CommandPaletteProviderProps) {
   const open = useGlobalUIStore((s) => s.isCommandPaletteOpen)
@@ -50,6 +52,7 @@ export function CommandPaletteProvider({
       open={open}
       onOpenChange={setOpen}
       canViewTidyStats={canViewTidyStats}
+      canViewShookshokStats={canViewShookshokStats}
       onOpenSettings={onOpenSettings}
     />
   ) : null

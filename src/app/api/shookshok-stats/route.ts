@@ -32,8 +32,19 @@ export async function POST(request: Request) {
       );
     }
     const data = await getShookshokStats(input, task => after(task));
-    mark(`stats;desc="${data.revalidating ? 'stale-while-revalidate' : data.cached ? 'cache' : 'posthog'}"`);
-    return Response.json(data, { headers: { ...baseHeaders, 'Server-Timing': timing.join(', ') } });
+    mark(`stats;desc="${data.degraded ? 'degraded' : data.revalidating ? 'stale-while-revalidate' : data.cached ? 'cache' : 'posthog'}"`);
+    if (data.queryTimings) {
+      for (const [sec, ms] of Object.entries(data.queryTimings)) {
+        timing.push(`q_${sec};dur=${Math.round(ms)}`);
+      }
+    }
+    return Response.json(data, {
+      headers: {
+        ...baseHeaders,
+        'X-Stats-Degraded': data.degraded ? '1' : '0',
+        'Server-Timing': timing.join(', '),
+      },
+    });
   } catch (error) {
     mark('failed');
     const known = error instanceof StatsError;
@@ -41,6 +52,7 @@ export async function POST(request: Request) {
       {
         code: known ? error.code : 'UNAVAILABLE',
         error: known ? error.message : '통계 조회가 지연되거나 연결이 끊겼습니다. 잠시 후 다시 시도해 주세요.',
+        ...(known && error.diagnostic ? { diagnostic: error.diagnostic } : {}),
       },
       {
         status: known ? error.status : 503,

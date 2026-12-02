@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 
 interface MobileSidebarProps {
   canViewTidyStats?: boolean
+  canViewShookshokStats?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onOpenSettings: () => void
@@ -29,6 +30,7 @@ export function MobileSidebar({
   onOpenChange,
   onOpenSettings,
   canViewTidyStats = false,
+  canViewShookshokStats = canViewTidyStats,
 }: MobileSidebarProps) {
   const viewMode = useCalendarStore((s) => s.viewMode)
   const setViewMode = useCalendarStore((s) => s.setViewMode)
@@ -72,7 +74,8 @@ export function MobileSidebar({
       : null
 
   const navigate = (mode: ViewMode) => {
-    if ((mode === 'tidy_stats' || mode === 'shookshok_stats') && !canViewTidyStats) return
+    if (mode === 'tidy_stats' && !canViewTidyStats) return
+    if (mode === 'shookshok_stats' && !canViewShookshokStats) return
     if (mode === 'tidy_stats') tidyStatsWarm.warm()
     if (mode === 'shookshok_stats') shookshokStatsWarm.warm()
     setViewMode(mode)
@@ -117,9 +120,11 @@ export function MobileSidebar({
 
           <div className="space-y-2">
             {SEQUOIA_NAV_GROUPS.map((group, groupIndex) => {
-              const visibleItems = group.items.filter(
-                (item) => !item.adminOnly || canViewTidyStats,
-              )
+              const visibleItems = group.items.filter((item) => {
+                if (!item.adminOnly) return true
+                if (item.id === 'shookshok_stats') return canViewShookshokStats
+                return canViewTidyStats
+              })
               if (visibleItems.length === 0) return null
               const isExpanded = expandedNavGroups[group.id]
               const hasActiveInGroup = visibleItems.some((item) => isNavItemActive(item, viewMode))

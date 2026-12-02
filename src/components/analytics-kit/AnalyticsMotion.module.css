@@ -1,0 +1,73 @@
+/* 공용 통계 대시보드의 로딩·갱신·전환 애니메이션. 움직임 줄이기 설정에서는 이동·회전 대신 투명도 변화로 상태를 알린다. */
+
+.progressDock { position:sticky; top:0; z-index:6; height:3px; margin:-14px 0 11px; pointer-events:none; }
+.progress { position:absolute; inset:0; border-radius:3px; overflow:hidden; background:var(--ts-accent-soft); opacity:0; transition:opacity .4s ease .2s; }
+.progress::before { content:""; position:absolute; top:0; bottom:0; left:0; width:38%; border-radius:inherit; background:linear-gradient(90deg,transparent,var(--ts-accent) 35%,var(--ts-accent) 65%,transparent); animation:ak-progress 1.15s cubic-bezier(.45,0,.25,1) infinite; animation-play-state:paused; }
+.progress[data-active="true"] { opacity:1; transition-delay:0s; }
+.progress[data-active="true"]::before { animation-play-state:running; }
+@keyframes ak-progress { from { transform:translateX(-100%); } to { transform:translateX(265%); } }
+
+.spin { animation:ak-rotate .9s linear infinite; }
+@keyframes ak-rotate { to { transform:rotate(360deg); } }
+@keyframes ak-breathe { 50% { opacity:.3; } }
+@keyframes ak-fade { from { opacity:0; } }
+
+.refresh { position:relative; overflow:hidden; transition:background-color .3s ease,border-color .3s ease,color .3s ease,transform .12s ease,opacity .2s ease; }
+.refresh:active:not([aria-disabled="true"]) { transform:scale(.97); }
+.refresh[data-state="running"] { cursor:progress; }
+.refresh[data-state="done"],.refresh[data-state="unchanged"] { background:var(--ts-accent); border-color:var(--ts-accent); color:var(--ts-paper); }
+.refresh[data-state="failed"] { background:var(--ts-down); border-color:var(--ts-down); color:var(--ts-paper); }
+.refresh[data-offline="true"] { opacity:.5; cursor:not-allowed; }
+.icon { display:inline-flex; flex-shrink:0; }
+.label { display:inline-block; animation:ak-label .28s cubic-bezier(.2,.7,.3,1) backwards; }
+@keyframes ak-label { from { opacity:0; transform:translateY(5px); } }
+.pop { animation:ak-pop .5s cubic-bezier(.34,1.56,.64,1) backwards; }
+@keyframes ak-pop { from { opacity:0; transform:scale(.3) rotate(-25deg); } }
+.shake { animation:ak-shake .5s ease both; }
+@keyframes ak-shake { 20%,60% { transform:translateX(-3px); } 40%,80% { transform:translateX(3px); } }
+.cooldown { position:absolute; left:0; right:0; bottom:0; height:3px; background:currentColor; opacity:.3; transform-origin:left center; animation:ak-deplete linear forwards; }
+@keyframes ak-deplete { from { transform:scaleX(1); } to { transform:scaleX(0); } }
+
+.autoLabel { font-variant-numeric:tabular-nums; }
+.liveDot { position:relative; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ts-muted); flex-shrink:0; transition:background-color .3s ease; }
+.liveDot[data-state="live"] { background:#2e9872; }
+.liveDot[data-state="live"]::after { content:""; position:absolute; inset:0; border-radius:50%; background:#2e9872; animation:ak-ping 2.6s cubic-bezier(0,0,.2,1) infinite; }
+.liveDot[data-state="busy"] { width:12px; height:12px; margin:-2px; background:none; border:2px solid var(--ts-accent-soft); border-top-color:var(--ts-accent); animation:ak-rotate .75s linear infinite; }
+.liveDot[data-state="done"] { background:var(--ts-accent); animation:ak-pop .5s cubic-bezier(.34,1.56,.64,1) both; }
+.liveDot[data-state="error"] { background:var(--ts-warn); animation:ak-breathe 1.6s ease-in-out infinite; }
+@keyframes ak-ping { 0% { transform:scale(1); opacity:.55; } 70%,100% { transform:scale(2.8); opacity:0; } }
+
+.syncBadge { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 8px; border-radius:999px; font-size:12px; font-weight:600; color:var(--ts-accent); background:var(--ts-accent-soft); animation:ak-fade .3s ease backwards; }
+.syncBadge .liveDot { width:10px; height:10px; margin:0; }
+
+.content { transition:opacity .3s ease,filter .3s ease; }
+.content[data-dimmed="true"] { opacity:.5; filter:saturate(.4); }
+.fadeIn { animation:ak-fade-up .4s cubic-bezier(.2,.7,.3,1) backwards; }
+@keyframes ak-fade-up { from { opacity:0; transform:translateY(8px); } }
+.notice { animation:ak-notice 4.5s ease both; }
+@keyframes ak-notice { 0% { opacity:0; transform:translateY(-4px); } 6%,88% { opacity:1; transform:none; } 100% { opacity:0; } }
+
+.number { border-radius:6px; }
+.number[data-flash="true"] { animation:ak-flash 1.6s ease both; }
+@keyframes ak-flash { 0%,30% { background:var(--ts-accent-soft); box-shadow:0 0 0 5px var(--ts-accent-soft); } 100% { background:transparent; box-shadow:0 0 0 5px transparent; } }
+
+.bone { display:block; position:relative; overflow:hidden; border-radius:8px; background:var(--ts-soft); }
+.bone::after { content:""; position:absolute; inset:0; transform:translateX(-100%); background:linear-gradient(90deg,transparent,var(--ts-raised),transparent); opacity:.85; animation:ak-shimmer 1.5s ease-in-out infinite; }
+@keyframes ak-shimmer { to { transform:translateX(100%); } }
+.boneStack { display:flex; flex-direction:column; gap:16px; }
+.loadingStatus { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin:-6px 0 18px; color:var(--ts-sub); font-size:13px; animation:ak-fade .3s ease backwards; }
+.loadingStatus strong { color:var(--ts-ink); font-size:14px; font-weight:600; }
+.loadingStatus .liveDot { margin:0 2px 0 0; }
+.elapsed { font-variant-numeric:tabular-nums; color:var(--ts-muted); }
+
+@media (prefers-reduced-motion:reduce) {
+  .spin,.liveDot[data-state="busy"] { animation:ak-breathe 1.2s ease-in-out infinite; }
+  .progress::before { width:100%; background:var(--ts-accent); animation:ak-breathe 1.2s ease-in-out infinite; animation-play-state:paused; }
+  .progress[data-active="true"]::before { animation-play-state:running; }
+  .liveDot[data-state="live"]::after { animation:none; opacity:0; }
+  .bone::after { transform:none; animation:ak-breathe 1.6s ease-in-out infinite; }
+  .label,.pop,.shake,.fadeIn,.liveDot[data-state="done"] { animation:ak-fade .2s ease backwards; }
+  .notice { animation:ak-notice-fade 4.5s ease both; }
+  .refresh,.content { transition:none; }
+}
+@keyframes ak-notice-fade { 0% { opacity:0; } 6%,88% { opacity:1; } 100% { opacity:0; } }

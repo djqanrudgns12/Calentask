@@ -30,6 +30,7 @@ interface GlobalCommandPaletteProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   canViewTidyStats?: boolean
+  canViewShookshokStats?: boolean
   onOpenSettings?: () => void
 }
 
@@ -37,6 +38,7 @@ export function GlobalCommandPalette({
   open,
   onOpenChange,
   canViewTidyStats = false,
+  canViewShookshokStats = canViewTidyStats,
   onOpenSettings,
 }: GlobalCommandPaletteProps) {
   const router = useRouter()
@@ -129,7 +131,11 @@ export function GlobalCommandPalette({
     }
   }
 
-  const visibleNavItems = ALL_NAV_ITEMS.filter((item) => !item.adminOnly || canViewTidyStats)
+  const visibleNavItems = ALL_NAV_ITEMS.filter((item) => {
+    if (!item.adminOnly) return true
+    if (item.id === 'shookshok_stats') return canViewShookshokStats
+    return canViewTidyStats
+  })
 
   return (
     <CommandDialog

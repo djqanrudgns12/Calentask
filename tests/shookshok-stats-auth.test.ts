@@ -71,20 +71,23 @@ test('canUserViewStatsWithLookup은 rudgnswh12 본인과 허용 UUID·DB 프로�
   )
 })
 
-test('슉쇽 통계 페이지·API·셸 헤더는 동일 권한 가드 및 중복 새로고침 차단을 유지한다', () => {
+test('슉쇽 통계 페이지·API·셸 헤더는 독립 권한 가드 및 중복 새로고침 차단을 유지한다', () => {
   const authSrc = fs.readFileSync(path.join(ROOT, 'src/lib/posthog-stats/auth.ts'), 'utf8')
   const pageSrc = fs.readFileSync(path.join(ROOT, 'src/app/shookshok-stats/page.tsx'), 'utf8')
   const apiSrc = fs.readFileSync(path.join(ROOT, 'src/app/api/shookshok-stats/route.ts'), 'utf8')
   const serverSrc = fs.readFileSync(path.join(ROOT, 'src/lib/shookshok-stats/server.ts'), 'utf8')
   const headerSrc = fs.readFileSync(path.join(ROOT, 'src/components/calendar/CalendarHeader.tsx'), 'utf8')
   const clientSrc = fs.readFileSync(path.join(ROOT, 'src/components/calendar/CalendarClient.tsx'), 'utf8')
+  const dashSrc = fs.readFileSync(path.join(ROOT, 'src/components/shookshok-stats/ShookshokStatsDashboard.tsx'), 'utf8')
 
-  assert.match(authSrc, /canUserViewStatsWithLookup/)
+  assert.match(authSrc, /canUserViewShookshokStats/)
+  assert.match(authSrc, /SHOOKSHOK_STATS_ALLOWED_USER_IDS/)
   assert.match(pageSrc, /requireShookshokStatsUser/)
   assert.match(apiSrc, /requireShookshokStatsUser/)
-  assert.match(serverSrc, /requireSharedStatsUser\(['"]슉쇽 통계['"]\)/)
+  assert.match(serverSrc, /requireDedicatedShookshokUser/)
   assert.match(headerSrc, /viewMode !== ['"]shookshok_stats['"]/)
   assert.match(headerSrc, /viewMode !== ['"]tidy_stats['"]/)
   assert.match(clientSrc, /viewMode === ['"]shookshok_stats['"]/)
-  assert.match(clientSrc, /canViewTidyStats/)
+  assert.match(clientSrc, /canViewShookshokStats/)
+  assert.doesNotMatch(dashSrc, /\.\.\/tidy-stats\//)
 })

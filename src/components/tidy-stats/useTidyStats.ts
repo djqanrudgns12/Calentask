@@ -4,12 +4,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { focusManager, keepPreviousData, onlineManager, queryOptions, useQuery, useQueryClient, type QueryClient, type QueryState } from '@tanstack/react-query';
 import { FRESH_MS, type FetchMode, type Period, type StatsData } from '@/lib/tidy-stats/model';
 
-export class DashboardError extends Error {
-  constructor(message: string, public code: string, public retryAfterMs?: number) { super(message); }
-}
+import { DashboardError, type RefreshState } from '../analytics-kit/clientTypes';
+
+export { DashboardError, type RefreshState };
 
 type StatsKey = readonly ['tidy-stats', Period, string];
-export type RefreshState = 'idle' | 'running' | 'done' | 'unchanged' | 'failed';
 
 /** 다시 시도해도 결과가 같은 오류: 자동 갱신·재시도를 멈춘다. */
 const FATAL = new Set(['UNAUTHENTICATED', 'FORBIDDEN', 'SETUP_REQUIRED', 'POSTHOG_ACCESS', 'BAD_INPUT', 'ORIGIN']);

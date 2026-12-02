@@ -12,19 +12,36 @@ import {
   type QueryState,
 } from '@tanstack/react-query';
 import {
+  ARCH_FILTERS,
+  CHANNELS,
+  ENV_FILTERS,
   FRESH_MS,
+  OS_FILTERS,
+  PERIODS,
+  type ArchFilter,
   type ChannelFilter,
   type EnvFilter,
   type FetchMode,
+  type OptionalSectionId,
   type OsFilter,
   type Period,
   type ShookshokStatsData,
 } from '@/lib/shookshok-stats/model';
-import { DashboardError, type RefreshState } from '../tidy-stats/useTidyStats';
+import { DashboardError, type RefreshState } from '../analytics-kit/clientTypes';
 
-type ShookshokKey = readonly ['shookshok-stats', Period, string, ChannelFilter, OsFilter, EnvFilter];
+type ShookshokKey = readonly ['shookshok-stats', Period, string, ChannelFilter, OsFilter, ArchFilter, EnvFilter];
 
-const FATAL = new Set(['UNAUTHENTICATED', 'FORBIDDEN', 'SETUP_REQUIRED', 'POSTHOG_ACCESS', 'BAD_INPUT', 'ORIGIN']);
+/** 다시 시도해도 결과가 같은 결정적 오류 — 무한 재시도/폴링 즉시 중단 */
+const FATAL = new Set([
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'SETUP_REQUIRED',
+  'POSTHOG_ACCESS',
+  'POSTHOG_PROJECT_NOT_FOUND',
+  'POSTHOG_QUERY_INVALID',
+  'BAD_INPUT',
+  'ORIGIN',
+]);
 const HIDE_DATA = new Set(['UNAUTHENTICATED', 'FORBIDDEN']);
 const TRANSIENT = new Set(['NETWORK', 'RATE_LIMIT', 'POSTHOG_ERROR', 'INCOMPLETE', 'UNAVAILABLE', 'TIMEOUT']);
 const CLIENT_TIMEOUT_MS = 65_000;
@@ -38,8 +55,9 @@ export const shookshokStatsKey = (
   version: string,
   channel: ChannelFilter,
   os: OsFilter,
+  arch: ArchFilter,
   environment: EnvFilter,
-): ShookshokKey => ['shookshok-stats', days, version, channel, os, environment];
+): ShookshokKey => ['shookshok-stats', days, version, channel, os, arch, environment];
 
 const keyId = (key: ShookshokKey) => key.join('|');
 
@@ -48,6 +66,7 @@ const prefs: {
   version: string;
   channel: ChannelFilter;
   os: OsFilter;
+  arch: ArchFilter;
   environment: EnvFilter;
   automatic: boolean;
 } = {
@@ -55,11 +74,13 @@ const prefs: {
   version: 'all',
   channel: 'all',
   os: 'all',
+  arch: 'all',
   environment: 'production',
   automatic: true,
 };
 
 const forced = new Set<string>();
+const forcedSections = new Map<string, OptionalSectionId[]>();
 const failureBaseline = new Map<string, number>();
 
 async function fetchShookshokStats(
@@ -67,9 +88,11 @@ async function fetchShookshokStats(
   version: string,
   channel: ChannelFilter,
   os: OsFilter,
+  arch: ArchFilter,
   environment: EnvFilter,
   mode: FetchMode,
   signal: AbortSignal,
+  retrySections?: OptionalSectionId[],
 ): Promise<ShookshokStatsData> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -83,7 +106,16 @@ async function fetchShookshokStats(
         cache: 'no-store',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ days, version, channel, os, environment, mode }),
+        body: JSON.stringify({
+          days,
+          version,
+          channel,
+          os,
+          arch,
+          environment,
+          mode,
+          ...(retrySections?.length ? { retrySections } : {}),
+        }),
       });
     } catch (error) {
       if (signal.aborted) throw error;
@@ -101,6 +133,7 @@ async function fetchShookshokStats(
         result?.error || '통계를 불러오지 못했습니다.',
         result?.code || 'UNAVAILABLE',
         Number.isFinite(wait) && wait > 0 ? wait * 1000 : undefined,
+        result?.diagnostic,
       );
     }
     return result as ShookshokStatsData;
@@ -117,14 +150,27 @@ export function shookshokStatsOptions(
   version: string,
   channel: ChannelFilter,
   os: OsFilter,
+  arch: ArchFilter,
   environment: EnvFilter,
 ) {
   return queryOptions<ShookshokStatsData, DashboardError, ShookshokStatsData, ShookshokKey>({
-    queryKey: shookshokStatsKey(days, version, channel, os, environment),
+    queryKey: shookshokStatsKey(days, version, channel, os, arch, environment),
     queryFn: async ({ signal, client, queryKey }) => {
       const id = keyId(queryKey);
-      const mode: FetchMode = forced.has(id) ? 'force' : client.getQueryData(queryKey) ? 'fresh' : 'swr';
-      const data = await fetchShookshokStats(days, version, channel, os, environment, mode, signal);
+      const isForced = forced.has(id);
+      const retrySecs = forcedSections.get(id);
+      const mode: FetchMode = isForced ? 'force' : client.getQueryData(queryKey) ? 'fresh' : 'swr';
+      const data = await fetchShookshokStats(
+        days,
+        version,
+        channel,
+        os,
+        arch,
+        environment,
+        mode,
+        signal,
+        retrySecs,
+      );
       failureBaseline.set(id, client.getQueryState(queryKey)?.errorUpdateCount ?? 0);
       return data;
     },
@@ -154,7 +200,7 @@ export function shookshokStatsWarmup(client: QueryClient, loadView: () => Promis
     clearTimeout(timer);
     void loadView();
     void client.prefetchQuery(
-      shookshokStatsOptions(prefs.days, prefs.version, prefs.channel, prefs.os, prefs.environment),
+      shookshokStatsOptions(prefs.days, prefs.version, prefs.channel, prefs.os, prefs.arch, prefs.environment),
     );
   };
   return {
@@ -174,14 +220,38 @@ export function shookshokStatsWarmup(client: QueryClient, loadView: () => Promis
 const subscribeFocus = (cb: () => void) => focusManager.subscribe(cb);
 const subscribeOnline = (cb: () => void) => onlineManager.subscribe(cb);
 const signature = (d: ShookshokStatsData) =>
-  JSON.stringify([d.summary, d.daily, d.tools, d.versions, d.channels, d.errors, d.toolDetails]);
+  JSON.stringify([d.summary, d.daily, d.hourly, d.tools, d.versions, d.channels, d.errors, d.toolDetails, d.degraded]);
+
+function readInitialFiltersFromUrl() {
+  if (typeof window === 'undefined' || !window.location.pathname.startsWith('/shookshok-stats')) return;
+  const sp = new URLSearchParams(window.location.search);
+  const d = Number(sp.get('days'));
+  if (PERIODS.includes(d as Period)) prefs.days = d as Period;
+  const v = sp.get('version');
+  if (v && (v === 'all' || /^\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[a-zA-Z0-9.-]{1,20})?$/.test(v))) prefs.version = v;
+  const ch = sp.get('channel');
+  if (ch && CHANNELS.includes(ch as ChannelFilter)) prefs.channel = ch as ChannelFilter;
+  const o = sp.get('os');
+  if (o && OS_FILTERS.includes(o as OsFilter)) prefs.os = o as OsFilter;
+  const a = sp.get('arch');
+  if (a && ARCH_FILTERS.includes(a as ArchFilter)) prefs.arch = a as ArchFilter;
+  const env = sp.get('env');
+  if (env && ENV_FILTERS.includes(env as EnvFilter)) prefs.environment = env as EnvFilter;
+}
 
 export function useShookshokStats() {
   const client = useQueryClient();
+  const initializedRef = useRef(false);
+  if (!initializedRef.current) {
+    initializedRef.current = true;
+    readInitialFiltersFromUrl();
+  }
+
   const [days, setDaysState] = useState<Period>(prefs.days);
   const [version, setVersionState] = useState<string>(prefs.version);
   const [channel, setChannelState] = useState<ChannelFilter>(prefs.channel);
   const [os, setOsState] = useState<OsFilter>(prefs.os);
+  const [arch, setArchState] = useState<ArchFilter>(prefs.arch);
   const [environment, setEnvironmentState] = useState<EnvFilter>(prefs.environment);
   const [automatic, setAutomatic] = useState(prefs.automatic);
   const [notice, setNotice] = useState('');
@@ -190,8 +260,28 @@ export function useShookshokStats() {
   const visible = useSyncExternalStore(subscribeFocus, () => focusManager.isFocused(), () => true);
   const online = useSyncExternalStore(subscribeOnline, () => onlineManager.isOnline(), () => true);
 
+  // /shookshok-stats 단독 라우트에서는 필터 상태를 URL 쿼리에 동기화
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.pathname.startsWith('/shookshok-stats')) return;
+    const sp = new URLSearchParams(window.location.search);
+    sp.set('days', String(days));
+    if (version !== 'all') sp.set('version', version);
+    else sp.delete('version');
+    if (channel !== 'all') sp.set('channel', channel);
+    else sp.delete('channel');
+    if (os !== 'all') sp.set('os', os);
+    else sp.delete('os');
+    if (arch !== 'all') sp.set('arch', arch);
+    else sp.delete('arch');
+    if (environment !== 'production') sp.set('env', environment);
+    else sp.delete('env');
+    const qs = sp.toString();
+    const target = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    window.history.replaceState(null, '', target);
+  }, [days, version, channel, os, arch, environment]);
+
   const query = useQuery({
-    ...shookshokStatsOptions(days, version, channel, os, environment),
+    ...shookshokStatsOptions(days, version, channel, os, arch, environment),
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: automatic,
     refetchOnReconnect: automatic,
@@ -205,7 +295,7 @@ export function useShookshokStats() {
 
   const followed = useRef(0);
   useEffect(() => {
-    if (status !== 'success' || isPlaceholderData || isFetching || !rawData?.stale || followed.current === dataUpdatedAt) return;
+    if (status !== 'success' || isPlaceholderData || isFetching || !rawData?.stale || rawData?.degraded || followed.current === dataUpdatedAt) return;
     followed.current = dataUpdatedAt;
     void refetch({ cancelRefetch: false });
   }, [status, isPlaceholderData, isFetching, rawData, dataUpdatedAt, refetch]);
@@ -222,66 +312,88 @@ export function useShookshokStats() {
     return () => clearTimeout(timer);
   }, [refreshState]);
 
-  const refresh = useCallback(async () => {
-    if (refreshState === 'running') return;
-    if (Date.now() < cooldownUntil) {
-      setNotice(`${Math.ceil((cooldownUntil - Date.now()) / 1000)}초 후 다시 갱신할 수 있습니다.`);
-      return;
-    }
-    const key = shookshokStatsKey(days, version, channel, os, environment);
-    const id = keyId(key);
-    const before = client.getQueryData<ShookshokStatsData>(key);
-    setCooldownUntil(Date.now() + COOLDOWN_MS);
-    setNotice('');
-    setRefreshState('running');
-    forced.add(id);
-    try {
-      const result = await refetch({ cancelRefetch: true });
-      if (result.isError || !result.data) {
-        setRefreshState('failed');
+  const runForceRefresh = useCallback(
+    async (sections?: OptionalSectionId[]) => {
+      if (refreshState === 'running') return;
+      if (!sections?.length && Date.now() < cooldownUntil) {
+        setNotice(`${Math.ceil((cooldownUntil - Date.now()) / 1000)}초 후 다시 갱신할 수 있습니다.`);
         return;
       }
-      const changed = !before || signature(before) !== signature(result.data);
-      setRefreshState(changed ? 'done' : 'unchanged');
-      setNotice(changed ? '최신 집계를 반영했습니다.' : '최신 집계를 확인했습니다 · 변동 없음');
-    } finally {
-      forced.delete(id);
-    }
-  }, [channel, client, cooldownUntil, days, environment, os, refreshState, refetch, version]);
+      const key = shookshokStatsKey(days, version, channel, os, arch, environment);
+      const id = keyId(key);
+      const before = client.getQueryData<ShookshokStatsData>(key);
+      if (!sections?.length) setCooldownUntil(Date.now() + COOLDOWN_MS);
+      setNotice('');
+      setRefreshState('running');
+      forced.add(id);
+      if (sections?.length) forcedSections.set(id, sections);
+      try {
+        const result = await refetch({ cancelRefetch: true });
+        if (result.isError || !result.data) {
+          setRefreshState('failed');
+          return;
+        }
+        const changed = !before || signature(before) !== signature(result.data);
+        setRefreshState(changed ? 'done' : 'unchanged');
+        setNotice(
+          sections?.length
+            ? '선택한 섹션을 다시 조회했습니다.'
+            : changed
+              ? '최신 집계를 반영했습니다.'
+              : '최신 집계를 확인했습니다 · 변동 없음',
+        );
+      } finally {
+        forced.delete(id);
+        forcedSections.delete(id);
+      }
+    },
+    [arch, channel, client, cooldownUntil, days, environment, os, refreshState, refetch, version],
+  );
+
+  const refresh = useCallback(() => runForceRefresh(), [runForceRefresh]);
+  const retrySection = useCallback((section: OptionalSectionId) => runForceRefresh([section]), [runForceRefresh]);
 
   const prefetch = useCallback(
-    (d: Period, v: string, c: ChannelFilter, o: OsFilter, env: EnvFilter) => {
-      void client.prefetchQuery(shookshokStatsOptions(d, v, c, o, env));
+    (d: Period, v: string, c: ChannelFilter, o: OsFilter, a: ArchFilter, env: EnvFilter) => {
+      void client.prefetchQuery(shookshokStatsOptions(d, v, c, o, a, env));
     },
     [client],
   );
 
   const intentTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const intent = useCallback(
-    (d: Period, v: string, c: ChannelFilter, o: OsFilter, env: EnvFilter) => ({
+    (d: Period, v: string, c: ChannelFilter, o: OsFilter, a: ArchFilter, env: EnvFilter) => ({
       onPointerEnter: () => {
         clearTimeout(intentTimer.current);
-        intentTimer.current = setTimeout(() => prefetch(d, v, c, o, env), INTENT_DELAY_MS);
+        intentTimer.current = setTimeout(() => prefetch(d, v, c, o, a, env), INTENT_DELAY_MS);
       },
       onPointerLeave: () => clearTimeout(intentTimer.current),
-      onFocus: () => prefetch(d, v, c, o, env),
+      onFocus: () => prefetch(d, v, c, o, a, env),
     }),
     [prefetch],
   );
   useEffect(() => () => clearTimeout(intentTimer.current), []);
 
-  const currentKey = shookshokStatsKey(days, version, channel, os, environment);
+  const currentKey = shookshokStatsKey(days, version, channel, os, arch, environment);
   const delay =
     automatic && !isFetching
       ? pollDelay(client.getQueryState<ShookshokStatsData, DashboardError>(currentKey), currentKey)
       : false;
   const settledAt = Math.max(dataUpdatedAt, query.errorUpdatedAt);
 
+  const activeFilterCount =
+    (version !== 'all' ? 1 : 0) +
+    (channel !== 'all' ? 1 : 0) +
+    (os !== 'all' ? 1 : 0) +
+    (arch !== 'all' ? 1 : 0) +
+    (environment !== 'production' ? 1 : 0);
+
   return {
     days,
     version,
     channel,
     os,
+    arch,
     environment,
     automatic,
     visible,
@@ -289,14 +401,28 @@ export function useShookshokStats() {
     data,
     query,
     refresh,
+    retrySection,
     intent,
     refreshState,
     cooldownUntil,
     notice,
+    activeFilterCount,
     fatal: FATAL.has(error?.code ?? ''),
     isPlaceholder: !!data && isPlaceholderData,
     isRevalidating: !!data?.revalidating || (!!data && !isPlaceholderData && isFetching),
     nextRefreshAt: typeof delay === 'number' && settledAt > 0 ? settledAt + delay : null,
+    resetFilters: () => {
+      prefs.version = 'all';
+      prefs.channel = 'all';
+      prefs.os = 'all';
+      prefs.arch = 'all';
+      prefs.environment = 'production';
+      setVersionState('all');
+      setChannelState('all');
+      setOsState('all');
+      setArchState('all');
+      setEnvironmentState('production');
+    },
     setDays: (d: Period) => {
       prefs.days = d;
       setDaysState(d);
@@ -312,6 +438,10 @@ export function useShookshokStats() {
     setOs: (o: OsFilter) => {
       prefs.os = o;
       setOsState(o);
+    },
+    setArch: (a: ArchFilter) => {
+      prefs.arch = a;
+      setArchState(a);
     },
     setEnvironment: (env: EnvFilter) => {
       prefs.environment = env;

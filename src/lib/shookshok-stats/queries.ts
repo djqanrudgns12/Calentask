@@ -1,39 +1,72 @@
-import { BREAKDOWN_LIMIT, DETAIL_LIMIT, periodBounds, type ShookshokStatsInput } from './model';
+import { hogqlBool, hogqlNum, hogqlSortedArrayCsv, hogqlStr } from './hogql';
+import {
+  BREAKDOWN_LIMIT,
+  DETAIL_LIMIT,
+  UX_RELEASE_LIMIT,
+  periodBounds,
+  type ShookshokStatsInput,
+} from './model';
 
-const DETAIL_EVENTS = [
+const WORKFLOW_EVENTS = [
   'capture_completed',
   'capture_quick_completed',
   'capture_annot_used',
+  'capture_color_picked',
+  'capture_restored',
+  'capture_toast_action',
   'draw_session_finished',
+  'draw_exported',
+  'draw_restored',
   'board_session_finished',
   'live_zoom_finished',
   'pin_created',
+  'pin_action',
+  'topmost_action',
+  'timer_window_action',
   'timer_run_action',
+  'record_started',
   'record_finished',
+  'record_discarded',
+  'record_recovered',
   'update_action',
 ] as const;
 
 export function buildShookshokQueries(
-  input: Pick<ShookshokStatsInput, 'days' | 'version' | 'channel' | 'os' | 'environment'>,
+  input: Pick<ShookshokStatsInput, 'days' | 'version' | 'channel' | 'os' | 'arch' | 'environment'>,
   now = new Date(),
 ) {
   const bounds = periodBounds(input.days, now);
   const date = (s: string) => `toDateTime('${s.slice(0, 19).replace('T', ' ')}', 'UTC')`;
   const queryNow = 'toDateTime(now())';
-  const base = `properties.environment = '${input.environment}' AND {filters} AND timestamp < ${date(bounds.until)} AND timestamp <= ${queryNow}`;
+  const prodNoiseGuard =
+    input.environment === 'production' ? ` AND ${hogqlStr('channel', 'unknown')} != 'win_exe'` : '';
+  const base = `${hogqlStr('environment', 'unknown')} = '${input.environment}'${prodNoiseGuard} AND timestamp < ${date(bounds.until)} AND timestamp <= ${queryNow}`;
 
-  const versionClause = input.version === 'all' ? '' : ` AND properties.app_version = '${input.version}'`;
-  const channelClause = input.channel === 'all' ? '' : ` AND properties.channel = '${input.channel}'`;
-  const osClause = input.os === 'all' ? '' : ` AND properties.os = '${input.os}'`;
-  const allFilterClause = `${versionClause}${channelClause}${osClause}`;
-  const withoutVersionClause = `${channelClause}${osClause}`;
-  const withoutChannelOsClause = versionClause;
+  const versionClause = input.version === 'all' ? '' : ` AND ${hogqlStr('app_version', '')} = '${input.version}'`;
+  const channelClause =
+    input.channel === 'all'
+      ? ''
+      : input.channel === 'win-nsis'
+        ? ` AND ${hogqlStr('channel', 'unknown')} IN ('win-nsis', 'win-exe')`
+        : ` AND ${hogqlStr('channel', 'unknown')} = '${input.channel}'`;
+  const osClause = input.os === 'all' ? '' : ` AND ${hogqlStr('os', 'unknown')} = '${input.os}'`;
+  const archClause =
+    input.arch === 'all'
+      ? ''
+      : input.arch === 'x86_64'
+        ? ` AND ${hogqlStr('arch', 'unknown')} IN ('x86_64', 'x64')`
+        : ` AND ${hogqlStr('arch', 'unknown')} = '${input.arch}'`;
+
+  const allFilterClause = `${versionClause}${channelClause}${osClause}${archClause}`;
+  const withoutVersionClause = `${channelClause}${osClause}${archClause}`;
+  const withoutPlatformClause = versionClause;
 
   const current = `timestamp >= ${date(bounds.from)}`;
   const previous = `timestamp < ${date(bounds.from)} AND timestamp <= ${queryNow} - INTERVAL ${input.days} DAY`;
   const kstDay = `toString(toDate(toTimeZone(timestamp, 'Asia/Seoul')))`;
+  const kstHour = `toHour(toTimeZone(timestamp, 'Asia/Seoul'))`;
   const where = `${base} AND ${current}${allFilterClause}`;
-  const detailEventList = DETAIL_EVENTS.map(e => `'${e}'`).join(', ');
+  const workflowEventList = WORKFLOW_EVENTS.map(e => `'${e}'`).join(', ');
 
   const summary = `SELECT
     uniqExactIf(distinct_id, event = 'active_minute' AND ${current} AND ${kstDay} = '${bounds.through}'),
@@ -45,7 +78,10 @@ export function buildShookshokQueries(
     countIf(event = 'app_version_seen' AND ${current}),
     countIf(event = 'app_error' AND ${current}),
     countIf(${current}),
-    maxIf(timestamp, ${current})
+    maxIf(timestamp, ${current}),
+    countIf(event = 'app_started' AND ${current}),
+    countIf(event = 'app_started' AND ${hogqlBool('autostart')} AND ${current}),
+    uniqExactIf(tuple(${kstDay}, distinct_id), event = 'app_active' AND ${current})
     FROM events
     WHERE ${base}${allFilterClause} AND timestamp >= ${date(bounds.previousFrom)} AND (${current} OR event = 'active_minute')`;
 
@@ -53,6 +89,8 @@ export function buildShookshokQueries(
     uniqExactIf(distinct_id, event = 'active_minute'),
     countIf(event = 'active_minute'),
     countIf(event = 'session_started'),
+    countIf(event = 'app_started'),
+    countIf(event = 'app_error'),
     count()
     FROM events
     WHERE ${where}
@@ -61,73 +99,292 @@ export function buildShookshokQueries(
     LIMIT 90`;
 
   const breakdown = `SELECT kind, item_key, cnt, idays FROM (
-    SELECT 'ver' AS kind,
-      coalesce(nullIf(toString(properties.app_version), ''), '미확인') AS item_key,
-      count() AS cnt,
-      uniqExact(tuple(${kstDay}, distinct_id)) AS idays
-      FROM events
-      WHERE ${base} AND ${current}${withoutVersionClause} AND event = 'active_minute'
-      GROUP BY 2
+    SELECT kind, item_key, cnt, idays FROM (
+      SELECT 'ver' AS kind,
+        ${hogqlStr('app_version', '미확인')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays
+        FROM events
+        WHERE ${base} AND ${current}${withoutVersionClause} AND event = 'active_minute'
+        GROUP BY 2
+        ORDER BY cnt DESC
+        LIMIT 100
+    )
     UNION ALL
-    SELECT 'ch' AS kind,
-      concat(coalesce(nullIf(toString(properties.channel), ''), 'unknown'), ':', coalesce(nullIf(toString(properties.os), ''), 'unknown')) AS item_key,
-      count() AS cnt,
-      uniqExact(tuple(${kstDay}, distinct_id)) AS idays
-      FROM events
-      WHERE ${base} AND ${current}${withoutChannelOsClause} AND event = 'active_minute'
-      GROUP BY 2
+    SELECT kind, item_key, cnt, idays FROM (
+      SELECT 'ch' AS kind,
+        concat(${hogqlStr('channel', 'unknown')}, ':', ${hogqlStr('os', 'unknown')}, ':', ${hogqlStr('arch', 'unknown')}) AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays
+        FROM events
+        WHERE ${base} AND ${current}${withoutPlatformClause} AND event = 'active_minute'
+        GROUP BY 2
+        ORDER BY cnt DESC
+        LIMIT 100
+    )
     UNION ALL
-    SELECT 'tool' AS kind,
-      coalesce(nullIf(toString(properties.tool_id), ''), 'unknown') AS item_key,
-      count() AS cnt,
-      uniqExact(tuple(${kstDay}, distinct_id)) AS idays
-      FROM events
-      WHERE ${where} AND event = 'tool_active_minute'
-      GROUP BY 2
+    SELECT kind, item_key, cnt, idays FROM (
+      SELECT 'tool' AS kind,
+        ${hogqlStr('tool_id', 'unknown')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays
+        FROM events
+        WHERE ${where} AND event = 'tool_active_minute'
+        GROUP BY 2
+        ORDER BY cnt DESC
+        LIMIT 100
+    )
     UNION ALL
-    SELECT 'err' AS kind,
-      concat(coalesce(nullIf(toString(properties.area), ''), 'general'), ':', coalesce(nullIf(toString(properties.code), ''), 'unknown')) AS item_key,
-      count() AS cnt,
-      uniqExact(tuple(${kstDay}, distinct_id)) AS idays
-      FROM events
-      WHERE ${where} AND event = 'app_error'
-      GROUP BY 2
+    SELECT kind, item_key, cnt, idays FROM (
+      SELECT 'err' AS kind,
+        concat(${hogqlStr('area', 'general')}, ':', ${hogqlStr('code', 'unknown')}) AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays
+        FROM events
+        WHERE ${where} AND event = 'app_error'
+        GROUP BY 2
+        ORDER BY cnt DESC
+        LIMIT 100
+    )
   ) LIMIT ${BREAKDOWN_LIMIT}`;
 
-  const toolDetails = `SELECT
+  const hourly = `SELECT ${kstHour},
+    uniqExactIf(tuple(${kstDay}, distinct_id), event = 'active_minute'),
+    countIf(event = 'active_minute'),
+    countIf(event = 'session_started')
+    FROM events
+    WHERE ${where}
+    GROUP BY 1
+    ORDER BY 1
+    LIMIT 24`;
+
+  const workflowDetails = `SELECT
     multiIf(
-      event IN ('capture_completed', 'capture_quick_completed', 'capture_annot_used'), 'capture',
-      event = 'draw_session_finished', 'draw',
+      event IN ('capture_completed', 'capture_quick_completed', 'capture_annot_used', 'capture_color_picked', 'capture_restored'), 'capture',
+      event = 'capture_toast_action', 'capture_toast',
+      event IN ('draw_session_finished', 'draw_exported', 'draw_restored'), 'draw',
       event = 'board_session_finished', 'board',
       event = 'live_zoom_finished', 'live_zoom',
-      event = 'pin_created', 'pin',
-      event = 'timer_run_action', 'timer',
-      event = 'record_finished', 'record',
+      event IN ('pin_created', 'pin_action'), 'pin',
+      event = 'topmost_action', 'topmost',
+      event IN ('timer_window_action', 'timer_run_action'), 'timer',
+      event IN ('record_started', 'record_finished', 'record_discarded', 'record_recovered'), 'record',
       event = 'update_action', 'update',
       'other'
     ),
     multiIf(
-      event = 'capture_completed', concat(coalesce(nullIf(toString(properties.kind), ''), 'region'), ':', coalesce(nullIf(toString(properties.output), ''), 'unknown'), ':', coalesce(nullIf(toString(properties.format), ''), 'png')),
-      event = 'capture_quick_completed', concat('quick:', coalesce(nullIf(toString(properties.mode), ''), 'smart'), if(properties.fallback = true, ':fallback', '')),
-      event = 'capture_annot_used', concat('annot:', coalesce(nullIf(arrayStringConcat(JSONExtract(coalesce(nullIf(toString(properties.tools), ''), '[]'), 'Array(String)'), ','), ''), 'none')),
-      event = 'draw_session_finished', concat(coalesce(nullIf(toString(properties.source), ''), 'draw'), ':strokes=', coalesce(nullIf(toString(properties.strokes_bucket), ''), '0'), if(properties.shape_corrected_auto = true, ':auto_shape', ''), if(properties.shape_suggest_accepted = true, ':suggest_ok', '')),
-      event = 'board_session_finished', concat('tpl:', coalesce(nullIf(toString(properties.template), ''), 'white')),
-      event = 'live_zoom_finished', concat('scale:', coalesce(nullIf(toString(properties.max_scale_bucket), ''), '1x'), if(properties.zoom_draw_used = true, ':to_draw', '')),
-      event = 'pin_created', concat(coalesce(nullIf(toString(properties.kind), ''), 'image'), ':', coalesce(nullIf(toString(properties.theme), ''), 'default')),
-      event = 'timer_run_action', concat(coalesce(nullIf(toString(properties.mode), ''), 'countdown'), ':', coalesce(nullIf(toString(properties.face), ''), 'aperture'), ':', coalesce(nullIf(toString(properties.action), ''), 'start')),
-      event = 'record_finished', concat(coalesce(nullIf(toString(properties.duration_bucket), ''), '0s'), ':', coalesce(nullIf(toString(properties.stop_reason), ''), 'user')),
-      event = 'update_action', concat(coalesce(nullIf(toString(properties.action), ''), 'check'), ':', coalesce(nullIf(toString(properties.channel), ''), 'unknown')),
+      event = 'capture_completed', concat(
+        ${hogqlStr('kind', 'region')}, ':',
+        ${hogqlStr('output', 'unknown')}, ':',
+        ${hogqlStr('format', 'png')},
+        if(${hogqlBool('annotated')}, ':annot', ''),
+        if(${hogqlBool('mosaic_used')}, ':mosaic', '')
+      ),
+      event = 'capture_quick_completed', concat(
+        'quick:',
+        ${hogqlStr('mode', 'smart')},
+        if(${hogqlStr('fallback', 'none')} != 'none', concat(':', ${hogqlStr('fallback', 'none')}), ''),
+        if(${hogqlBool('blocked')}, ':blocked', '')
+      ),
+      event = 'capture_annot_used', concat('annot:', ${hogqlSortedArrayCsv('tools', 'none')}),
+      event = 'capture_color_picked', concat('color:', ${hogqlStr('action', 'copy_pixel')}, ':', ${hogqlStr('format', 'hex')}),
+      event = 'capture_restored', 'restored',
+      event = 'capture_toast_action', concat(
+        ${hogqlStr('action', 'copy_last')},
+        if(${hogqlBool('override_used')}, ':override', '')
+      ),
+      event = 'draw_session_finished', concat(
+        ${hogqlStr('source', 'draw')},
+        ':strokes=', ${hogqlStr('strokes_bucket', '0')},
+        if(${hogqlBool('shape_corrected_auto')}, ':auto_shape', ''),
+        if(${hogqlBool('shape_suggest_accepted')}, ':suggest_ok', ''),
+        if(${hogqlBool('kept')}, ':kept', '')
+      ),
+      event = 'draw_exported', concat('export:', ${hogqlStr('action', 'copy')}),
+      event = 'draw_restored', concat('restore:', ${hogqlStr('kind', 'hotkey')}),
+      event = 'board_session_finished', concat(
+        'tpl:', ${hogqlStr('template', 'white')},
+        if(${hogqlBool('switched_templates')}, ':switched', '')
+      ),
+      event = 'live_zoom_finished', concat(
+        'scale:', ${hogqlStr('max_scale_bucket', '1x')},
+        if(${hogqlBool('zoom_draw_used')}, ':to_draw', ''),
+        if(${hogqlBool('lock_used')}, ':locked', '')
+      ),
+      event = 'pin_created', concat(${hogqlStr('kind', 'image')}, ':', ${hogqlStr('theme', 'default')}),
+      event = 'pin_action', concat('act:', ${hogqlStr('action', 'close')}),
+      event = 'topmost_action', concat(${hogqlStr('action', 'pin')}, ':', ${hogqlStr('source', 'hotkey')}),
+      event = 'timer_window_action', concat('win:', ${hogqlStr('action', 'open')}),
+      event = 'timer_run_action', concat(${hogqlStr('mode', 'countdown')}, ':', ${hogqlStr('face', 'aperture')}, ':', ${hogqlStr('action', 'start')}),
+      event = 'record_started', concat('started:', ${hogqlStr('target', 'region')}, ':', ${hogqlStr('quality', 'standard')}),
+      event = 'record_finished', concat(${hogqlStr('duration_bucket', '0s')}, ':', ${hogqlStr('stop_reason', 'user')}),
+      event = 'record_discarded', 'discarded',
+      event = 'record_recovered', concat('recovered:', ${hogqlStr('action', 'restore')}),
+      event = 'update_action', concat(
+        ${hogqlStr('action', 'check')}, ':',
+        coalesce(nullIf(toString(properties.update_channel), ''), ${hogqlStr('channel', 'unknown')}),
+        if(${hogqlStr('error_code', '')} != '', concat(':', ${hogqlStr('error_code', '')}), '')
+      ),
       'other'
     ),
     count(),
     uniqExact(tuple(${kstDay}, distinct_id))
     FROM events
-    WHERE ${where} AND event IN (${detailEventList})
+    WHERE ${where} AND event IN (${workflowEventList})
     GROUP BY 1, 2
+    ORDER BY 3 DESC
     LIMIT ${DETAIL_LIMIT}`;
+
+  const uxAndRelease = `SELECT kind, item_key, cnt, idays, extra FROM (
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'ev_cov' AS kind,
+        event AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        toString(max(timestamp)) AS extra
+        FROM events
+        WHERE ${where}
+        GROUP BY event
+        ORDER BY cnt DESC
+        LIMIT 80
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'onb' AS kind,
+        ${hogqlStr('step', 'unknown')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        '' AS extra
+        FROM events
+        WHERE ${where} AND event = 'onboarding_step'
+        GROUP BY 2
+        ORDER BY cnt DESC
+        LIMIT 30
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'surf' AS kind,
+        ${hogqlStr('key', 'default')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        ${hogqlStr('surface', 'unknown')} AS extra
+        FROM events
+        WHERE ${where} AND event = 'ui_surface_opened'
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT 60
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'set' AS kind,
+        ${hogqlStr('setting_key', 'all')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        ${hogqlStr('action', 'updated')} AS extra
+        FROM events
+        WHERE ${where} AND event = 'settings_action'
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT 80
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'key' AS kind,
+        multiIf(
+          event = 'shortcut_changed', concat('changed:', ${hogqlStr('kind', 'custom')}),
+          event = 'hotkeys_paused_toggled', concat('paused:', if(${hogqlBool('enabled')}, 'on', 'off')),
+          'pdf_exported'
+        ) AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        event AS extra
+        FROM events
+        WHERE ${where} AND event IN ('shortcut_changed', 'hotkeys_paused_toggled', 'shortcut_pdf_exported')
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT 30
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'upd' AS kind,
+        ${hogqlStr('action', 'unknown')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        concat(
+          coalesce(nullIf(toString(properties.update_channel), ''), ${hogqlStr('channel', 'unknown')}),
+          ':',
+          ${hogqlStr('error_code', '')}
+        ) AS extra
+        FROM events
+        WHERE ${where} AND event = 'update_action'
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT 50
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'upg' AS kind,
+        ${hogqlStr('app_version', '미확인')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        ${hogqlStr('prev_version', '')} AS extra
+        FROM events
+        WHERE ${where} AND event = 'app_version_seen'
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT 60
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'cap_f' AS kind,
+        event AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        concat(
+          ${hogqlStr('after_ms_bucket', '')},
+          ':',
+          if(${hogqlBool('had_annot')}, 'annot', 'plain')
+        ) AS extra
+        FROM events
+        WHERE ${where} AND event IN ('capture_started', 'capture_completed', 'capture_cancelled', 'capture_restored')
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT 40
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'attr' AS kind,
+        'summary_flags' AS item_key,
+        countIf(event = 'capture_completed' AND ${hogqlBool('annotated')}) AS cnt,
+        countIf(event = 'capture_completed' AND ${hogqlBool('mosaic_used')}) AS idays,
+        concat(
+          toString(countIf(event = 'capture_completed' AND ${hogqlBool('scale_1x')})), ',',
+          toString(countIf(event = 'capture_completed' AND ${hogqlBool('magnet_off')})), ',',
+          toString(countIf(event = 'draw_session_finished' AND ${hogqlBool('kept')})), ',',
+          toString(countIf(event = 'draw_session_finished' AND ${hogqlBool('shape_corrected_auto')})), ',',
+          toString(countIf(event = 'draw_session_finished' AND ${hogqlBool('shape_suggest_accepted')})), ',',
+          toString(countIf(event = 'draw_session_finished' AND ${hogqlBool('shape_suggest_rejected')})), ',',
+          toString(countIf(event = 'live_zoom_finished' AND ${hogqlBool('zoom_draw_used')})), ',',
+          toString(countIf(event = 'live_zoom_finished' AND ${hogqlBool('lock_used')})), ',',
+          toString(countIf(event = 'live_zoom_finished' AND ${hogqlBool('minimap_on')})), ',',
+          toString(countIf(event = 'board_session_finished' AND ${hogqlBool('switched_templates')})), ',',
+          toString(countIf(event = 'board_session_finished' AND ${hogqlBool('returned_to_screen')})), ',',
+          toString(round(avgIf(${hogqlNum('pages_count', 1)}, event = 'board_session_finished'), 1))
+        ) AS extra
+        FROM events
+        WHERE ${where} AND event IN ('capture_completed', 'draw_session_finished', 'live_zoom_finished', 'board_session_finished')
+    )
+  ) LIMIT ${UX_RELEASE_LIMIT}`;
 
   return {
     bounds,
-    queries: { summary, daily, breakdown, toolDetails },
+    queries: {
+      summary,
+      daily,
+      breakdown,
+      hourly,
+      workflowDetails,
+      uxAndRelease,
+    },
   };
 }
