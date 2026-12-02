@@ -7,6 +7,8 @@
  *  2. --write 모드는 고유 테스트 UID(calentask-poc-<uuid>) 1건만 생성·수정하고 finally에서 무조건 DELETE 원복합니다.
  *  3. 기존 사용자 일정의 제목/메모/ICS 원문은 절대 조회·출력하지 않습니다(getetag만 요청).
  *  4. 네이버 ID와 애플리케이션 비밀번호는 터미널 숨김 입력으로 받아 메모리에서만 쓰며, 출력 요약에서는 마스킹합니다.
+ *  5. (F단계) --probe-mkcalendar / --probe-move는 이름이 calentask-poc-로 시작하는 테스트 캘린더·일정만 만들고 지웁니다.
+ *     지울 때는 이 실행이 만든 주소(또는 UID·X-CALENTASK-ID가 일치하는 테스트 일정)인지 다시 확인합니다.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -18,7 +20,7 @@ const REQUEST_TIMEOUT_MS = 15_000
 
 const HELP_TEXT = `
 사용법:
-  node scripts/poc-naver-caldav.mjs [--read-only | --write | --extended] [--probe-alarm] [--probe-parallel] [--probe-color] [--probe-color-reset] [--help]
+  node scripts/poc-naver-caldav.mjs [--read-only | --write | --extended] [--probe-alarm] [--probe-parallel] [--probe-color] [--probe-color-reset] [--probe-mkcalendar] [--probe-move] [--help]
 
 옵션:
   --read-only          (기본값) 100% 읽기 전용 프로브만 실행합니다.
@@ -31,7 +33,17 @@ const HELP_TEXT = `
   --probe-parallel     동일 컬렉션 다른 UID .ics 3건 동시 PUT 시 429/500 여부를 검증 후 모두 삭제합니다.
   --probe-color        X-NAVER-CATEGORY-COLOR:1..10 PUT→GET 보존 여부를 검증 후 원복합니다.
   --probe-color-reset  (Google API) GOOGLE_TEST_ACCESS_TOKEN 환경변수로 colorId null/"" 초기화 수용 여부를 검증 후 삭제합니다.
+  --probe-mkcalendar   (P-10) 테스트 캘린더 1개를 만들고(MKCALENDAR, 안 되면 확장 MKCOL) 이름·색 변경(PROPPATCH),
+                       일정 1건 쓰기, 캘린더 삭제를 차례로 검증합니다. 단계마다 네이버 앱·웹에 보이는지 묻습니다.
+  --probe-move         (P-11) 쓰기 가능한 두 캘린더 사이 이동을 검증합니다.
+                       ① 서버 이동: MOVE 지원 여부, 안 되면 같은 UID로 새 캘린더 PUT + 원본 DELETE 결과
+                       ② 앱 이동: 테스트 일정을 만든 뒤 사용자가 네이버 앱에서 옮기면, 원래 위치 404·새 주소·
+                          UID·X-CALENTASK-ID 보존 여부를 확인합니다(Calentask의 이동 판정 근거).
   -h, --help           이 도움말을 표시하고 종료합니다.
+
+모든 모드에서 함께 도는 읽기 전용 검사:
+  P-9   캘린더 홈의 OPTIONS(Allow·DAV 헤더)와 권한(bind 등) → 캘린더 생성 가능성 판정
+  P-12  캘린더 색(calendar-color) 형식·순서(calendar-order)·이름 길이(내용은 출력하지 않음)
 
 인증 입력:
   실행 시 터미널에서 네이버 ID와 애플리케이션 비밀번호(2단계 인증용)를 직접 입력받습니다.
@@ -51,6 +63,8 @@ function parseCliArgs(argv) {
     parallel: false,
     color: false,
     colorReset: false,
+    mkcalendar: false,
+    move: false,
   }
 
   for (const arg of argv) {
@@ -74,12 +88,17 @@ function parseCliArgs(argv) {
       probes.color = true
     } else if (arg === '--probe-color-reset') {
       probes.colorReset = true
+    } else if (arg === '--probe-mkcalendar') {
+      probes.mkcalendar = true
+    } else if (arg === '--probe-move') {
+      probes.move = true
     } else {
       throw new Error(`알 수 없는 옵션입니다: ${arg}`)
     }
   }
 
-  const hasNaverWriteProbe = probes.alarm || probes.parallel || probes.color
+  const hasNaverWriteProbe =
+    probes.alarm || probes.parallel || probes.color || probes.mkcalendar || probes.move
   if (sawReadOnly && (sawWrite || hasNaverWriteProbe)) {
     throw new Error('--read-only 와 쓰기 프로브(--write/--extended/--probe-*)는 동시에 지정할 수 없습니다.')
   }
@@ -326,6 +345,136 @@ function toPathname(urlStr, maskText) {
   }
 }
 
+/** XML 텍스트 노드용 이스케이프 */
+function escapeXmlText(raw) {
+  return String(raw).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** 두 URL이 같은 리소스 경로인지(퍼센트 인코딩·끝 슬래시 차이 무시) */
+function samePath(a, b) {
+  const norm = (u) => {
+    try {
+      return decodeURIComponent(new URL(u, BASE_ORIGIN).pathname).replace(/\/+$/, '')
+    } catch {
+      return String(u).replace(/\/+$/, '')
+    }
+  }
+  return norm(a) === norm(b)
+}
+
+/** UID로만 거르는 calendar-query(ETag만 요청) */
+function uidQueryXml(uid) {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop>
+    <D:getetag/>
+  </D:prop>
+  <C:filter>
+    <C:comp-filter name="VCALENDAR">
+      <C:comp-filter name="VEVENT">
+        <C:prop-filter name="UID">
+          <C:text-match collation="i;octet">${escapeXmlText(uid)}</C:text-match>
+        </C:prop-filter>
+      </C:comp-filter>
+    </C:comp-filter>
+  </C:filter>
+</C:calendar-query>`
+}
+
+/** 지정 토큰 이후 바뀐 항목(ETag만) */
+function syncCollectionXmlFrom(token) {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<D:sync-collection xmlns:D="DAV:">
+  <D:sync-token>${escapeXmlText(token)}</D:sync-token>
+  <D:sync-level>1</D:sync-level>
+  <D:prop>
+    <D:getetag/>
+  </D:prop>
+</D:sync-collection>`
+}
+
+/** 지정 항목의 UID·X-CALENTASK-ID만 부분 조회 */
+function multigetUidTagXml(hrefs) {
+  const hrefXml = hrefs
+    .map((h) => {
+      let path = h
+      try {
+        path = new URL(h, BASE_ORIGIN).pathname
+      } catch {
+        // 그대로 사용
+      }
+      return `  <D:href>${escapeXmlText(path)}</D:href>`
+    })
+    .join('\n')
+  return `<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop>
+    <D:getetag/>
+    <C:calendar-data>
+      <C:comp name="VCALENDAR">
+        <C:comp name="VEVENT">
+          <C:prop name="UID"/>
+          <C:prop name="X-CALENTASK-ID"/>
+        </C:comp>
+      </C:comp>
+    </C:calendar-data>
+  </D:prop>
+${hrefXml}
+</C:calendar-multiget>`
+}
+
+/** 응답 블록의 calendar-data 원문(CDATA 허용) */
+function calendarDataOf(respBody) {
+  const block = matchTagBlocks(respBody, 'calendar-data')[0]
+  if (!block) return ''
+  return decodeXmlEntities(block.replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, ''))
+}
+
+/** 사람 확인 질문(y/n). 터미널이 아니면 null(건너뜀). */
+async function askYesNo(question) {
+  if (!process.stdin.isTTY) return null
+  const answer = (await promptLine(`${question} (y/n): `)).toLowerCase()
+  if (answer === 'y' || answer === 'yes' || answer === 'ㅇ') return true
+  if (answer === 'n' || answer === 'no' || answer === 'ㄴ') return false
+  return null
+}
+
+/** current-user-privilege-set 안의 권한 이름 목록(bind, write 등) */
+function listPrivilegeNames(xml) {
+  const block = matchTagBlocks(xml, 'current-user-privilege-set')[0] || ''
+  const names = new Set()
+  for (const priv of matchTagBlocks(block, 'privilege')) {
+    const m = priv.match(/<(?:[A-Za-z_][\w.-]*:)?([A-Za-z-]+)\b[^>]*\/?>/)
+    if (m) names.add(m[1].toLowerCase())
+  }
+  return [...names].sort()
+}
+
+/** 헤더 값을 대문자 토큰 목록으로 */
+function headerTokens(value) {
+  return String(value || '')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
+}
+
+/** ICS에서 속성 값 하나(접힌 줄 펼침) */
+function icsProp(ics, name) {
+  const unfolded = String(ics || '').replace(/\r?\n[ \t]/g, '')
+  const escaped = name.replace(/[-]/g, '\\-')
+  const m = unfolded.match(new RegExp(`^${escaped}(?:;[^:\\r\\n]*)?:(.*)$`, 'im'))
+  return m ? m[1].trim() : null
+}
+
+/** 색 문자열 형식만 분류(값 자체는 출력하지 않음) */
+function classifyColorFormat(color) {
+  if (!color) return null
+  if (/^#[0-9a-f]{6}$/i.test(color)) return '#RRGGBB'
+  if (/^#[0-9a-f]{8}$/i.test(color)) return '#RRGGBBAA'
+  if (/^#[0-9a-f]{3}$/i.test(color)) return '#RGB'
+  return 'other'
+}
+
 function formatIcalUtc(date) {
   return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
 }
@@ -530,7 +679,8 @@ async function run() {
     return
   }
 
-  const hasNaverProbe = probes.alarm || probes.parallel || probes.color
+  const hasNaverProbe =
+    probes.alarm || probes.parallel || probes.color || probes.mkcalendar || probes.move
   if (probes.colorReset && !hasNaverProbe && mode === 'read-only') {
     console.error('\n[Calentask PoC] Google colorId reset 검증(--probe-color-reset) 실행')
     const probeColorReset = await runGoogleColorResetProbe()
@@ -601,6 +751,8 @@ async function run() {
       status: res.status,
       etag: res.headers.get('etag'),
       contentType: res.headers.get('content-type') || '',
+      allow: res.headers.get('allow'),
+      dav: res.headers.get('dav'),
       body: text,
       latencyMs: latency,
     }
@@ -805,6 +957,97 @@ async function run() {
     summary.discovery.calendarCount = mappedCalendars.length
     summary.discovery.veventCalendarCount = mappedCalendars.filter((c) => c.supportsVevent).length
     summary.discovery.calendars = mappedCalendars.map(({ href: _omit, ...rest }) => rest)
+
+    // 화면 안내용 이름(요약 JSON에는 넣지 않는다)
+    const displayNameByHref = new Map()
+
+    // ── P-9. 캘린더 생성 가능성(읽기 전용): OPTIONS 헤더 + 홈 권한 ──
+    if (homeSetUrl) {
+      const p9 = {
+        optionsStatus: null,
+        allowMethods: [],
+        davTokens: [],
+        allowsMkcalendar: false,
+        allowsMkcol: false,
+        allowsProppatch: false,
+        allowsMove: false,
+        extendedMkcol: false,
+        homePrivileges: [],
+        homeHasBind: false,
+        verdictCreateCalendarLikely: false,
+      }
+      try {
+        const opt = await davRequest('OPTIONS', homeSetUrl)
+        p9.optionsStatus = opt.status
+        p9.allowMethods = headerTokens(opt.allow).map((m) => m.toUpperCase())
+        p9.davTokens = headerTokens(opt.dav).map((t) => t.toLowerCase())
+        p9.allowsMkcalendar = p9.allowMethods.includes('MKCALENDAR')
+        p9.allowsMkcol = p9.allowMethods.includes('MKCOL')
+        p9.allowsProppatch = p9.allowMethods.includes('PROPPATCH')
+        p9.allowsMove = p9.allowMethods.includes('MOVE')
+        p9.extendedMkcol = p9.davTokens.includes('extended-mkcol')
+
+        const privRes = await davRequest('PROPFIND', homeSetUrl, {
+          headers: { Depth: '0', 'Content-Type': 'application/xml; charset=utf-8' },
+          body: `<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:">
+  <D:prop>
+    <D:current-user-privilege-set/>
+  </D:prop>
+</D:propfind>`,
+        })
+        if (privRes.status === 207 || privRes.status === 200) {
+          p9.homePrivileges = listPrivilegeNames(privRes.body)
+          p9.homeHasBind = p9.homePrivileges.includes('bind') || p9.homePrivileges.includes('all')
+        }
+        p9.verdictCreateCalendarLikely =
+          (p9.allowsMkcalendar || (p9.allowsMkcol && p9.extendedMkcol)) && p9.homeHasBind
+      } catch (err) {
+        p9.error = maskText(err instanceof Error ? err.message : String(err))
+      }
+      summary.probeCreateCapability = p9
+
+      // ── P-12. 캘린더 메타 형식(읽기 전용, 내용은 출력하지 않음) ──
+      const p12 = { status: null, calendars: [] }
+      try {
+        const metaRes = await davRequest('PROPFIND', homeSetUrl, {
+          headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
+          body: `<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:" xmlns:A="http://apple.com/ns/ical/">
+  <D:prop>
+    <D:resourcetype/>
+    <D:displayname/>
+    <A:calendar-color/>
+    <A:calendar-order/>
+  </D:prop>
+</D:propfind>`,
+        })
+        p12.status = metaRes.status
+        if (metaRes.status === 207 || metaRes.status === 200) {
+          for (const respBody of matchTagBlocks(metaRes.body, 'response')) {
+            const rawHref = firstTagText(respBody, 'href')
+            if (!rawHref) continue
+            const href = ensureTrailingSlash(new URL(rawHref, homeSetUrl).toString())
+            const cal = mappedCalendars.find((c) => c.href && ensureTrailingSlash(c.href) === href)
+            if (!cal) continue
+            const name = firstTagText(respBody, 'displayname') || ''
+            const color = firstTagText(respBody, 'calendar-color')
+            const order = firstTagText(respBody, 'calendar-order')
+            displayNameByHref.set(href, name)
+            p12.calendars.push({
+              alias: cal.alias,
+              colorFormat: classifyColorFormat(color),
+              hasOrder: order !== null && order !== '',
+              displayNameLength: [...name].length,
+              displayNameHasNonAscii: /[^\x00-\x7f]/.test(name),
+            })
+          }
+        }
+      } catch (err) {
+        p12.error = maskText(err instanceof Error ? err.message : String(err))
+      }
+      summary.probeCalendarMeta = p12
+    }
 
     const targetCal =
       mappedCalendars.find((c) => c.supportsVevent && c.canWrite === true) ||
@@ -1279,6 +1522,488 @@ async function run() {
           }
         }
         summary.probeColor = colorReport
+      }
+
+      // ── P-10. (--probe-mkcalendar) 캘린더 생성 → 확인 → 이름·색 변경 → 일정 1건 → 삭제 ──
+      if (probes.mkcalendar) {
+        const p10 = {
+          attempted: Boolean(homeSetUrl),
+          method: null,
+          mkcalendarStatus: null,
+          mkcolStatus: null,
+          created: false,
+          verifyIsCalendar: false,
+          verifySupportsVevent: false,
+          verifyCanWrite: null,
+          verifyDisplayNamePreserved: false,
+          verifyColorFormat: null,
+          listedInHome: false,
+          humanVisibleInApp: null,
+          proppatchStatus: null,
+          proppatchDisplayNameOk: null,
+          proppatchColorOk: null,
+          humanRenameVisible: null,
+          eventPutStatus: null,
+          humanEventVisible: null,
+          deleteStatus: null,
+          deleteVerifyStatus: null,
+          deletedVerified: false,
+          humanGoneInApp: null,
+          verdict: null,
+          error: null,
+        }
+        const collName = `calentask-poc-${randomUUID()}`
+        const collUrl = homeSetUrl
+          ? new URL(`${collName}/`, ensureTrailingSlash(homeSetUrl)).toString()
+          : null
+        const createName = '[Calentask PoC] 생성 테스트'
+        const renamedName = '[Calentask PoC] 이름 변경 테스트'
+        const xmlHeaders = { 'Content-Type': 'application/xml; charset=utf-8' }
+
+        try {
+          if (!collUrl) throw new Error('calendar-home-set을 찾지 못해 생성 검증을 건너뜁니다.')
+
+          const mk = await davRequest('MKCALENDAR', collUrl, {
+            headers: xmlHeaders,
+            body: `<?xml version="1.0" encoding="utf-8"?>
+<C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:A="http://apple.com/ns/ical/">
+  <D:set>
+    <D:prop>
+      <D:displayname>${escapeXmlText(createName)}</D:displayname>
+      <A:calendar-color>#2E8B6EFF</A:calendar-color>
+      <C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set>
+    </D:prop>
+  </D:set>
+</C:mkcalendar>`,
+          })
+          p10.mkcalendarStatus = mk.status
+          if (mk.status >= 200 && mk.status < 300) {
+            p10.method = 'MKCALENDAR'
+            p10.created = true
+          } else if (mk.status !== 401) {
+            // RFC 5689 확장 MKCOL로 한 번 더
+            const mc = await davRequest('MKCOL', collUrl, {
+              headers: xmlHeaders,
+              body: `<?xml version="1.0" encoding="utf-8"?>
+<D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:set>
+    <D:prop>
+      <D:resourcetype><D:collection/><C:calendar/></D:resourcetype>
+      <D:displayname>${escapeXmlText(createName)}</D:displayname>
+      <C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set>
+    </D:prop>
+  </D:set>
+</D:mkcol>`,
+            })
+            p10.mkcolStatus = mc.status
+            if (mc.status >= 200 && mc.status < 300) {
+              p10.method = 'MKCOL'
+              p10.created = true
+            }
+          }
+
+          if (p10.created) {
+            const v = await davRequest('PROPFIND', collUrl, {
+              headers: { ...xmlHeaders, Depth: '0' },
+              body: `<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:A="http://apple.com/ns/ical/">
+  <D:prop>
+    <D:resourcetype/>
+    <C:supported-calendar-component-set/>
+    <D:current-user-privilege-set/>
+    <D:displayname/>
+    <A:calendar-color/>
+  </D:prop>
+</D:propfind>`,
+            })
+            if (v.status === 207 || v.status === 200) {
+              const r = parseMultistatus(v.body, collUrl).responses[0]
+              p10.verifyIsCalendar = Boolean(r?.isCalendar)
+              p10.verifySupportsVevent = Boolean(r?.supportsVevent)
+              p10.verifyCanWrite = r?.hasPrivilegeSet ? r.canWrite : null
+              p10.verifyDisplayNamePreserved = firstTagText(v.body, 'displayname') === createName
+              p10.verifyColorFormat = classifyColorFormat(firstTagText(v.body, 'calendar-color'))
+            }
+
+            const list = await davRequest('PROPFIND', homeSetUrl, {
+              headers: { ...xmlHeaders, Depth: '1' },
+              body: `<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/></D:prop></D:propfind>`,
+            })
+            if (list.status === 207 || list.status === 200) {
+              p10.listedInHome = parseMultistatus(list.body, homeSetUrl).responses.some(
+                (r) => r.href && samePath(r.href, collUrl)
+              )
+            }
+
+            p10.humanVisibleInApp = await askYesNo(
+              `\n[사람 확인 1/4] 네이버 캘린더 앱과 웹(calendar.naver.com)에 '${createName}' 캘린더가 보이나요? (앱은 당겨서 새로고침)`
+            )
+
+            const pp = await davRequest('PROPPATCH', collUrl, {
+              headers: xmlHeaders,
+              body: `<?xml version="1.0" encoding="utf-8"?>
+<D:propertyupdate xmlns:D="DAV:" xmlns:A="http://apple.com/ns/ical/">
+  <D:set>
+    <D:prop>
+      <D:displayname>${escapeXmlText(renamedName)}</D:displayname>
+      <A:calendar-color>#D97706FF</A:calendar-color>
+    </D:prop>
+  </D:set>
+</D:propertyupdate>`,
+            })
+            p10.proppatchStatus = pp.status
+            if (pp.status === 207) {
+              for (const ps of matchTagBlocks(pp.body, 'propstat')) {
+                const code = parseHttpStatusLine(firstTagText(ps, 'status'))
+                if (hasSelfOrOpenTag(ps, 'displayname')) p10.proppatchDisplayNameOk = code === 200
+                if (hasSelfOrOpenTag(ps, 'calendar-color')) p10.proppatchColorOk = code === 200
+              }
+            } else if (pp.status >= 200 && pp.status < 300) {
+              p10.proppatchDisplayNameOk = true
+              p10.proppatchColorOk = true
+            }
+            p10.humanRenameVisible = await askYesNo(
+              `[사람 확인 2/4] 그 캘린더 이름이 '${renamedName}'(으)로, 색이 주황색으로 바뀌었나요?`
+            )
+
+            const evUid = `calentask-poc-${randomUUID()}`
+            const put = await davRequest('PUT', new URL(`${evUid}.ics`, collUrl).toString(), {
+              headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' },
+              body: buildPocIcs({
+                uid: evUid,
+                summary: '[Calentask PoC] 생성 캘린더 일정',
+                ymd: getKstYmdAfterDays(30),
+                sequence: 0,
+              }),
+            })
+            p10.eventPutStatus = put.status
+            p10.humanEventVisible = await askYesNo(
+              `[사람 확인 3/4] 그 캘린더 안에 30일 뒤 '[Calentask PoC] 생성 캘린더 일정'이 보이나요?`
+            )
+          }
+        } catch (err) {
+          p10.error = maskText(err instanceof Error ? err.message : String(err))
+        } finally {
+          if (p10.created && collUrl) {
+            try {
+              // 이 실행이 만든 테스트 캘린더 주소인지 다시 확인한 뒤에만 지운다(안의 테스트 일정도 함께 삭제됨)
+              if (!collUrl.includes(`/${collName}/`)) {
+                throw new Error('테스트 캘린더 주소가 아니어서 삭제하지 않았습니다.')
+              }
+              const del = await davRequest('DELETE', collUrl)
+              p10.deleteStatus = del.status
+              const chk = await davRequest('PROPFIND', collUrl, {
+                headers: { ...xmlHeaders, Depth: '0' },
+                body: `<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/></D:prop></D:propfind>`,
+              })
+              p10.deleteVerifyStatus = chk.status
+              p10.deletedVerified = chk.status === 404 || chk.status === 410
+              if (p10.deletedVerified) {
+                p10.humanGoneInApp = await askYesNo(
+                  '[사람 확인 4/4] 네이버 앱·웹에서 테스트 캘린더가 사라졌나요?'
+                )
+              }
+            } catch (cleanupErr) {
+              p10.error = `${p10.error ? `${p10.error} | ` : ''}cleanup: ${maskText(
+                cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr)
+              )}`
+            }
+            if (!p10.deletedVerified) {
+              console.error(
+                `\n[주의] 테스트 캘린더 삭제를 확인하지 못했습니다. 네이버 캘린더에서 '${renamedName}' 또는 '${createName}' 캘린더를 직접 지워 주세요.`
+              )
+            }
+          }
+          p10.verdict = !p10.created
+            ? 'NO-GO'
+            : p10.humanVisibleInApp === true && p10.deletedVerified && p10.humanGoneInApp !== false
+              ? p10.proppatchDisplayNameOk && p10.humanRenameVisible !== false
+                ? 'GO'
+                : 'CONDITIONAL(생성·삭제만)'
+              : 'CONDITIONAL(앱 표시·삭제 확인 필요)'
+        }
+        summary.probeMkcalendar = p10
+      }
+
+      // ── P-11. (--probe-move) 쓰기 가능한 두 캘린더 사이 이동 ──
+      if (probes.move) {
+        const writableCals = mappedCalendars.filter(
+          (c) => c.href && c.supportsVevent && c.canWrite !== false
+        )
+        const calA = writableCals.find((c) => c.alias === targetCal.alias) || writableCals[0] || null
+        const calB = writableCals.find((c) => c !== calA) || null
+        const p11 = {
+          attempted: Boolean(calA && calB),
+          fromAlias: calA?.alias ?? null,
+          toAlias: calB?.alias ?? null,
+          skippedReason: null,
+          serverMove: null,
+          appMove: null,
+        }
+
+        if (!calA || !calB) {
+          p11.skippedReason =
+            '쓰기 가능한 VEVENT 캘린더가 둘 이상 있어야 합니다. 네이버 앱에서 테스트용 캘린더를 하나 만든 뒤 다시 실행하세요.'
+        } else {
+          const hrefA = ensureTrailingSlash(calA.href)
+          const hrefB = ensureTrailingSlash(calB.href)
+          const nameOf = (cal) => displayNameByHref.get(ensureTrailingSlash(cal.href)) || cal.alias
+          const xmlHeaders = { 'Content-Type': 'application/xml; charset=utf-8', Depth: '1' }
+          const icsHeaders = { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' }
+          const isGone = (status) => status === 404 || status === 410
+
+          // ① 서버 이동: MOVE → 안 되면 같은 UID PUT + 원본 DELETE
+          const sm = {
+            createStatus: null,
+            moveStatus: null,
+            moveSupported: false,
+            fallbackPutStatus: null,
+            fallbackPutUidConflict: false,
+            fallbackDeleteStatus: null,
+            oldGetStatus: null,
+            newGetStatus: null,
+            uidPreserved: null,
+            tagPreserved: null,
+            uidQueryStatus: null,
+            uidPropFilterSupported: null,
+            copiesFoundByUidQuery: null,
+            humanSingleCopy: null,
+            cleanupVerified: false,
+            error: null,
+          }
+          const uid1 = `calentask-poc-move-${randomUUID()}`
+          const url1A = new URL(`${uid1}.ics`, hrefA).toString()
+          const url1B = new URL(`${uid1}.ics`, hrefB).toString()
+          try {
+            const c = await davRequest('PUT', url1A, {
+              headers: icsHeaders,
+              body: buildPocIcs({
+                uid: uid1,
+                summary: '[Calentask PoC] 서버 이동 테스트',
+                ymd: getKstYmdAfterDays(31),
+                sequence: 0,
+              }),
+            })
+            sm.createStatus = c.status
+            if (c.status >= 200 && c.status < 300) {
+              const mv = await davRequest('MOVE', url1A, {
+                headers: { Destination: url1B, Overwrite: 'F' },
+              })
+              sm.moveStatus = mv.status
+              sm.moveSupported = mv.status === 201 || mv.status === 204
+              if (!sm.moveSupported) {
+                const fp = await davRequest('PUT', url1B, {
+                  headers: icsHeaders,
+                  body: buildPocIcs({
+                    uid: uid1,
+                    summary: '[Calentask PoC] 서버 이동 테스트',
+                    ymd: getKstYmdAfterDays(31),
+                    sequence: 1,
+                  }),
+                })
+                sm.fallbackPutStatus = fp.status
+                sm.fallbackPutUidConflict = fp.status === 409 || /no-uid-conflict/i.test(fp.body || '')
+                if (fp.status >= 200 && fp.status < 300) {
+                  sm.fallbackDeleteStatus = (await davRequest('DELETE', url1A)).status
+                }
+              }
+
+              sm.oldGetStatus = (await davRequest('GET', url1A)).status
+              const gb = await davRequest('GET', url1B)
+              sm.newGetStatus = gb.status
+              if (gb.status === 200) {
+                sm.uidPreserved = icsProp(gb.body, 'UID') === uid1
+                sm.tagPreserved = icsProp(gb.body, 'X-CALENTASK-ID') === uid1
+              }
+
+              let copies = 0
+              let queryStatus = null
+              for (const h of [hrefA, hrefB]) {
+                const r = await davRequest('REPORT', h, { headers: xmlHeaders, body: uidQueryXml(uid1) })
+                if (queryStatus === null || r.status !== 207) queryStatus = r.status
+                if (r.status === 207) {
+                  copies += parseMultistatus(r.body, h).responses.filter(
+                    (x) => x.href && x.status !== 404 && !samePath(x.href, h)
+                  ).length
+                }
+              }
+              sm.uidQueryStatus = queryStatus
+              if (queryStatus === 207) {
+                // 걸러지지 않고 전체가 오면(2건 초과) UID 필터를 무시하는 서버다
+                sm.uidPropFilterSupported = copies <= 2
+                sm.copiesFoundByUidQuery = copies <= 2 ? copies : null
+              }
+
+              sm.humanSingleCopy = await askYesNo(
+                `\n[사람 확인] 네이버 앱에서 31일 뒤 '[Calentask PoC] 서버 이동 테스트' 일정이 '${nameOf(calB)}' 캘린더에만 한 벌 보이나요?`
+              )
+            }
+          } catch (err) {
+            sm.error = maskText(err instanceof Error ? err.message : String(err))
+          } finally {
+            // 두 주소 모두 이 실행의 고유 UID 이름이라 사용자 일정이 아니다
+            for (const u of [url1A, url1B]) {
+              await davRequest('DELETE', u).catch(() => {})
+            }
+            const after = await Promise.all(
+              [url1A, url1B].map((u) => davRequest('GET', u).catch(() => ({ status: 0 })))
+            )
+            sm.cleanupVerified = after.every((r) => isGone(r.status))
+          }
+          p11.serverMove = sm
+
+          // ② 앱 이동: 사용자가 네이버 앱에서 옮긴 결과를 CalDAV로 관찰(Calentask 이동 판정의 근거)
+          const am = {
+            skipped: false,
+            reason: null,
+            createStatus: null,
+            syncTokenBeforeA: false,
+            syncTokenBeforeB: false,
+            userMoved: null,
+            oldGetStatus: null,
+            aSyncReportsOldHrefGone: null,
+            bChangedHrefCount: null,
+            foundInB: false,
+            hrefKeptSameName: null,
+            uidPreserved: null,
+            tagPreserved: null,
+            copiesTotal: null,
+            cleanupVerified: false,
+            manualCleanupNeeded: false,
+            error: null,
+          }
+          if (!process.stdin.isTTY) {
+            am.skipped = true
+            am.reason = '사람 작업(앱에서 옮기기)이 필요해 터미널이 아닌 실행에서는 건너뜁니다.'
+          } else {
+            const uid2 = `calentask-poc-appmove-${randomUUID()}`
+            const url2A = new URL(`${uid2}.ics`, hrefA).toString()
+            let foundHrefB = null
+            try {
+              const c2 = await davRequest('PUT', url2A, {
+                headers: icsHeaders,
+                body: buildPocIcs({
+                  uid: uid2,
+                  summary: '[Calentask PoC] 앱 이동 테스트',
+                  ymd: getKstYmdAfterDays(32),
+                  sequence: 0,
+                }),
+              })
+              am.createStatus = c2.status
+              if (c2.status >= 200 && c2.status < 300) {
+                const tokenOf = async (h) => {
+                  const r = await davRequest('PROPFIND', h, {
+                    headers: { 'Content-Type': 'application/xml; charset=utf-8', Depth: '0' },
+                    body: `<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:"><D:prop><D:sync-token/></D:prop></D:propfind>`,
+                  })
+                  if (r.status !== 207 && r.status !== 200) return null
+                  return parseMultistatus(r.body, h).responses[0]?.syncToken || null
+                }
+                const tokA = await tokenOf(hrefA)
+                const tokB = await tokenOf(hrefB)
+                am.syncTokenBeforeA = Boolean(tokA)
+                am.syncTokenBeforeB = Boolean(tokB)
+
+                const answer = await promptLine(
+                  `\n[사람 작업] 네이버 캘린더 앱(또는 웹)에서 32일 뒤 '[Calentask PoC] 앱 이동 테스트' 일정을 '${nameOf(calA)}' → '${nameOf(calB)}' 캘린더로 옮긴 뒤 Enter를 누르세요(건너뛰려면 s 입력): `
+                )
+                am.userMoved = answer.toLowerCase() !== 's'
+
+                if (am.userMoved) {
+                  am.oldGetStatus = (await davRequest('GET', url2A)).status
+
+                  if (tokA) {
+                    const r = await davRequest('REPORT', hrefA, {
+                      headers: xmlHeaders,
+                      body: syncCollectionXmlFrom(tokA),
+                    })
+                    if (r.status === 207) {
+                      am.aSyncReportsOldHrefGone = parseMultistatus(r.body, hrefA).responses.some(
+                        (x) => x.href && samePath(x.href, url2A) && isGone(x.status)
+                      )
+                    }
+                  }
+
+                  if (tokB) {
+                    const r = await davRequest('REPORT', hrefB, {
+                      headers: xmlHeaders,
+                      body: syncCollectionXmlFrom(tokB),
+                    })
+                    if (r.status === 207) {
+                      const changed = parseMultistatus(r.body, hrefB)
+                        .responses.filter((x) => x.href && !isGone(x.status) && !samePath(x.href, hrefB))
+                        .map((x) => x.href)
+                      am.bChangedHrefCount = changed.length
+                      // 바뀐 항목만, UID·X-CALENTASK-ID 두 속성만 부분 조회(제목·메모는 요청하지 않음)
+                      if (changed.length > 0) {
+                        const mg = await davRequest('REPORT', hrefB, {
+                          headers: xmlHeaders,
+                          body: multigetUidTagXml(changed.slice(0, 10)),
+                        })
+                        if (mg.status === 207) {
+                          for (const respBody of matchTagBlocks(mg.body, 'response')) {
+                            const raw = firstTagText(respBody, 'href')
+                            const data = calendarDataOf(respBody)
+                            const u = icsProp(data, 'UID')
+                            const t = icsProp(data, 'X-CALENTASK-ID')
+                            if (raw && (u === uid2 || t === uid2)) {
+                              foundHrefB = new URL(raw, hrefB).toString()
+                              am.uidPreserved = u === uid2
+                              am.tagPreserved = t === uid2
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+
+                  if (!foundHrefB) {
+                    // 동기화 토큰을 못 얻었거나 부분 조회가 안 될 때: 같은 파일 이름으로 옮겨졌는지만 확인
+                    const sameNameB = new URL(`${uid2}.ics`, hrefB).toString()
+                    const gb2 = await davRequest('GET', sameNameB)
+                    if (
+                      gb2.status === 200 &&
+                      (icsProp(gb2.body, 'UID') === uid2 || icsProp(gb2.body, 'X-CALENTASK-ID') === uid2)
+                    ) {
+                      foundHrefB = sameNameB
+                      am.uidPreserved = icsProp(gb2.body, 'UID') === uid2
+                      am.tagPreserved = icsProp(gb2.body, 'X-CALENTASK-ID') === uid2
+                    }
+                  }
+
+                  am.foundInB = Boolean(foundHrefB)
+                  am.hrefKeptSameName = foundHrefB
+                    ? samePath(foundHrefB, new URL(`${uid2}.ics`, hrefB).toString())
+                    : null
+                  am.copiesTotal = (am.oldGetStatus === 200 ? 1 : 0) + (foundHrefB ? 1 : 0)
+                }
+              }
+            } catch (err) {
+              am.error = maskText(err instanceof Error ? err.message : String(err))
+            } finally {
+              // 지우는 대상: 원래 주소(이 실행의 고유 UID 이름) + B에서 UID·X-CALENTASK-ID로 확인한 주소뿐
+              await davRequest('DELETE', url2A).catch(() => {})
+              if (foundHrefB) await davRequest('DELETE', foundHrefB).catch(() => {})
+              const checks = await Promise.all(
+                [url2A, ...(foundHrefB ? [foundHrefB] : [])].map((u) =>
+                  davRequest('GET', u).catch(() => ({ status: 0 }))
+                )
+              )
+              am.cleanupVerified = checks.every((r) => isGone(r.status))
+              if (am.userMoved && !foundHrefB && am.oldGetStatus !== 200) {
+                am.manualCleanupNeeded = true
+                console.error(
+                  "\n[주의] 옮긴 테스트 일정을 찾지 못했습니다(UID·X-CALENTASK-ID가 모두 바뀌었을 수 있음). 네이버 앱에서 '[Calentask PoC] 앱 이동 테스트' 일정을 직접 지워 주세요."
+                )
+              }
+            }
+          }
+          p11.appMove = am
+        }
+        summary.probeMove = p11
       }
     }
 

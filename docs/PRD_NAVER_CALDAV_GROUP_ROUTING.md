@@ -451,6 +451,32 @@ PoC 결과는 기존처럼 익명화된 `POC SUMMARY` JSON만 `CALDAV_HYBRID_SYN
 - 미배정 목록에서는 비공개(바쁨) 버튼을 숨겼다(라우트가 없는 카테고리에는 적용되지 않음).
 - 검사: 타입 검사·린트 오류 0건. 화면 확인은 이 폴더에 `.env`가 없어 개발 서버를 띄울 수 없어 **미실행**.
 
+### 12.5 F단계 준비 — 실측 스크립트 (2026-12-02)
+
+`scripts/poc-naver-caldav.mjs`에 P-9~P-12를 추가했다. 기존 안전 규칙(숨김 입력, 마스킹, 익명 요약 JSON, `finally` 원복)을 그대로 따른다. 사용자 일정의 제목·메모는 요청하지 않는다. 지우는 대상은 이 실행이 만든 `calentask-poc-…` 주소, 또는 UID·`X-CALENTASK-ID`가 일치하는 테스트 일정뿐이다.
+
+| 명령 | 하는 일 | 사람 확인 |
+|---|---|---|
+| `node scripts/poc-naver-caldav.mjs --read-only` | P-9(OPTIONS·권한)·P-12(색 형식·순서) 읽기 전용 | 없음 |
+| `node scripts/poc-naver-caldav.mjs --probe-mkcalendar` | P-10: 테스트 캘린더 생성 → 확인 → 이름·색 변경 → 일정 1건 → 캘린더 삭제 | 4회(앱·웹 표시, 이름 변경, 일정 표시, 삭제 반영) |
+| `node scripts/poc-naver-caldav.mjs --probe-move` | P-11 ① 서버 이동(MOVE 또는 같은 UID PUT + DELETE) ② 앱 이동 관찰 | ① 1회 ② 앱에서 직접 옮기기 1회 |
+
+**결과 판정**
+
+- `probeCreateCapability.verdictCreateCalendarLikely`는 사전 신호일 뿐이다. 최종 판정은 `probeMkcalendar.verdict`로 한다.
+  - `GO`: 앱·웹 표시, 이름 변경, 삭제가 모두 확인됨 → 5.3 유령 방지 프로토콜로 R18 구현.
+  - `CONDITIONAL(…)`: 생성은 되지만 일부가 안 됨 → 되는 범위만 연다.
+  - `NO-GO`: 생성 불가 → R19 안내 흐름 + R20 자동 감지.
+- `probeMove.serverMove`
+  - `moveSupported=true`면 R5의 `MOVE` 우선 경로를 구현한다.
+  - `fallbackPutUidConflict=true`면 지금의 `PUT + DELETE` 이동이 실패하는 서버다 → 이동 순서를 바꾼다(DELETE 후 PUT, 실패 시 복구).
+  - `uidPropFilterSupported`는 R4 조회 방식을 정하는 근거다.
+- `probeMove.appMove`
+  - `aSyncReportsOldHrefGone`·`uidPreserved`·`tagPreserved`가 C단계 이동 판정의 전제다.
+  - 셋이 모두 거짓이면 C단계 판정을 보강해야 한다.
+- 실행 중에는 Calentask 화면을 닫아 둔다. 테스트 일정이 Calentask로 잠깐 들어왔다가 지워질 수 있다.
+- 결과는 `POC SUMMARY` JSON만 `docs/CALDAV_HYBRID_SYNC_DECISIONS.md` 4절에 붙인다.
+
 ---
 
 ## 부록 A. 증거 파일 색인
