@@ -448,6 +448,8 @@ export async function applyPullBatchToHub(params: {
   allUserLinks: MatchableLink[]
   categories: LocalCategoryInfo[]
   includeLocation?: boolean
+  relocatedRemoteIds?: Map<string, { calendarKey: string; remoteEventId: string }>
+  deferDeleteRemoteIds?: Set<string>
 }): Promise<{ needFullConnectionPull: boolean; appliedCount: number; changedActivityIds: string[] }> {
   const { admin, connection, owner, generation, batch } = params
 
@@ -466,6 +468,8 @@ export async function applyPullBatchToHub(params: {
     allUserLinks: params.allUserLinks,
     categories: params.categories,
     importWindowSinceIso: todayKstMidnightIso(),
+    relocatedRemoteIds: params.relocatedRemoteIds,
+    deferDeleteRemoteIds: params.deferDeleteRemoteIds,
   })
 
   if (plan.needFullConnectionPull) {

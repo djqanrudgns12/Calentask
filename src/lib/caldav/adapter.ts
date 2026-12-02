@@ -27,10 +27,12 @@ import {
 import { CalDavClient } from './client'
 import { classifyCalDavHttpError } from './clientErrors'
 import { discoverNaverCalendars } from './discovery'
-import { parseIcsBundle, patchOrBuildIcsBundle } from './ics'
+import { extractIcsCalentaskTag, extractIcsUid, parseIcsBundle, patchOrBuildIcsBundle } from './ics'
 import { parseMultistatusXml } from './xml'
 
 const MULTIGET_BATCH_SIZE = 50
+/** R5: 캘린더 이동 뒤 지우지 못한 원래 위치(href)를 링크 component_hashes에 남기는 키 */
+export const PENDING_CLEANUP_KEY = '__pending_cleanup'
 
 function formatCompactUtcIso(date: Date): string {
   return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'
@@ -461,6 +463,20 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
 
     const client = this.clientFor(ctx)
     const targetCollection = ensureTrailingSlash(target.calendarKey)
+
+    // R5: 예전 이동에서 남은 원래 위치 사본이 있으면 먼저 정리를 시도한다(실패하면 표식을 계속 들고 간다)
+    let carryCleanupHref: string | null = null
+    const pendingCleanupHref = link?.componentHashes?.[PENDING_CLEANUP_KEY]?.hash
+    if (link && pendingCleanupHref) {
+      const outcome = await this.cleanupStaleCopyWithClient(client, {
+        href: pendingCleanupHref,
+        icalUid: link.icalUid,
+        activityId: series.activityId,
+        currentHref: link.remoteEventId,
+      })
+      if (outcome === 'retry') carryCleanupHref = pendingCleanupHref
+    }
+
     const isMovingCalendar = Boolean(
       link?.remoteCalendarKey &&
         canonicalizeCalDavHref(link.remoteCalendarKey) !== canonicalizeCalDavHref(targetCollection)
@@ -620,11 +636,16 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
     if (isMovingCalendar && link?.remoteEventId) {
       const oldHref = canonicalizeCalDavHref(link.remoteEventId)
       if (oldHref && oldHref !== targetHref) {
-        const delRes = await client.request('DELETE', oldHref)
-        if (delRes.status !== 200 && delRes.status !== 204 && delRes.status !== 404 && delRes.status !== 410) {
-          ctx.log.warn('Old CalDAV resource cleanup failed after calendar move', {
-            status: delRes.status,
-          })
+        let deleteStatus: number | null = null
+        try {
+          deleteStatus = (await client.request('DELETE', oldHref)).status
+        } catch {
+          deleteStatus = null
+        }
+        if (deleteStatus !== 200 && deleteStatus !== 204 && deleteStatus !== 404 && deleteStatus !== 410) {
+          // R5(I-7): 로그만 남기면 유령 사본이 된다 → 링크에 표식을 남겨 다음 실행에서 다시 정리한다
+          ctx.log.warn('캘린더 이동 후 원래 위치 사본 삭제 실패, 정리 예약', { status: deleteStatus })
+          carryCleanupHref = oldHref
         }
       }
     }
@@ -634,6 +655,9 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
       componentHashes[ov.occKey] = {
         hash: hashComponentProjection(ov.component, projOpts),
       }
+    }
+    if (carryCleanupHref && canonicalizeCalDavHref(carryCleanupHref) !== targetHref) {
+      componentHashes[PENDING_CLEANUP_KEY] = { hash: canonicalizeCalDavHref(carryCleanupHref) }
     }
 
     return {
@@ -665,6 +689,128 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
       ok: false,
       error: classifyCalDavHttpError(res.status, { retryAfterHeader: res.retryAfter, body: res.body }),
     }
+  }
+
+  private async cleanupStaleCopyWithClient(
+    client: CalDavClient,
+    params: { href: string; icalUid: string | null; activityId: string; currentHref: string | null }
+  ): Promise<'done' | 'retry'> {
+    const target = canonicalizeCalDavHref(params.href)
+    if (!target) return 'done'
+    // 현재 링크 위치는 절대 지우지 않는다(원격 앱에서 같은 자리로 되돌린 경우 포함)
+    if (params.currentHref && canonicalizeCalDavHref(params.currentHref) === target) return 'done'
+    try {
+      const getRes = await client.request('GET', target)
+      if (getRes.status === 404 || getRes.status === 410) return 'done'
+      if (getRes.status === 401 || getRes.status === 429 || getRes.status >= 500) return 'retry'
+      if (getRes.status !== 200 || !getRes.body) return 'done'
+      const uid = extractIcsUid(getRes.body)
+      const tag = extractIcsCalentaskTag(getRes.body)
+      const sameEvent = Boolean(
+        (params.icalUid && uid === params.icalUid) || (tag && tag === params.activityId)
+      )
+      // 그 자리에 다른 일정이 들어 있으면 건드리지 않는다
+      if (!sameEvent) return 'done'
+      const del = await client.request('DELETE', target)
+      if (del.status === 200 || del.status === 204 || del.status === 404 || del.status === 410) {
+        return 'done'
+      }
+      return 'retry'
+    } catch {
+      return 'retry'
+    }
+  }
+
+  async cleanupStaleCopy(
+    ctx: SyncContext,
+    params: { href: string; icalUid: string | null; activityId: string; currentHref: string | null }
+  ): Promise<'done' | 'retry'> {
+    return this.cleanupStaleCopyWithClient(this.clientFor(ctx), params)
+  }
+
+  async locateUids(
+    ctx: SyncContext,
+    uids: string[],
+    calendarKeys: string[]
+  ): Promise<{
+    found: Map<string, { calendarKey: string; remoteEventId: string }>
+    complete: boolean
+  }> {
+    const found = new Map<string, { calendarKey: string; remoteEventId: string }>()
+    const want = new Set(uids.filter(Boolean))
+    if (want.size === 0 || calendarKeys.length === 0) return { found, complete: true }
+
+    const client = this.clientFor(ctx)
+    let complete = true
+
+    // UID만 부분 조회(RFC 4791 §9.6). 서버가 부분 조회를 거부하면 전체 calendar-data로 한 번 더 묻는다.
+    const buildXml = (partial: boolean) => `<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop>
+    <D:getetag/>
+    ${
+      partial
+        ? '<C:calendar-data><C:comp name="VCALENDAR"><C:comp name="VEVENT"><C:prop name="UID"/><C:prop name="X-CALENTASK-ID"/></C:comp></C:comp></C:calendar-data>'
+        : '<C:calendar-data/>'
+    }
+  </D:prop>
+  <C:filter>
+    <C:comp-filter name="VCALENDAR">
+      <C:comp-filter name="VEVENT"/>
+    </C:comp-filter>
+  </C:filter>
+</C:calendar-query>`
+
+    for (const key of calendarKeys) {
+      if (found.size >= want.size) break
+      if (Date.now() > ctx.deadlineAt) {
+        complete = false
+        break
+      }
+      const calHref = ensureTrailingSlash(key)
+      let res: Awaited<ReturnType<CalDavClient['request']>> | null = null
+      try {
+        for (const partial of [true, false]) {
+          res = await client.request('REPORT', calHref, {
+            headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
+            body: buildXml(partial),
+            timeoutMs: 20_000,
+          })
+          // 4xx(부분 조회 미지원 등)면 전체 조회로 재시도, 그 외에는 결과를 그대로 쓴다
+          if (!(partial && res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 404 && res.status !== 410)) break
+        }
+      } catch {
+        complete = false
+        continue
+      }
+      if (!res) continue
+      if (res.status === 401) {
+        throw Object.assign(new Error('네이버 인증 실패 (401)'), { code: 'AUTH_FAILED' })
+      }
+      if (res.status === 404 || res.status === 410) continue
+      if (res.status === 429 || res.status >= 500) {
+        complete = false
+        continue
+      }
+      // 그 밖의 4xx: 이 캘린더는 조회할 수 없으므로 "여기에는 없음"으로 본다(기존 동작과 같음)
+      if (res.status !== 207) continue
+
+      const parsed = parseMultistatusXml(res.body)
+      for (const r of parsed.responses) {
+        if (!r.calendarData || !r.href) continue
+        const location = {
+          calendarKey: canonicalizeCalDavHref(calHref),
+          remoteEventId: canonicalizeCalDavHref(r.href),
+        }
+        const uid = extractIcsUid(r.calendarData)
+        if (uid && want.has(uid) && !found.has(uid)) found.set(uid, location)
+        // 호출부는 `tag:<활동 ID>` 키로 X-CALENTASK-ID 일치도 요청할 수 있다(이동 시 UID가 바뀌는 서버 대비)
+        const tag = extractIcsCalentaskTag(r.calendarData)
+        if (tag && want.has(`tag:${tag}`) && !found.has(`tag:${tag}`)) found.set(`tag:${tag}`, location)
+      }
+    }
+
+    return { found, complete }
   }
 
   async teardown(_ctx: SyncContext): Promise<void> {

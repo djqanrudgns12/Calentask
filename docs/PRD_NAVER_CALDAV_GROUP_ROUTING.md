@@ -404,6 +404,26 @@ PoC 결과는 기존처럼 익명화된 `POC SUMMARY` JSON만 `CALDAV_HYBRID_SYN
 - 미실행: 브라우저 수동 확인, 실제 네이버 계정 왕복(사용자 확인 필요).
 - 사용자 조치: 기존에 저장된 라우트는 고급 설정 → 그룹 및 라우팅의 "동기화 꺼짐" 카드에서 [켜고 일정 옮기기]를 누르면 바로잡힌다(B단계 일괄 복구 전 수동 경로).
 
+### 12.2 C단계 (2026-12-02)
+
+**구현 중 추가로 확인한 결함**: F-1은 `ignore` 캘린더로 옮길 때만이 아니었다. 네이버 앱에서 **동기화 중인 캘린더끼리** 옮겨도, 새 위치의 일정은 "같은 UID가 이미 연결됨(`already_linked_uid`)"으로 중복 처리되어 버려지고 원래 위치의 404가 삭제로 확정되어 로컬 삭제 + Google 삭제 전파가 일어났다(`merge.ts` `matchRemoteSeries` 2단계).
+
+| 요구 | 구현 | 위치 |
+|---|---|---|
+| R4-a 같은 실행 안의 이동 | 이번 pull에서 삭제 증거가 난 원격 ID 집합을 매칭에 넘기고, UID가 같은 일정의 기존 링크가 그 집합에 있으면 "중복"이 아니라 **이동(matched)**으로 처리한다. 링크는 새 위치로 갱신되고 삭제 후보에서 빠진다. | `merge.ts` `matchRemoteSeries`, `hubCore.ts` `buildSyncApplyPlan` |
+| R4-b 카테고리 따라가기 | 이동이면 새 캘린더 라우트에 맞춰 카테고리를 다시 정한다(다른 캘린더로 보내는 카테고리 제외, 새 캘린더 라우트 카테고리 추가, 라우트 없는 카테고리 유지, 후보가 여럿이면 제목 단서 → 우선순위 순). 카테고리가 바뀌면 트리거가 Google 쪽으로도 1-hop 이동을 적재한다. 이력에 `remote_calendar_move`. | `hubCore.ts` `categoriesAfterRemoteMove` |
+| R4-c 부분 pull 승격 | 일부 캘린더만 읽은 실행에서 삭제 후보가 나오면 연결 전체 pull로 올린 뒤 판정한다. | `hubCore.ts` |
+| R4-d 꺼진 캘린더로 이동 | 삭제 후보가 있을 때만, `ignore` 캘린더들을 `REPORT calendar-query`(UID·`X-CALENTASK-ID` 부분 조회, 거부 시 전체 `calendar-data`로 1회 재시도)로 찾는다. 찾으면 로컬을 지우지 않고 링크를 새 위치로 옮긴 뒤 `detached`(연동 정지) + 이력 `remote_moved_out_of_scope`. | `adapter.ts` `locateUids`, `worker.ts` `probeRelocatedDeletes` |
+| R4-e 조회 실패 | 일시 오류로 일부 캘린더를 확인하지 못하면 그 삭제는 확정하지 않고, 해당 캘린더 커서도 올리지 않아 다음 실행에서 같은 404로 다시 판정한다. | `hubCore.ts`(`deferDeleteRemoteIds`) |
+| R5 이동 보상 | 이동 후 원래 위치 `DELETE`가 실패(또는 예외)하면 링크 `component_hashes.__pending_cleanup`에 원래 주소를 남긴다. 다음 push 시작 때와 매 실행 push 단계 시작 때(최대 10건) 정리하며, 그 주소에 **같은 일정(UID 또는 `X-CALENTASK-ID` 일치)**이 있을 때만 지우고 현재 위치·다른 일정은 건드리지 않는다. pull은 이 표식을 지우지 않는다. | `adapter.ts` `cleanupStaleCopy`, `worker.ts` `sweepPendingCleanups`, `hubCore.ts` |
+
+- 시험: `tests/sync-remote-move.test.ts` 12건 신규(같은 실행 이동, 부분 pull 승격, 꺼진 캘린더 이동, 조회 실패 보류, 진짜 삭제 회귀, 정리 표식 보존·폐기, 카테고리 재배정 4건, UID·태그 추출). 동기화·CalDAV 시험 9파일 59건 통과.
+- 남은 한계
+  - 네이버가 이동 시 UID와 `X-CALENTASK-ID`를 모두 바꾸는 서버라면 이동을 찾지 못한다 → P-11로 확인.
+  - `detached`된 일정이 있는 꺼진 캘린더를 나중에 켜면 링크는 자동으로 다시 붙지만, 그 캘린더로 오는 라우트가 없으면 다음 로컬 수정 때 원래 라우트 캘린더로 옮겨진다(라우트를 함께 지정하면 유지).
+  - 정리 표식은 링크당 1개라, 같은 일정의 이동 정리가 연속 두 번 실패하면 앞선 사본 주소는 잊힌다(드묾).
+- 미실행: 실제 네이버 계정 왕복(P-11), 운영 데이터 확인.
+
 ---
 
 ## 부록 A. 증거 파일 색인

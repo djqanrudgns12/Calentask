@@ -182,6 +182,54 @@ export function findInactiveRouteTarget(
   return null
 }
 
+/**
+ * R4: 원격에서 일정이 다른 캘린더로 옮겨졌을 때, 라우팅 모델이 그 위치를 유지하도록 카테고리를 다시 정한다.
+ * - 현재 카테고리의 실효 라우트(우선순위 첫 번째)가 이미 새 캘린더면 변경 없음(null)
+ * - 다른 캘린더로 보내는 카테고리는 빼고(라우트 없는 카테고리는 목적지에 영향이 없어 유지)
+ * - 새 캘린더로 오는 라우트가 있으면 그 카테고리를 넣는다(이름 단서가 유일하면 그것, 아니면 우선순위 첫 번째)
+ * 이렇게 하지 않으면 다음 push가 일정을 원래 캘린더로 되돌린다.
+ */
+export function categoriesAfterRemoteMove(params: {
+  categoryIds: string[]
+  routes: SyncRoute[]
+  newCalendarKey: string
+  series: CanonicalSeries
+  categories: LocalCategoryInfo[]
+  normalizeKey?: (key: string) => string
+}): string[] | null {
+  const norm = params.normalizeKey ?? ((k: string) => k)
+  const newKey = norm(params.newCalendarKey)
+  const routes = params.routes.map((r) => ({ ...r, calendarKey: norm(r.calendarKey) }))
+  const current = params.categoryIds
+
+  for (const r of routes) {
+    if (!current.includes(r.categoryId)) continue
+    if (r.calendarKey === newKey) return null
+    break
+  }
+
+  const routeByCat = new Map<string, (typeof routes)[number]>()
+  for (const r of routes) if (!routeByCat.has(r.categoryId)) routeByCat.set(r.categoryId, r)
+
+  const next = current.filter((id) => {
+    const r = routeByCat.get(id)
+    return !r || r.calendarKey === newKey
+  })
+
+  const toNew = routes.filter((r) => r.calendarKey === newKey)
+  if (toNew.length > 0 && !next.some((id) => routeByCat.get(id)?.calendarKey === newKey)) {
+    const byName = reverseMapCategoryIds(
+      { ...params.series, remoteCalendarKey: newKey },
+      toNew,
+      params.categories
+    )
+    next.push(byName[0] ?? toNew[0].categoryId)
+  }
+
+  const same = next.length === current.length && next.every((id) => current.includes(id))
+  return same ? null : next
+}
+
 export function isRoutePrivateForCategories(
   categoryIds: string[],
   settings: ConnectionSettings
@@ -263,6 +311,10 @@ export function buildSyncApplyPlan(params: {
   importWindowSinceIso?: string | null
   newActivityIdFactory?: () => string
   nowMs?: number
+  /** R4: 삭제 증거가 난 원격 ID(정규화) → 동기화하지 않는 캘린더에서 찾은 새 위치 */
+  relocatedRemoteIds?: Map<string, { calendarKey: string; remoteEventId: string }>
+  /** R4: 새 위치 조회를 끝내지 못한 삭제 후보(이번 실행에서는 삭제를 확정하지 않고 커서도 올리지 않음) */
+  deferDeleteRemoteIds?: Set<string>
 }): HubMergePlanResult {
   const {
     connectionId,
@@ -277,6 +329,8 @@ export function buildSyncApplyPlan(params: {
     allUserLinks,
     categories,
     importWindowSinceIso,
+    relocatedRemoteIds,
+    deferDeleteRemoteIds,
   } = params
   const nowMs = params.nowMs ?? Date.now()
   const newId = params.newActivityIdFactory ?? (() => crypto.randomUUID())
@@ -307,6 +361,10 @@ export function buildSyncApplyPlan(params: {
   // 이번 전체 pull에서 살아있는(upsert로 관측된) 활동 ID 집합 (events.move tombstone 방어)
   const upsertedActivityIds = new Set<string>()
   const movedRemoteIdsWithTombstone = new Set<string>()
+  // R4: 이번 pull에서 삭제 증거가 난 원격 ID (캘린더 간 이동 판정용)
+  const deletedRemoteIds = new Set<string>()
+  const deferredCalendarKeys = new Set<string>()
+  const normCalKey = (k: string) => (provider === 'naver_caldav' ? canonicalizeCalDavHref(k) : k)
 
   const ops: SyncApplyOp[] = []
   const historyEntries: SyncHistoryEntryInput[] = []
@@ -329,6 +387,7 @@ export function buildSyncApplyPlan(params: {
         if (ch.evidence === 'tombstone') {
           movedRemoteIdsWithTombstone.add(normRemoteId)
         }
+        deletedRemoteIds.add(normRemoteId)
         const directLink = indexes.currentLinkByRemoteId.get(normRemoteId)
         if (!directLink) continue
         const local = localSeriesMap.get(directLink.activityId)
@@ -342,6 +401,18 @@ export function buildSyncApplyPlan(params: {
         continue
       }
       upsertItems.push({ calendarKey: cal.calendarKey, cal, series: ch.series })
+    }
+  }
+
+  // R4: 일부 캘린더만 읽은 실행에서 삭제 후보가 나오면, 옮겨 간 위치가 안 읽은 캘린더일 수 있으므로
+  // 연결의 활성 캘린더 전체를 읽은 뒤에 판정한다(N10의 tombstone 승격과 같은 원칙).
+  if (deleteCandidates.length > 0 && !pulledAllActiveCalendars) {
+    return {
+      ops: [],
+      historyEntries: [],
+      cursorsToCommit: [],
+      needFullConnectionPull: true,
+      changedActivityIds: [],
     }
   }
 
@@ -399,6 +470,7 @@ export function buildSyncApplyPlan(params: {
       connectionId,
       provider,
       movedRemoteIdsWithTombstone,
+      deletedRemoteIds,
     })
 
     if (match.kind === 'duplicate') {
@@ -731,12 +803,47 @@ export function buildSyncApplyPlan(params: {
       changedActivityIds.add(local.activityId)
     }
 
-    const actMode = local.deletedAt ? 'restore' : hasLocalWrite ? 'patch' : 'none'
+    // R4: 원격 앱에서 다른 캘린더로 옮겨졌으면 카테고리를 그 캘린더의 라우트에 맞춘다
+    const movedFromCalendarKey =
+      existingLink?.remoteCalendarKey &&
+      series.remoteCalendarKey &&
+      normCalKey(existingLink.remoteCalendarKey) !== normCalKey(series.remoteCalendarKey)
+        ? existingLink.remoteCalendarKey
+        : null
+    const movedCategoryIds =
+      movedFromCalendarKey && !series.readOnly
+        ? categoriesAfterRemoteMove({
+            categoryIds: local.categoryIds,
+            routes: settings.routes || [],
+            newCalendarKey: series.remoteCalendarKey,
+            series,
+            categories,
+            normalizeKey: normCalKey,
+          })
+        : null
+    if (movedCategoryIds) {
+      changedActivityIds.add(local.activityId)
+    }
+
+    const actMode = local.deletedAt
+      ? 'restore'
+      : hasLocalWrite || movedCategoryIds
+        ? 'patch'
+        : 'none'
 
     const effectiveExSetForHashes = new Set(effectiveRemoteProj.exdates)
     const compHashes: Record<string, { hash: string; googleInstanceId?: string }> = {}
     if (existingLink?.componentHashes?.__move_blocked) {
       compHashes.__move_blocked = { ...existingLink.componentHashes.__move_blocked }
+    }
+    // R5: 이동 뒤 남은 원래 위치 정리 표식은 pull로 지우지 않는다(그 자리가 지금 위치가 됐으면 버린다)
+    const pendingCleanup = existingLink?.componentHashes?.__pending_cleanup
+    if (
+      pendingCleanup?.hash &&
+      normCalKey(pendingCleanup.hash) !==
+        (provider === 'naver_caldav' ? canonicalizeCalDavHref(series.remoteEventId) : series.remoteEventId)
+    ) {
+      compHashes.__pending_cleanup = { ...pendingCleanup }
     }
     if (isIncrementalRecurrence && existingLink?.componentHashes) {
       for (const [ok, prevMeta] of Object.entries(existingLink.componentHashes)) {
@@ -763,6 +870,7 @@ export function buildSyncApplyPlan(params: {
         mode: actMode,
         activity_id: local.activityId,
         fields: patchFields,
+        ...(movedCategoryIds ? { category_ids: movedCategoryIds } : {}),
       },
       overrides: overridesOps,
       exdates: {
@@ -789,6 +897,36 @@ export function buildSyncApplyPlan(params: {
       },
       pushBack: mergeOut.pushBackToRemote,
     })
+
+    if (movedFromCalendarKey) {
+      const nameOf = (id: string) => categories.find((c) => c.id === id)?.name || '카테고리'
+      const added = (movedCategoryIds || []).filter((id) => !local.categoryIds.includes(id))
+      const removed = movedCategoryIds
+        ? local.categoryIds.filter((id) => !movedCategoryIds.includes(id))
+        : []
+      const catNote =
+        added.length || removed.length
+          ? ` 라우팅에 맞춰 카테고리를 바꿨습니다(${[
+              ...added.map((id) => `+${nameOf(id)}`),
+              ...removed.map((id) => `-${nameOf(id)}`),
+            ].join(', ')}).`
+          : ''
+      historyEntries.push({
+        action: 'UPDATED',
+        status: 'SUCCESS',
+        activityId: local.activityId,
+        activityTitle: series.master.title || local.master.title,
+        activityStartTime: series.master.startTime,
+        calendarId: cal.calendarKey,
+        errorMessage: `원격 앱에서 다른 캘린더로 옮겨진 일정을 따라갔습니다(삭제하지 않음).${catNote}`,
+        metadata: {
+          kind: 'remote_calendar_move',
+          fromCalendarKey: movedFromCalendarKey,
+          addedCategoryIds: added,
+          removedCategoryIds: removed,
+        },
+      })
+    }
 
     if (mergeOut.conflictDetected) {
       historyEntries.push({
@@ -817,6 +955,56 @@ export function buildSyncApplyPlan(params: {
     if (del.local.deletedAt) continue
 
     const existingLink = del.local.linksByConn?.[connectionId]
+
+    // R4: 동기화하지 않는 캘린더로 옮겨졌으면 삭제하지 않고 연동만 멈춘다(링크는 새 위치로 갱신)
+    const relocated = relocatedRemoteIds?.get(del.remoteEventId)
+    if (relocated && existingLink) {
+      ops.push({
+        kind: 'upsert_series',
+        activity: { mode: 'none', activity_id: del.activityId, fields: {} },
+        overrides: [],
+        exdates: { insert: [], delete: [] },
+        link: {
+          remote_calendar_key: relocated.calendarKey,
+          remote_event_id: relocated.remoteEventId,
+          ical_uid: existingLink.icalUid,
+          etag: null,
+          remote_updated_at: existingLink.remoteUpdatedAt,
+          base_snapshot: existingLink.baseSnapshot,
+          base_hash:
+            existingLink.baseHash ??
+            (existingLink.baseSnapshot ? hashProjection(existingLink.baseSnapshot) : null),
+          component_hashes: existingLink.componentHashes,
+          raw_payload: existingLink.rawPayload,
+          preserved_recurrence: existingLink.preservedRecurrence,
+          is_origin: existingLink.isOrigin,
+          read_only: existingLink.readOnly,
+          sync_state: 'detached',
+          last_error:
+            '원격 앱에서 동기화하지 않는 캘린더로 옮겨져 이 연동을 멈췄습니다. 그 캘린더를 켜거나 일정을 다시 연결하세요.',
+          remote_apply_count: del.local.remoteApplyCountByConn?.[connectionId] ?? 0,
+          remote_apply_window_at: del.local.remoteApplyWindowAtByConn?.[connectionId] ?? null,
+        },
+        pushBack: false,
+      })
+      historyEntries.push({
+        action: 'CONFLICT',
+        status: 'SKIPPED',
+        activityId: del.activityId,
+        activityTitle: del.local.master.title,
+        calendarId: relocated.calendarKey,
+        errorMessage:
+          '원격 앱에서 동기화하지 않는 캘린더로 옮겨진 일정입니다. 삭제하지 않고 연동만 멈췄습니다.',
+        metadata: { kind: 'remote_moved_out_of_scope', fromCalendarKey: del.calendarKey },
+      })
+      continue
+    }
+
+    // R4: 새 위치 조회를 끝내지 못했으면 이번에는 삭제하지 않고, 다음 실행에서 같은 증거로 다시 판정한다
+    if (deferDeleteRemoteIds?.has(del.remoteEventId)) {
+      deferredCalendarKeys.add(normCalKey(del.calendarKey))
+      continue
+    }
     const isPrivate = isRoutePrivateForCategories(del.local.categoryIds, settings)
     const localProj = projectLocalSeries(del.local, {
       includeReminders,
@@ -890,6 +1078,7 @@ export function buildSyncApplyPlan(params: {
   }
 
   const cursorsToCommit = batch.calendars
+    .filter((c) => !deferredCalendarKeys.has(normCalKey(c.calendarKey)))
     .filter((c) => c.complete && (c.removed || c.nextCursor.syncToken || c.nextCursor.ctag))
     .map((c) => ({
       remote_key: c.calendarKey,

@@ -91,6 +91,8 @@ export function matchRemoteSeries(
     connectionId: string
     provider: ProviderId
     movedRemoteIdsWithTombstone?: Set<string>
+    /** R4: 이번 pull에서 삭제 증거(404 등)가 나온 이 연결의 원격 ID. 같은 UID가 새 위치에 보이면 이동이다. */
+    deletedRemoteIds?: Set<string>
   }
 ): SeriesMatchResult {
   const remoteId =
@@ -124,6 +126,19 @@ export function matchRemoteSeries(
       if (!indexes.activityById.has(candidate.activityId)) continue
       const alreadyOnCurrent = indexes.currentLinkByActivityId.get(candidate.activityId)
       if (alreadyOnCurrent) {
+        // R4(I-6): 기존 링크의 원격 위치가 이번 pull에서 사라졌다면 중복이 아니라 캘린더 간 이동이다
+        const prevRemoteId =
+          ctx.provider === 'naver_caldav'
+            ? canonicalizeCalDavHref(alreadyOnCurrent.remoteEventId)
+            : alreadyOnCurrent.remoteEventId
+        if (prevRemoteId !== remoteId && ctx.deletedRemoteIds?.has(prevRemoteId)) {
+          return {
+            kind: 'matched',
+            activityId: candidate.activityId,
+            via: 'ical_uid',
+            link: alreadyOnCurrent,
+          }
+        }
         return {
           kind: 'duplicate',
           activityId: candidate.activityId,

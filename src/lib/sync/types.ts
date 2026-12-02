@@ -270,6 +270,28 @@ export interface CalendarSyncAdapter {
   ): Promise<PushResult>
   deleteActivity(ctx: SyncContext, link: LinkSnapshot): Promise<DeleteResult>
   teardown(ctx: SyncContext): Promise<void>
+  /**
+   * R4(I-6): 동기화하지 않는(읽지 않는) 캘린더에서 UID를 찾아 일정의 새 위치를 돌려준다.
+   * 원격 앱에서 일정을 다른 캘린더로 옮긴 것을 삭제로 오인하지 않기 위한 조회.
+   * complete=false면 일부 캘린더를 일시 오류로 확인하지 못했다는 뜻(호출부는 삭제 확정을 미룬다).
+   */
+  /**
+   * R5(I-7): 캘린더 이동 후 지우지 못한 원래 위치의 사본을 정리한다.
+   * 같은 일정(UID 또는 X-CALENTASK-ID 일치)일 때만 지우고, 현재 위치·다른 일정은 건드리지 않는다.
+   * 'done' = 정리 완료(또는 정리할 필요 없음), 'retry' = 일시 오류로 다음에 다시 시도.
+   */
+  cleanupStaleCopy?(
+    ctx: SyncContext,
+    params: { href: string; icalUid: string | null; activityId: string; currentHref: string | null }
+  ): Promise<'done' | 'retry'>
+  locateUids?(
+    ctx: SyncContext,
+    uids: string[],
+    calendarKeys: string[]
+  ): Promise<{
+    found: Map<string, { calendarKey: string; remoteEventId: string }>
+    complete: boolean
+  }>
 }
 
 export function sha256Hex(value: string): string {

@@ -40,6 +40,7 @@ import {
   type ConnectionSettings,
   type DecryptedCredentials,
   type LinkSnapshot,
+  type PullBatch,
   type LinkState,
   type PushError,
   type PushTarget,
@@ -47,6 +48,125 @@ import {
   type SyncLogger,
   type SyncRoute,
 } from './types'
+
+/**
+ * R4(I-6): 삭제 증거가 난 일정이 동기화하지 않는(ignore) 캘린더로 옮겨졌는지 원격에서 찾는다.
+ * 같은 pull에 새 위치가 이미 보이는 일정(UID 일치)은 허브가 이동으로 처리하므로 조회하지 않는다.
+ */
+async function probeRelocatedDeletes(
+  adapter: CalendarSyncAdapter,
+  ctx: SyncContext,
+  batch: PullBatch,
+  calendars: CalendarCursorState[],
+  allUserLinks: Array<{ connectionId: string; provider: string; activityId: string; remoteEventId: string; icalUid: string | null }>
+): Promise<{
+  relocatedRemoteIds?: Map<string, { calendarKey: string; remoteEventId: string }>
+  deferDeleteRemoteIds?: Set<string>
+}> {
+  if (!adapter.locateUids || ctx.connection.provider !== 'naver_caldav') return {}
+
+  const searchKeys = calendars.filter((c) => c.syncRole === 'ignore').map((c) => c.remoteKey)
+  if (searchKeys.length === 0) return {}
+
+  const upsertUids = new Set<string>()
+  const upsertTags = new Set<string>()
+  for (const cal of batch.calendars) {
+    for (const ch of cal.changes) {
+      if (ch.kind !== 'upsert') continue
+      if (ch.series.uid) upsertUids.add(ch.series.uid)
+      if (ch.series.calentaskTagId) upsertTags.add(ch.series.calentaskTagId)
+    }
+  }
+
+  const linkByHref = new Map<string, (typeof allUserLinks)[number]>()
+  for (const l of allUserLinks) {
+    if (l.connectionId !== ctx.connection.id) continue
+    linkByHref.set(canonicalizeCalDavHref(l.remoteEventId), l)
+  }
+
+  const pending: Array<{ href: string; uid: string | null; activityId: string }> = []
+  for (const cal of batch.calendars) {
+    for (const ch of cal.changes) {
+      if (ch.kind !== 'delete') continue
+      const href = canonicalizeCalDavHref(ch.remoteEventId)
+      const link = linkByHref.get(href)
+      if (!link) continue
+      if (link.icalUid && upsertUids.has(link.icalUid)) continue
+      if (upsertTags.has(link.activityId)) continue
+      pending.push({ href, uid: link.icalUid, activityId: link.activityId })
+    }
+  }
+  if (pending.length === 0) return {}
+
+  const lookupKeys = [
+    ...new Set(pending.flatMap((p) => [p.uid, `tag:${p.activityId}`].filter((v): v is string => Boolean(v)))),
+  ]
+  const res = await adapter.locateUids(ctx, lookupKeys, searchKeys)
+
+  const relocated = new Map<string, { calendarKey: string; remoteEventId: string }>()
+  for (const p of pending) {
+    const hit = (p.uid ? res.found.get(p.uid) : undefined) ?? res.found.get(`tag:${p.activityId}`)
+    if (hit) relocated.set(p.href, hit)
+  }
+  const deferred = res.complete
+    ? undefined
+    : new Set(pending.filter((p) => !relocated.has(p.href)).map((p) => p.href))
+
+  if (relocated.size > 0) {
+    ctx.log.info('원격 캘린더 간 이동 감지(동기화하지 않는 캘린더)', { count: relocated.size })
+  }
+  if (deferred && deferred.size > 0) {
+    ctx.log.warn('이동 여부를 확인하지 못해 삭제 확정을 미룸', { count: deferred.size })
+  }
+  return { relocatedRemoteIds: relocated, deferDeleteRemoteIds: deferred }
+}
+
+/** R5(I-7): 실행당 정리할 이동 잔여 사본 상한 */
+const PENDING_CLEANUP_SWEEP_LIMIT = 10
+
+/**
+ * R5(I-7): 캘린더 이동 뒤 지우지 못한 원래 위치 사본(`component_hashes.__pending_cleanup`)을 다시 정리한다.
+ * 그 일정이 다시 push되지 않아도 유령 사본이 남지 않게 하는 안전망. 실패하면 표식을 남겨 다음 실행에 맡긴다.
+ */
+async function sweepPendingCleanups(
+  admin: SupabaseClient,
+  adapter: CalendarSyncAdapter,
+  ctx: SyncContext
+): Promise<void> {
+  if (!adapter.cleanupStaleCopy) return
+  const { data, error } = await admin
+    .from('calendar_event_links')
+    .select('id, activity_id, remote_event_id, ical_uid, component_hashes')
+    .eq('connection_id', ctx.connection.id)
+    .not('component_hashes->__pending_cleanup', 'is', null)
+    .limit(PENDING_CLEANUP_SWEEP_LIMIT)
+  if (error) {
+    ctx.log.warn('이동 잔여 사본 조회 실패(다음 실행에서 재시도)', { msg: error.message })
+    return
+  }
+
+  for (const row of data || []) {
+    if (Date.now() > ctx.deadlineAt) return
+    const hashes = (row.component_hashes || {}) as Record<string, { hash?: string }>
+    const href = hashes.__pending_cleanup?.hash
+    if (!href) continue
+    const outcome = await adapter.cleanupStaleCopy(ctx, {
+      href,
+      icalUid: row.ical_uid ?? null,
+      activityId: row.activity_id,
+      currentHref: row.remote_event_id ?? null,
+    })
+    if (outcome !== 'done') continue
+    const next = { ...hashes }
+    delete next.__pending_cleanup
+    // 그 사이 다른 실행이 표식을 바꿨으면 덮어쓰지 않는다
+    await admin
+      .from('calendar_event_links')
+      .update({ component_hashes: next })
+      .eq('id', row.id)
+      .eq('component_hashes->__pending_cleanup->>hash', href)
+  }
+}
 
 const LEASE_TTL_SECONDS = 90
 const LEASE_RENEW_INTERVAL_MS = 30_000
@@ -348,6 +468,7 @@ export async function runConnectionSync(
   let pushedTotal = 0
   let authFailed = false
   let pausedByDeadline = false
+  let pendingCleanupSwept = false
   // R2: 비활성 캘린더를 가리켜 건너뛴 라우트 집계 (실행당 캘린더별 1건만 이력 기록)
   const inactiveRouteHits = new Map<string, { count: number; reason: string; categoryId: string }>()
 
@@ -395,6 +516,13 @@ export async function runConnectionSync(
           !targetKeys?.length || targetCals.filter((c) => c.syncRole !== 'ignore').length >= activeCount
 
         let batch = await adapter.pullChanges(ctx, targetCals)
+        let relocation = await probeRelocatedDeletes(
+          adapter,
+          ctx,
+          batch,
+          snapshot.calendars,
+          snapshot.allUserLinks
+        )
         let planRes = await applyPullBatchToHub({
           admin,
           connection: ctx.connection,
@@ -406,11 +534,19 @@ export async function runConnectionSync(
           allUserLinks: snapshot.allUserLinks,
           categories: snapshot.categories,
           includeLocation: snapshot.includeLocation,
+          ...relocation,
         })
 
-        // N10: 일부 캘린더 pull 중 tombstone 발견 시 연결 전체 pull 승격
+        // N10: 일부 캘린더 pull 중 tombstone(또는 R4 삭제 후보) 발견 시 연결 전체 pull 승격
         if (planRes.needFullConnectionPull) {
           batch = await adapter.pullChanges(ctx, snapshot.calendars)
+          relocation = await probeRelocatedDeletes(
+            adapter,
+            ctx,
+            batch,
+            snapshot.calendars,
+            snapshot.allUserLinks
+          )
           planRes = await applyPullBatchToHub({
             admin,
             connection: ctx.connection,
@@ -422,6 +558,7 @@ export async function runConnectionSync(
             allUserLinks: snapshot.allUserLinks,
             categories: snapshot.categories,
             includeLocation: snapshot.includeLocation,
+            ...relocation,
           })
         }
 
@@ -448,6 +585,15 @@ export async function runConnectionSync(
           fullResyncRequired: c.full_resync_required,
         }))
         ctx.calendarCtags = Object.fromEntries(calendars.map((c) => [c.remoteKey, c.ctag]))
+
+        if (!pendingCleanupSwept) {
+          pendingCleanupSwept = true
+          await sweepPendingCleanups(admin, adapter, ctx).catch((err) => {
+            ctx.log.warn('이동 잔여 사본 정리 중 오류', {
+              msg: err instanceof Error ? err.message : String(err),
+            })
+          })
+        }
 
         const pushLimit = pLimit(3)
 

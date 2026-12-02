@@ -683,3 +683,21 @@ export function patchOrBuildIcsBundle(input: {
 
   return vcal.toString()
 }
+
+/** ICS 본문에서 첫 UID 값을 꺼낸다(접힌 줄 펼침, 매개변수 허용). 한 리소스의 VEVENT는 UID를 공유한다. */
+export function extractIcsUid(ics: string): string | null {
+  return extractIcsProperty(ics, 'UID')
+}
+
+/** ICS 본문에서 Calentask가 심은 활동 ID(`X-CALENTASK-ID`)를 꺼낸다. */
+export function extractIcsCalentaskTag(ics: string): string | null {
+  return extractIcsProperty(ics, 'X-CALENTASK-ID')
+}
+
+function extractIcsProperty(ics: string, name: string): string | null {
+  const unfolded = ics.replace(/\r?\n[ \t]/g, '')
+  const escaped = name.replace(/[-]/g, '\\-')
+  const m = unfolded.match(new RegExp(`^${escaped}(?:;[^:\\r\\n]*)?:(.*)$`, 'im'))
+  const value = m?.[1]?.trim()
+  return value ? value : null
+}
