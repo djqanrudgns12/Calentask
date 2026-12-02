@@ -85,11 +85,11 @@ export function RefreshButton({ className = '' }: RefreshButtonProps) {
       type="button"
       onClick={handleRefresh}
       disabled={refreshing}
-      className={`inline-flex h-7 w-7 items-center justify-center rounded-[var(--ct-radius-control)] border border-transparent text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] active:scale-[0.98] transition-colors duration-[120ms] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${className}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-[var(--ct-radius-control)] border border-transparent text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] active:scale-[0.98] transition-colors duration-[120ms] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${className}`}
       title="새로고침"
       aria-label="새로고침"
     >
-      <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-[var(--ct-accent)]' : ''}`} strokeWidth={1.75} />
+      <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-[var(--ct-accent)]' : ''}`} strokeWidth={1.75} />
     </button>
   )
 }

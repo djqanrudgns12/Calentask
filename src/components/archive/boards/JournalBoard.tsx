@@ -77,10 +77,10 @@ export function JournalBoard() {
             <div className="flex items-center gap-3 flex-1 min-w-0">
               <MacIcon kind="board-journal" size={30} />
               <div className="min-w-0">
-                <h2 className="font-display text-[17px] md:text-[20px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
+                <h2 className="font-display text-ct-toolbar md:text-[22px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
                   저널 다이어리
                 </h2>
-                <p className="text-[12px] text-[var(--ct-text-muted)] truncate">
+                <p className="text-ct-meta text-[var(--ct-text-muted)] truncate">
                   당신의 생각과 일상을 시간순으로 기록합니다.
                 </p>
               </div>
@@ -111,7 +111,7 @@ export function JournalBoard() {
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="지금 무슨 생각을 하고 계신가요?"
-                className="min-h-32 bg-[var(--ct-bg-well)] text-[14.5px] leading-relaxed resize-none"
+                className="min-h-32 bg-[var(--ct-bg-well)] text-ct-body leading-relaxed resize-none"
               />
 
               <div className="flex flex-col md:flex-row md:items-center justify-between pt-2 border-t border-[var(--ct-border-hairline)] gap-3">
@@ -154,7 +154,7 @@ export function JournalBoard() {
                           type="button"
                           onClick={() => setSelectedWeather(w.id)}
                           className={cn(
-                            'flex items-center gap-1 px-2.5 h-7 rounded-[var(--ct-radius-pill)] text-[12px] font-medium border transition-colors whitespace-nowrap shrink-0',
+                            'flex items-center gap-1 px-2.5 h-8 rounded-[var(--ct-radius-pill)] text-ct-control-sm font-medium border transition-colors whitespace-nowrap shrink-0',
                             isSelected
                               ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] border-[var(--ct-accent-border)] font-semibold'
                               : 'text-[var(--ct-text-secondary)] border-transparent hover:bg-[var(--ct-bg-hover)]',
@@ -242,18 +242,18 @@ export function JournalBoard() {
                       {/* Date & Metadata */}
                       <div className="md:w-32 shrink-0 flex flex-row md:flex-col items-center md:items-start justify-between md:justify-start md:border-r border-b md:border-b-0 border-[var(--ct-border-hairline)] md:pr-4 pb-2.5 md:pb-0">
                         <div className="flex md:flex-col items-baseline md:items-start gap-1.5 md:gap-0">
-                          <div className="font-semibold text-[var(--ct-text-secondary)] text-[12px] ct-tnum">
+                          <div className="font-semibold text-[var(--ct-text-secondary)] text-ct-meta ct-tnum">
                             {titleParts.slice(0, 2).join(' ') || item.title}
                           </div>
                           {titleParts[2] && (
-                            <div className="font-bold text-[var(--ct-accent)] text-[14px]">
+                            <div className="font-bold text-[var(--ct-accent)] text-ct-body">
                               {titleParts[2]}
                             </div>
                           )}
                         </div>
                         <div className="flex items-center gap-2 md:gap-0 md:flex-col md:items-start">
                           {item.data?.timestamp && (
-                            <div className="flex items-center gap-1 text-[11px] font-medium text-[var(--ct-text-muted)] md:mt-2.5 ct-tnum">
+                            <div className="flex items-center gap-1 text-ct-micro font-medium text-[var(--ct-text-muted)] md:mt-2.5 ct-tnum">
                               <Clock className="w-3 h-3" />
                               <span>{String(item.data.timestamp)}</span>
                             </div>
@@ -274,7 +274,7 @@ export function JournalBoard() {
 
                       {/* Content */}
                       <div className="flex-1 min-w-0 pt-0.5 pr-7">
-                        <p className="text-[var(--ct-text-primary)] text-[14px] leading-relaxed whitespace-pre-wrap break-words">
+                        <p className="text-[var(--ct-text-primary)] text-ct-body leading-relaxed whitespace-pre-wrap break-words">
                           {item.content}
                         </p>
                       </div>

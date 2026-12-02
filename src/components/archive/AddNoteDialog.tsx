@@ -129,7 +129,7 @@ export function AddNoteDialog({ isOpen, onClose }: { isOpen: boolean; onClose: (
 
         <div className="flex flex-col gap-4 overflow-y-auto pr-0.5 max-h-[60dvh]">
           <div className="space-y-1.5">
-            <Label htmlFor="new-note-title" className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+            <Label htmlFor="new-note-title" className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
               노트 제목
             </Label>
             <Input
@@ -145,12 +145,12 @@ export function AddNoteDialog({ isOpen, onClose }: { isOpen: boolean; onClose: (
                 }
               }}
               placeholder="예: 프로젝트 알파 아키텍처 구상"
-              className="h-9 text-[13.5px] font-medium"
+              className="h-9 text-ct-body font-medium"
             />
           </div>
 
           <div className="space-y-2">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+            <Label className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
               보드 템플릿 선택 (8종)
             </Label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -170,10 +170,10 @@ export function AddNoteDialog({ isOpen, onClose }: { isOpen: boolean; onClose: (
                   >
                     <MacIcon kind={type.macIcon} size={30} />
                     <div className="flex-1 min-w-0 pr-5">
-                      <div className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+                      <div className="text-ct-control font-semibold text-[var(--ct-text-primary)] truncate">
                         {type.name}
                       </div>
-                      <p className="text-[11.5px] text-[var(--ct-text-muted)] leading-snug mt-0.5 line-clamp-2">
+                      <p className="text-ct-meta text-[var(--ct-text-muted)] leading-snug mt-0.5 line-clamp-2">
                         {type.desc}
                       </p>
                     </div>

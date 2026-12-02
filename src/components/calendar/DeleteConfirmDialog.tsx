@@ -108,18 +108,18 @@ export function DeleteConfirmDialog() {
         }
       }}
     >
-      <DialogContent className="sm:max-w-[420px]">
+      <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 font-display text-[16px] font-bold text-[var(--ct-text-primary)]">
+          <DialogTitle className="flex items-center gap-2 font-display text-ct-toolbar font-bold text-[var(--ct-text-primary)]">
             <span>일정 삭제</span>
             {isReadOnly && (
               <Badge variant="neutral" className="whitespace-nowrap shrink-0">
-                <UiIcon name="lock" size={11} />
+                <UiIcon name="lock" size={12} />
                 읽기 전용
               </Badge>
             )}
           </DialogTitle>
-          <DialogDescription className="pt-1 text-[12.5px] text-[var(--ct-text-secondary)]">
+          <DialogDescription className="pt-1 text-ct-meta text-[var(--ct-text-secondary)]">
             {isRecurring ? (
               '반복 일정입니다. 삭제 범위를 선택해 주세요.'
             ) : (
@@ -133,7 +133,7 @@ export function DeleteConfirmDialog() {
         </DialogHeader>
 
         {isReadOnly && (
-          <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3 py-2.5 text-[12px] text-[var(--ct-warning)]">
+          <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3 py-2.5 text-ct-meta text-[var(--ct-warning)]">
             <UiIcon name="alert" size={14} className="mt-0.5 shrink-0" />
             <span>
               읽기 전용 외부 캘린더 일정입니다. 삭제는 Calentask에만 반영되며 외부 캘린더에서 다시 불러올 수 있습니다.
@@ -181,13 +181,13 @@ export function DeleteConfirmDialog() {
                     className="mt-0.5 accent-[var(--ct-danger)]"
                   />
                   <div className="flex min-w-0 flex-col">
-                    <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                    <span className="flex items-center gap-1.5 text-ct-body font-semibold text-[var(--ct-text-primary)]">
                       {opt.value !== 'THIS_EVENT' && (
-                        <UiIcon name="refresh" size={12} className="text-[var(--ct-danger)]" />
+                        <UiIcon name="refresh" size={13} className="text-[var(--ct-danger)]" />
                       )}
                       {opt.label}
                     </span>
-                    <span className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ct-text-muted)]">
+                    <span className="mt-0.5 text-ct-meta leading-relaxed text-[var(--ct-text-muted)]">
                       {opt.desc}
                     </span>
                   </div>

@@ -147,13 +147,13 @@ export function PendingClassification() {
   if (visibleItems.length === 0) {
     return (
       <SurfacePanel className="px-3.5 py-3 flex items-center justify-between gap-2">
-        <span className="text-[12.5px] text-[var(--ct-text-muted)] truncate">
+        <span className="text-ct-meta text-[var(--ct-text-muted)] truncate">
           숨긴 분류 대기 일정 {dismissedIds.size}건
         </span>
         <Button
           type="button"
           variant="outline"
-          size="xs"
+          size="sm"
           onClick={() => setDismissedIds(new Set())}
           className="whitespace-nowrap shrink-0"
         >
@@ -230,8 +230,8 @@ export function PendingClassification() {
           return (
             <HairlineRow key={activity.id} className="flex-col items-stretch gap-2 py-2.5">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center gap-1.5 min-w-0 text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-1.5 min-w-0 text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
                     <span className="font-semibold text-[var(--ct-accent)] whitespace-nowrap shrink-0">
                       {dateStr} {timeStr}
                     </span>
@@ -239,8 +239,8 @@ export function PendingClassification() {
                     {activity.sourceProvider === 'google' && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1 min-w-0 max-w-[140px]">
-                          <MacIcon kind="google" size={12} />
+                        <span className="inline-flex items-center gap-1 min-w-0 max-w-[150px]">
+                          <MacIcon kind="google" size={13} />
                           <span className="truncate">{activity.sourceCalendarName || 'Google'}</span>
                         </span>
                       </>
@@ -249,8 +249,8 @@ export function PendingClassification() {
                     {activity.sourceProvider === 'naver_caldav' && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1 min-w-0 max-w-[140px]">
-                          <MacIcon kind="naver" size={12} />
+                        <span className="inline-flex items-center gap-1 min-w-0 max-w-[150px]">
+                          <MacIcon kind="naver" size={13} />
                           <span className="truncate">{activity.sourceCalendarName || 'Naver'}</span>
                         </span>
                       </>
@@ -260,14 +260,14 @@ export function PendingClassification() {
                       <>
                         <span aria-hidden="true">·</span>
                         <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                          <UiIcon name="lock" size={11} />
+                          <UiIcon name="lock" size={12} />
                           <span>읽기 전용</span>
                         </span>
                       </>
                     )}
                   </div>
 
-                  <h3 className="text-[14px] font-semibold text-[var(--ct-text-primary)] leading-snug line-clamp-1">
+                  <h3 className="text-ct-body font-semibold text-[var(--ct-text-primary)] leading-snug line-clamp-1">
                     {activity.title || '(제목 없음)'}
                   </h3>
                 </div>

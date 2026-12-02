@@ -128,7 +128,7 @@ function DraggableTab({
   };
 
   const tabClass = cn(
-    'flex items-center gap-1.5 h-7 px-2.5 rounded-[var(--ct-radius-control)] text-[13px] transition-[background-color,color,border-color,box-shadow] duration-[120ms] whitespace-nowrap shrink-0 border',
+    'flex items-center gap-1.5 h-8 px-2.5 rounded-[var(--ct-radius-control)] text-ct-control transition-[background-color,color,border-color,box-shadow] duration-[120ms] whitespace-nowrap shrink-0 border',
     isActive
       ? 'bg-[var(--ct-bg-canvas)] text-[var(--ct-text-primary)] font-semibold border-[var(--ct-border-hairline)] shadow-[var(--ct-shadow-xs)]'
       : 'bg-transparent text-[var(--ct-text-secondary)] font-medium border-transparent hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]',
@@ -148,7 +148,7 @@ function DraggableTab({
           setEditingTabId(null);
         }
       }}
-      className="w-24 bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] outline-none rounded px-1 -mx-0.5 text-[13px] font-semibold text-[var(--ct-text-primary)]"
+      className="w-28 bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] outline-none rounded px-1 -mx-0.5 text-ct-control font-semibold text-[var(--ct-text-primary)]"
     />
   );
 
@@ -379,7 +379,7 @@ function ArchiveNotesViewContent() {
                           setIsHeaderRenaming(false);
                         }
                       }}
-                      className="h-7 max-w-[240px] text-[14px] font-semibold"
+                      className="h-8 max-w-[260px] text-ct-body font-semibold"
                     />
                   ) : (
                     <button
@@ -389,13 +389,13 @@ function ArchiveNotesViewContent() {
                         setIsHeaderRenaming(true);
                       }}
                       title="더블클릭하여 제목 변경"
-                      className="min-w-0 truncate font-display text-[15.5px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] text-left hover:text-[var(--ct-accent)] transition-colors"
+                      className="min-w-0 truncate font-display text-ct-toolbar font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] text-left hover:text-[var(--ct-accent)] transition-colors"
                     >
                       {activeTab.name || '제목 없음'}
                     </button>
                   )
                 ) : (
-                  <span className="font-display text-[15.5px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
+                  <span className="font-display text-ct-toolbar font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
                     노트 워크스페이스
                   </span>
                 )}
@@ -534,7 +534,7 @@ function ArchiveNotesViewContent() {
                     ))}
                   </Reorder.Group>
                 ) : (
-                  <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)] px-1 whitespace-nowrap">
+                  <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] px-1 whitespace-nowrap">
                     작성된 노트가 없습니다
                   </span>
                 )}
@@ -573,8 +573,8 @@ function ArchiveNotesViewContent() {
                               <span className="truncate">{tab.name || '제목 없음'}</span>
                             </span>
                             <span className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-[12px] text-[var(--ct-text-muted)]">{spec.shortLabel}</span>
-                              {isSelected && <UiIcon name="check" size={12} className="text-[var(--ct-accent)]" />}
+                              <span className="text-ct-micro text-[var(--ct-text-muted)]">{spec.shortLabel}</span>
+                              {isSelected && <UiIcon name="check" size={13} className="text-[var(--ct-accent)]" />}
                             </span>
                           </DropdownMenuItem>
                         );

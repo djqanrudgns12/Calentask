@@ -49,32 +49,32 @@ export function InAppBrowserGuideModal({ open, onOpenChange, platform }: InAppBr
       <DialogContent className="w-[92vw] max-w-sm p-0 overflow-hidden">
         <DialogHeader className="px-6 py-5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] flex flex-col items-center text-center gap-2">
           <MacIcon kind="app-icon" size={44} alt="Calentask" />
-          <DialogTitle className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]">
+          <DialogTitle className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]">
             {targetBrowser}에서 열어주세요
           </DialogTitle>
-          <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+          <p className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
             내장 브라우저에서는 설치가 지원되지 않아 <strong>{targetBrowser}</strong>에서 여셔야 합니다.
           </p>
         </DialogHeader>
 
         <div className="p-5 space-y-4">
           <div className="flex items-start gap-3">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-[12px] font-bold text-[var(--ct-warning)] ct-tnum">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-ct-micro font-bold text-[var(--ct-warning)] ct-tnum">
               1
             </span>
-            <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+            <p className="flex-1 text-ct-body font-medium text-[var(--ct-text-primary)] leading-snug">
               화면 오른쪽 위{' '}
-              <span className="inline-flex items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-0.5 text-[12px] font-semibold whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-0.5 text-ct-control-sm font-semibold whitespace-nowrap">
                 <MoreVertical className="w-3.5 h-3.5" /> 메뉴
               </span>
               를 누르세요.
             </p>
           </div>
           <div className="flex items-start gap-3">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-[12px] font-bold text-[var(--ct-warning)] ct-tnum">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-ct-micro font-bold text-[var(--ct-warning)] ct-tnum">
               2
             </span>
-            <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+            <p className="flex-1 text-ct-body font-medium text-[var(--ct-text-primary)] leading-snug">
               {platform === 'ios' ? (
                 <>
                   <strong>&ldquo;기본 브라우저로 열기&rdquo;</strong> 또는{' '}
@@ -89,15 +89,15 @@ export function InAppBrowserGuideModal({ open, onOpenChange, platform }: InAppBr
             </p>
           </div>
           <div className="flex items-start gap-3">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-[12px] font-bold text-[var(--ct-warning)] ct-tnum">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-ct-micro font-bold text-[var(--ct-warning)] ct-tnum">
               3
             </span>
-            <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+            <p className="flex-1 text-ct-body font-medium text-[var(--ct-text-primary)] leading-snug">
               열린 브라우저에서 다시 <strong className="text-[var(--ct-accent)]">앱 설치</strong>를 눌러주세요.
             </p>
           </div>
 
-          <p className="text-[12px] text-[var(--ct-text-muted)] leading-relaxed">
+          <p className="text-ct-meta text-[var(--ct-text-muted)] leading-relaxed">
             메뉴가 보이지 않으면 주소를 복사해 {targetBrowser} 주소창에 직접 붙여넣어 주세요.
           </p>
         </div>

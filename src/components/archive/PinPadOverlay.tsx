@@ -425,10 +425,10 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                   )}
                 </div>
 
-                <h2 className="font-display text-[17.5px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] mb-1">
+                <h2 className="font-display text-[18px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] mb-1">
                   {title}
                 </h2>
-                <p className="text-[13px] text-[var(--ct-text-secondary)] mb-6 text-center px-2">
+                <p className="text-ct-control text-[var(--ct-text-secondary)] mb-6 text-center px-2">
                   {lockoutTime > 0 ? (
                     <span className="text-[var(--ct-danger)] font-semibold ct-tnum">
                       {lockoutTime}초 후 다시 시도하세요
@@ -513,7 +513,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                           setAnswer('');
                           setInteractiveMode('reset');
                         }}
-                        className="mt-5 text-[12.5px] font-medium text-[var(--ct-text-secondary)] hover:text-[var(--ct-accent)] transition-colors whitespace-nowrap"
+                        className="mt-5 text-ct-meta font-medium text-[var(--ct-text-secondary)] hover:text-[var(--ct-accent)] transition-colors whitespace-nowrap"
                       >
                         2차 비밀번호를 잊으셨나요? (재설정)
                       </button>
@@ -524,7 +524,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                 {mode === 'setup_security' && (
                   <div className="w-full space-y-3.5">
                     <div className="space-y-1.5">
-                      <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                      <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                         질문 선택
                       </Label>
                       <Select
@@ -548,7 +548,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
 
                     {questionType === 'CUSTOM' && (
                       <div className="space-y-1.5">
-                        <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                        <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                           질문 직접 입력
                         </Label>
                         <Input
@@ -560,7 +560,7 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                     )}
 
                     <div className="space-y-1.5">
-                      <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                      <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                         답변 입력
                       </Label>
                       <Input
@@ -590,13 +590,13 @@ export function PinPadOverlay({ children }: { children: React.ReactNode }) {
                 {mode === 'reset' && (
                   <div className="w-full space-y-3.5">
                     <SurfaceWell className="p-3.5">
-                      <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] text-center">
+                      <p className="text-ct-body font-semibold text-[var(--ct-text-primary)] text-center">
                         Q. {status?.question || '보안 질문이 설정되지 않았습니다.'}
                       </p>
                     </SurfaceWell>
 
                     <div className="space-y-1.5">
-                      <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                      <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                         답변 입력
                       </Label>
                       <Input

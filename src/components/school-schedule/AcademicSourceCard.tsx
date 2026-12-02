@@ -90,7 +90,7 @@ export function AcademicSourceCard({ source, onResync, onDelete, resyncing }: Pr
                 onKeyDown={(e) => e.key === 'Enter' && saveLabel()}
                 placeholder="별칭 (예: 6월 월중계획)"
                 autoFocus
-                className="h-7 flex-1 text-[13px]"
+                className="h-8 flex-1 text-ct-control"
               />
               <Button
                 type="button"
@@ -117,7 +117,7 @@ export function AcademicSourceCard({ source, onResync, onDelete, resyncing }: Pr
             </div>
           ) : (
             <div className="flex items-center gap-1 min-w-0">
-              <h3 className="min-w-0 truncate text-[14px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+              <h3 className="min-w-0 truncate text-ct-body font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
                 {source.label || '제목 없는 링크'}
               </h3>
               <Button
@@ -128,7 +128,7 @@ export function AcademicSourceCard({ source, onResync, onDelete, resyncing }: Pr
                 aria-label="별칭 수정"
                 className="opacity-100 shrink-0 text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
               >
-                <UiIcon name="edit" size={12} />
+                <UiIcon name="edit" size={13} />
               </Button>
             </div>
           )}
@@ -137,9 +137,9 @@ export function AcademicSourceCard({ source, onResync, onDelete, resyncing }: Pr
             href={source.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-0.5 inline-flex max-w-full items-center gap-1 text-[12px] text-[var(--ct-accent)] hover:underline"
+            className="mt-0.5 inline-flex max-w-full items-center gap-1 text-ct-meta text-[var(--ct-accent)] hover:underline"
           >
-            <UiIcon name="externalLink" size={11.5} className="shrink-0" />
+            <UiIcon name="externalLink" size={12.5} className="shrink-0" />
             <span className="truncate">{shortUrl}…</span>
           </a>
         </div>
@@ -150,7 +150,7 @@ export function AcademicSourceCard({ source, onResync, onDelete, resyncing }: Pr
       </div>
 
       {/* 메타 정보 */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
         <span className="inline-flex items-center gap-1 whitespace-nowrap">
           <UiIcon name="fileText" size={12} />
           {source.event_count}건

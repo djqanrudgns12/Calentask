@@ -28,7 +28,7 @@ function CustomPieTooltip({ active, payload }: PieTooltipProps) {
   if (!active || !payload?.length) return null
   const data = payload[0].payload
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px] flex items-center gap-2">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-ct-meta flex items-center gap-2">
       <span
         className="size-2.5 rounded-full shrink-0"
         style={{ backgroundColor: data.safeColor }}
@@ -95,7 +95,7 @@ export default function ActivityBreakdownGrid({
       <div className="p-4 flex flex-col gap-3 flex-1">
         <SurfaceWell className="p-3.5 flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-2">
-            <p className="text-[12px] font-semibold text-[var(--ct-text-muted)]">점유율 요약</p>
+            <p className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">점유율 요약</p>
             <div className="space-y-1.5">
               {topCategories.map((cat) => (
                 <div key={cat.id} className="flex items-center justify-between gap-2 min-w-0">
@@ -104,11 +104,11 @@ export default function ActivityBreakdownGrid({
                       className="size-2 rounded-full shrink-0"
                       style={{ backgroundColor: cat.safeColor }}
                     />
-                    <span className="text-[13px] font-medium text-[var(--ct-text-primary)] truncate">
+                    <span className="text-ct-body font-medium text-[var(--ct-text-primary)] truncate">
                       {cat.name}
                     </span>
                   </div>
-                  <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] ct-tnum shrink-0">
+                  <span className="text-ct-body font-semibold text-[var(--ct-text-primary)] ct-tnum shrink-0">
                     {cat.percentage}%
                   </span>
                 </div>
@@ -137,8 +137,8 @@ export default function ActivityBreakdownGrid({
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">합계</span>
-              <span className="font-display text-[15px] font-bold text-[var(--ct-text-primary)] ct-tnum leading-tight">
+              <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">합계</span>
+              <span className="font-display text-ct-panel font-bold text-[var(--ct-text-primary)] ct-tnum leading-tight">
                 {Math.round(totalMinutes / 60)}h
               </span>
             </div>
@@ -161,7 +161,7 @@ export default function ActivityBreakdownGrid({
                 >
                   <UiIcon name="folder" size={12} />
                 </span>
-                <span className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)] truncate">
+                <span className="text-ct-control font-semibold text-[var(--ct-text-secondary)] truncate">
                   {cat.name}
                 </span>
               </div>
@@ -169,11 +169,11 @@ export default function ActivityBreakdownGrid({
               <div className="flex items-baseline justify-between gap-2 w-full">
                 <span className="font-display text-[22px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
                   {cat.percentage}
-                  <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+                  <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] ml-0.5">
                     %
                   </span>
                 </span>
-                <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                   {cat.hours}h · {cat.count}회
                 </span>
               </div>

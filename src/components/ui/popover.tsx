@@ -34,7 +34,7 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            'z-50 flex w-72 origin-(--transform-origin) flex-col gap-2 rounded-[var(--ct-radius-card)] ct-elevated p-3 text-[13px] text-[var(--ct-text-primary)] outline-none duration-[140ms] ease-[var(--ct-ease)] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+            'z-50 flex w-72 origin-(--transform-origin) flex-col gap-2 rounded-[var(--ct-radius-card)] ct-elevated p-3 text-ct-control text-[var(--ct-text-primary)] outline-none duration-[140ms] ease-[var(--ct-ease)] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
             className,
           )}
           {...props}
@@ -48,7 +48,7 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="popover-header"
-      className={cn('flex flex-col gap-0.5 text-[13px]', className)}
+      className={cn('flex flex-col gap-0.5 text-ct-control', className)}
       {...props}
     />
   )
@@ -68,7 +68,7 @@ function PopoverDescription({ className, ...props }: PopoverPrimitive.Descriptio
   return (
     <PopoverPrimitive.Description
       data-slot="popover-description"
-      className={cn('text-[12.5px] text-[var(--ct-text-muted)]', className)}
+      className={cn('text-ct-meta text-[var(--ct-text-muted)]', className)}
       {...props}
     />
   )

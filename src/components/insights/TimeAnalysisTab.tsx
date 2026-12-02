@@ -47,7 +47,7 @@ const PieTooltip = ({ active, payload }: PieTooltipProps) => {
   if (!active || !payload?.length) return null
   const d = payload[0].payload
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px]">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-ct-meta">
       <div className="flex items-center gap-2">
         <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
         <span className="font-semibold text-[var(--ct-text-primary)]">{d.name}</span>
@@ -141,7 +141,7 @@ export default function TimeAnalysisTab() {
     return (
       <SurfaceWell
         role="alert"
-        className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] p-4 text-[13px] font-medium text-[var(--ct-danger)]"
+        className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] p-4 text-ct-body font-medium text-[var(--ct-danger)]"
       >
         시간 분석 데이터를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
       </SurfaceWell>
@@ -230,8 +230,8 @@ export default function TimeAnalysisTab() {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">합계</span>
-                  <span className="font-display text-[16px] font-bold text-[var(--ct-text-primary)] ct-tnum">
+                  <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">합계</span>
+                  <span className="font-display text-ct-panel font-bold text-[var(--ct-text-primary)] ct-tnum">
                     {Math.round(categoryBreakdown.totalMinutes / 60)}h
                   </span>
                 </div>
@@ -250,12 +250,12 @@ export default function TimeAnalysisTab() {
                           className="size-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: d.color }}
                         />
-                        <span className="text-[13.5px] font-medium text-[var(--ct-text-primary)] truncate">
+                        <span className="text-ct-body font-medium text-[var(--ct-text-primary)] truncate">
                           {d.name}
                         </span>
                       </span>
                       <span className="flex items-center gap-2 shrink-0 whitespace-nowrap ct-tnum">
-                        <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
+                        <span className="text-ct-body font-semibold text-[var(--ct-text-primary)]">
                           {d.hours}h
                         </span>
                         <Badge variant="neutral">{d.percentage}%</Badge>
@@ -301,19 +301,19 @@ export default function TimeAnalysisTab() {
                     >
                       <UiIcon name="folder" size={13} />
                     </span>
-                    <span className="text-[13px] font-semibold text-[var(--ct-text-secondary)] truncate">
+                    <span className="text-ct-control font-semibold text-[var(--ct-text-secondary)] truncate">
                       {item.name}
                     </span>
                   </div>
 
                   <div className="flex items-baseline justify-between gap-2 w-full">
-                    <span className="font-display text-[26px] leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
+                    <span className="font-display text-ct-kpi leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
                       {hours}
-                      <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                      <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                         h
                       </span>
                     </span>
-                    <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                    <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                       {pct}% · {item.count}건
                     </span>
                   </div>

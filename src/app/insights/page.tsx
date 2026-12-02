@@ -9,12 +9,12 @@ export default async function InsightsPage() {
         <div className="mx-auto flex h-12 max-w-[1360px] items-center justify-between gap-3 px-4 md:px-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] px-2 py-1 text-[13px] font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] px-2 py-1 text-ct-control font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap shrink-0"
           >
             <UiIcon name="chevronLeft" size={14} />
             <span>캘린더로 돌아가기</span>
           </Link>
-          <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] whitespace-nowrap shrink-0">
+          <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] whitespace-nowrap shrink-0">
             인사이트
           </span>
         </div>

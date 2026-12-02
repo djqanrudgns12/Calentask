@@ -48,7 +48,7 @@ const MathComponent = (props: ReactNodeViewProps) => {
                 if (e.key === 'Enter') handleSave();
               }}
               placeholder="KaTeX 수식을 입력하고 Enter를 누르세요 (예: E = mc^2)"
-              className="flex-1 font-mono text-[13px]"
+              className="flex-1 font-mono text-ct-control"
             />
             <Button
               type="button"

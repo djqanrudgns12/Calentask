@@ -76,7 +76,7 @@ export function UxSettingsTab({
                     <tr key={`${item.action}:${item.settingKey}`}>
                       <td title={item.settingKey}>
                         <strong>{formatted.label}</strong>
-                        <div className="text-[11.5px] text-[var(--ct-text-muted)]">{item.settingKey}</div>
+                        <div className="text-ct-micro text-[var(--ct-text-muted)]">{item.settingKey}</div>
                       </td>
                       <td>{formatNum(item.installDays)}</td>
                       <td>{formatNum(item.count)}회</td>

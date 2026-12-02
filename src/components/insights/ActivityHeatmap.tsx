@@ -84,7 +84,7 @@ const ActivityHeatmap = React.memo(function ActivityHeatmap({ activities }: Acti
         title="활동 잔디밭"
         meta="최근 20주"
         actions={
-          <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ct-text-muted)] shrink-0 whitespace-nowrap">
+          <div className="flex items-center gap-1.5 text-ct-meta font-medium text-[var(--ct-text-muted)] shrink-0 whitespace-nowrap">
             <span>적음</span>
             <div className="flex gap-1">
               {LEGEND_STEPS.map((bg, i) => (

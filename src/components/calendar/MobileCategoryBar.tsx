@@ -50,16 +50,16 @@ export function MobileCategoryBar() {
               variant="outline"
               size="xs"
               onClick={() => setCategoryBarExpanded(true)}
-              className="h-7 gap-1.5 whitespace-nowrap shrink-0"
+              className="h-8 gap-1.5 whitespace-nowrap shrink-0"
             >
-              <UiIcon name="folder" size={13} className="text-[var(--ct-text-secondary)]" />
-              <span className="text-[12.5px]">카테고리</span>
+              <UiIcon name="folder" size={13.5} className="text-[var(--ct-text-secondary)]" />
+              <span className="text-ct-control-sm">카테고리</span>
               {activeCount > 0 && (
-                <Badge variant="accent" className="h-[18px] px-1.5 text-[11px] ct-tnum whitespace-nowrap shrink-0">
+                <Badge variant="accent" className="h-[19px] px-1.5 text-ct-micro ct-tnum whitespace-nowrap shrink-0">
                   {activeCount}
                 </Badge>
               )}
-              <UiIcon name="chevronDown" size={12} className="text-[var(--ct-text-muted)]" />
+              <UiIcon name="chevronDown" size={12.5} className="text-[var(--ct-text-muted)]" />
             </Button>
           </motion.div>
         ) : (
@@ -72,11 +72,11 @@ export function MobileCategoryBar() {
           >
             <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar touch-pan-x snap-x py-0.5">
               <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-                <PopoverTrigger className="inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors whitespace-nowrap shrink-0 snap-start cursor-pointer">
-                  <UiIcon name="folder" size={13} className="text-[var(--ct-text-secondary)]" />
+                <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-ct-control-sm font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors whitespace-nowrap shrink-0 snap-start cursor-pointer">
+                  <UiIcon name="folder" size={13.5} className="text-[var(--ct-text-secondary)]" />
                   <span>카테고리</span>
                   {activeCount > 0 && (
-                    <Badge variant="accent" className="h-[18px] px-1.5 text-[11px] ct-tnum whitespace-nowrap shrink-0">
+                    <Badge variant="accent" className="h-[19px] px-1.5 text-ct-micro ct-tnum whitespace-nowrap shrink-0">
                       {activeCount}
                     </Badge>
                   )}
@@ -92,7 +92,7 @@ export function MobileCategoryBar() {
                   <div
                     key={cat.id}
                     style={getCategoryTintVars(safeColor)}
-                    className="inline-flex h-7 items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] pl-2 pr-1 text-[11.5px] font-medium text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 snap-start"
+                    className="inline-flex h-8 items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] pl-2 pr-1 text-ct-micro font-medium text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 snap-start"
                   >
                     <span
                       className="size-2 rounded-full shrink-0"

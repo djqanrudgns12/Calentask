@@ -109,7 +109,7 @@ export function EditCategoryDialog() {
             <div className="space-y-2">
               <Label
                 htmlFor="category-name"
-                className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]"
+                className="text-ct-control font-semibold text-[var(--ct-text-primary)]"
               >
                 카테고리 이름
               </Label>
@@ -123,7 +123,7 @@ export function EditCategoryDialog() {
             </div>
 
             <div className="space-y-2.5">
-              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+              <Label className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
                 색상 지정
               </Label>
               <div className="flex flex-wrap items-center gap-2.5">

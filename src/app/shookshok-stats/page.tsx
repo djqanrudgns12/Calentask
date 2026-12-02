@@ -19,14 +19,14 @@ export default async function ShookshokStatsPage() {
       <div className="mx-auto max-w-[1440px] px-4 md:px-8 pt-5">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] px-2 py-1 text-[13px] font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] px-2 py-1 text-ct-control font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap"
         >
           <UiIcon name="chevronLeft" size={14} />
           <span>Calentask로 돌아가기</span>
         </Link>
       </div>
       {message ? (
-        <p role="alert" className="mx-auto max-w-[1440px] p-6 text-[14px] text-[var(--ct-danger)]">
+        <p role="alert" className="mx-auto max-w-[1440px] p-6 text-ct-body text-[var(--ct-danger)]">
           {message}
         </p>
       ) : (

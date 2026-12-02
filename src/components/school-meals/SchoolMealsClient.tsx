@@ -186,7 +186,7 @@ export function SchoolMealsClient() {
       <PageShell archetype="utility">
         <SurfacePanel className="flex min-h-[360px] items-center justify-center gap-2 text-[var(--ct-text-muted)]">
           <Loader2 className="size-5 animate-spin text-[var(--ct-accent)]" />
-          <span className="text-[13.5px] font-medium">급식 정보를 불러오는 중…</span>
+          <span className="text-ct-body font-medium">급식 정보를 불러오는 중…</span>
         </SurfacePanel>
       </PageShell>
     )
@@ -225,7 +225,7 @@ export function SchoolMealsClient() {
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <p className="text-[12.5px] text-[var(--ct-text-muted)]">
+            <p className="text-ct-meta text-[var(--ct-text-muted)]">
               카드를 드래그해 순서를 바꿀 수 있으며, 좌우 스와이프로 날짜를 이동합니다.
             </p>
 

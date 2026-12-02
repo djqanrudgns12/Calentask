@@ -43,7 +43,7 @@
 @keyframes ts-ping { 0% { transform:scale(1); opacity:.55; } 70%,100% { transform:scale(2.8); opacity:0; } }
 
 /* 저장된 집계를 보여 주며 최신 집계를 받는 중 */
-.syncBadge { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 8px; border-radius:999px; font-size:12px; font-weight:600; color:var(--ts-accent); background:var(--ts-accent-soft); animation:ts-fade .3s ease backwards; }
+.syncBadge { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 8px; border-radius:999px; font-size:var(--ct-fs-micro); font-weight:600; color:var(--ts-accent); background:var(--ts-accent-soft); animation:ts-fade .3s ease backwards; }
 .syncBadge .liveDot { width:10px; height:10px; margin:0; }
 
 /* 데이터 영역: 조건 전환 중에는 이전 집계를 흐리게, 새 데이터·탭은 부드럽게 나타낸다. */
@@ -65,8 +65,8 @@
 .bone::after { content:""; position:absolute; inset:0; transform:translateX(-100%); background:linear-gradient(90deg,transparent,var(--ts-raised),transparent); opacity:.85; animation:ts-shimmer 1.5s ease-in-out infinite; }
 @keyframes ts-shimmer { to { transform:translateX(100%); } }
 .boneStack { display:flex; flex-direction:column; gap:16px; }
-.loadingStatus { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin:-6px 0 18px; color:var(--ts-sub); font-size:13px; animation:ts-fade .3s ease backwards; }
-.loadingStatus strong { color:var(--ts-ink); font-size:14px; font-weight:600; }
+.loadingStatus { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin:-6px 0 18px; color:var(--ts-sub); font-size:var(--ct-fs-meta); animation:ts-fade .3s ease backwards; }
+.loadingStatus strong { color:var(--ts-ink); font-size:var(--ct-fs-control); font-weight:600; }
 .loadingStatus .liveDot { margin:0 2px 0 0; }
 .elapsed { font-variant-numeric:tabular-nums; color:var(--ts-muted); }
 

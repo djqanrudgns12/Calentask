@@ -166,8 +166,8 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ct-text-muted)] whitespace-nowrap shrink-0 ct-tnum">
-              <UiIcon name="clock" size={12} />
+            <span className="inline-flex items-center gap-1 text-ct-meta font-medium text-[var(--ct-text-muted)] whitespace-nowrap shrink-0 ct-tnum">
+              <UiIcon name="clock" size={13.5} />
               <span>
                 {event.is_all_day
                   ? '종일'
@@ -182,13 +182,13 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
             {categoryName && (
               <span
                 style={getCategoryBadgeStyle(color)}
-                className="inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[11.5px] font-semibold leading-tight max-w-[120px] truncate whitespace-nowrap shrink-0"
+                className="inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-ct-micro font-semibold leading-tight max-w-[130px] truncate whitespace-nowrap shrink-0"
               >
                 {categoryName}
               </span>
             )}
           </div>
-          <p className="text-[14px] font-semibold text-[var(--ct-text-primary)] leading-snug truncate">
+          <p className="text-ct-body font-semibold text-[var(--ct-text-primary)] leading-snug truncate">
             {event.title}
           </p>
         </div>
@@ -313,7 +313,7 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
                 type="button"
                 onClick={() => openEventDetail(event)}
                 style={getCategoryTintVars(color)}
-                className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] px-2 py-1 text-[11.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85 max-w-full"
+                className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] px-2.5 py-1 text-ct-micro font-semibold text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85 max-w-full"
               >
                 <span
                   className="size-1.5 rounded-full shrink-0"
@@ -349,7 +349,7 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
           />
         ) : groupedEvents.type === 'daily' ? (
           groupedEvents.timed.length === 0 ? (
-            <div className="py-6 text-center text-[13px] text-[var(--ct-text-muted)]">
+            <div className="py-6 text-center text-ct-control text-[var(--ct-text-muted)]">
               종일 일정 외 시간 지정 일정이 없습니다.
             </div>
           ) : (
@@ -365,7 +365,7 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
               return (
                 <div key={group.dateStr} className="space-y-2">
                   <div className="sticky top-0 z-10 flex items-center gap-2 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-2.5 py-1.5">
-                    <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+                    <span className="text-ct-control-sm font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
                       {dateStr}
                     </span>
                     {isToday && (
@@ -373,7 +373,7 @@ export const ScheduleTimeline = React.memo(function ScheduleTimeline({
                         오늘
                       </Badge>
                     )}
-                    <span className="ml-auto text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                    <span className="ml-auto text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                       {group.items.length}건
                     </span>
                   </div>

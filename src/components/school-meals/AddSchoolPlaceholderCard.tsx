@@ -17,10 +17,10 @@ export function AddSchoolPlaceholderCard({ onClick }: Props) {
         <UiIcon name="plus" size={20} />
       </div>
       <div className="space-y-1">
-        <h3 className="font-display text-[15px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] whitespace-nowrap">
+        <h3 className="font-display text-ct-panel font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] whitespace-nowrap">
           내 학교 찾기
         </h3>
-        <p className="text-[12.5px] text-[var(--ct-text-muted)] ct-tnum">
+        <p className="text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
           클릭하여 학교를 추가하세요 (최대 4개)
         </p>
       </div>

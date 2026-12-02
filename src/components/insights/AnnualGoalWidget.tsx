@@ -28,10 +28,10 @@ export default function AnnualGoalWidget({
           <span>연간 목표</span>
         </Badge>
         <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-          <span className="font-display text-[26px] leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
+          <span className="font-display text-ct-kpi leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
             {progress.hours.toLocaleString()}
           </span>
-          <span className="text-[13px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+          <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum">
             / {GOAL_HOURS.toLocaleString()} h
           </span>
         </div>
@@ -60,7 +60,7 @@ export default function AnnualGoalWidget({
             className="transition-[stroke-dashoffset] duration-700 ease-[var(--ct-ease)]"
           />
         </svg>
-        <span className="absolute text-[12.5px] font-bold text-[var(--ct-accent)] ct-tnum">
+        <span className="absolute text-ct-control-sm font-bold text-[var(--ct-accent)] ct-tnum">
           {progress.percent}%
         </span>
       </div>

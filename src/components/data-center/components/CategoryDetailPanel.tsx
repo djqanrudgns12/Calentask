@@ -79,12 +79,12 @@ export function CategoryDetailPanel({
               className="size-3.5 rounded-full border border-[var(--ct-border-strong)] shrink-0"
               style={{ backgroundColor: safeColor }}
             />
-            <span className="min-w-0 truncate text-[14px] font-semibold text-[var(--ct-text-primary)]">
+            <span className="min-w-0 truncate text-ct-body font-semibold text-[var(--ct-text-primary)]">
               {category.name}
             </span>
           </div>
           <span
-            className="inline-flex items-center shrink-0 whitespace-nowrap rounded-[5px] border px-2 py-0.5 text-[12px] font-semibold ct-tnum"
+            className="inline-flex items-center shrink-0 whitespace-nowrap rounded-[5px] border px-2 py-0.5 text-ct-micro font-semibold ct-tnum"
             style={badgeStyle}
           >
             총 {usageCount}건 연결됨
@@ -94,7 +94,7 @@ export function CategoryDetailPanel({
 
       {/* 연결된 일정 타임라인 */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2.5">
-        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
+        <div className="flex items-center gap-1.5 text-ct-control-sm font-semibold text-[var(--ct-text-muted)]">
           <UiIcon name="calendar" size={13.5} />
           <span>연결된 일정 및 할 일 목록</span>
         </div>
@@ -118,18 +118,18 @@ export function CategoryDetailPanel({
                         >
                           {activity.type === 'TASK' ? '할 일' : '일정'}
                         </Badge>
-                        <h5 className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
+                        <h5 className="min-w-0 flex-1 truncate text-ct-body font-semibold text-[var(--ct-text-primary)]">
                           {activity.title}
                         </h5>
                       </div>
 
                       {activity.memo && (
-                        <p className="text-[12.5px] text-[var(--ct-text-secondary)] line-clamp-2 leading-relaxed">
+                        <p className="text-ct-meta text-[var(--ct-text-secondary)] line-clamp-2 leading-relaxed">
                           {activity.memo}
                         </p>
                       )}
 
-                      <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+                      <div className="flex items-center gap-1.5 text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum">
                         <UiIcon name="clock" size={12.5} />
                         <span>
                           {format(new Date(activity.start_time), 'yyyy.MM.dd HH:mm', { locale: ko })}

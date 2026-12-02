@@ -59,8 +59,8 @@ export function RecurringMoveScopeDialog({
                 className="mt-0.5 accent-[var(--ct-accent)]"
               />
               <span className="min-w-0">
-                <span className="block text-[13px] font-semibold text-[var(--ct-text-primary)]">{label}</span>
-                <span className="mt-0.5 block text-[12px] text-[var(--ct-text-muted)]">{description}</span>
+                <span className="block text-ct-body font-semibold text-[var(--ct-text-primary)]">{label}</span>
+                <span className="mt-0.5 block text-ct-meta text-[var(--ct-text-muted)]">{description}</span>
               </span>
             </label>
           ))}

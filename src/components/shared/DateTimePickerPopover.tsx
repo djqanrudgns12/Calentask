@@ -113,7 +113,7 @@ export function DateTimePickerPopover({
       <PopoverContent className="w-[320px] p-0 overflow-hidden" align={align} sideOffset={8}>
         <div className="flex flex-col">
           <div className="bg-[var(--ct-bg-well)] p-3 border-b border-[var(--ct-border-hairline)] flex flex-col gap-2">
-            <div className="text-[12px] font-semibold text-[var(--ct-text-muted)]">빠른 선택</div>
+            <div className="text-ct-control-sm font-semibold text-[var(--ct-text-muted)]">빠른 선택</div>
             <div className="flex flex-wrap gap-1.5">
               <Button
                 type="button"
@@ -156,7 +156,7 @@ export function DateTimePickerPopover({
               >
                 <UiIcon name="chevronLeft" size={14} />
               </Button>
-              <h3 className="font-display text-[13.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+              <h3 className="font-display text-ct-panel font-semibold text-[var(--ct-text-primary)] ct-tnum">
                 {format(currentMonth, 'yyyy년 M월')}
               </h3>
               <Button
@@ -177,7 +177,7 @@ export function DateTimePickerPopover({
                 <div
                   key={d}
                   className={cn(
-                    'text-[11.5px] font-semibold mb-1',
+                    'text-ct-micro font-semibold mb-1',
                     d === '일'
                       ? 'text-[var(--ct-danger)]'
                       : d === '토' && showSaturdayBlue
@@ -200,7 +200,7 @@ export function DateTimePickerPopover({
                     type="button"
                     onClick={() => setSelectedDate(d)}
                     className={cn(
-                      'size-7 rounded-full flex items-center justify-center text-[12.5px] font-semibold mx-auto transition-colors ct-tnum',
+                      'size-8 rounded-full flex items-center justify-center text-ct-control font-semibold mx-auto transition-colors ct-tnum',
                       !isCurrentMonth && 'opacity-40 text-[var(--ct-text-muted)]',
                       isCurrentMonth &&
                         !isSelected &&
@@ -229,7 +229,7 @@ export function DateTimePickerPopover({
                   type="text"
                   value={hour}
                   onChange={(e) => setHour(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
-                  className="w-7 text-center bg-transparent outline-none text-[13px] font-semibold text-[var(--ct-text-primary)] ct-tnum"
+                  className="w-8 text-center bg-transparent outline-none text-ct-body font-semibold text-[var(--ct-text-primary)] ct-tnum"
                   placeholder="12"
                 />
                 <span className="text-[var(--ct-text-muted)] font-semibold">:</span>
@@ -237,18 +237,18 @@ export function DateTimePickerPopover({
                   type="text"
                   value={minute}
                   onChange={(e) => setMinute(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
-                  className="w-7 text-center bg-transparent outline-none text-[13px] font-semibold text-[var(--ct-text-primary)] ct-tnum"
+                  className="w-8 text-center bg-transparent outline-none text-ct-body font-semibold text-[var(--ct-text-primary)] ct-tnum"
                   placeholder="00"
                 />
               </div>
-              <div className="flex h-7 rounded-[7px] bg-[var(--ct-bg-subtle)] p-[2px]">
+              <div className="flex h-8 rounded-[7px] bg-[var(--ct-bg-subtle)] p-[2px]">
                 {(['AM', 'PM'] as const).map((period) => (
                   <button
                     key={period}
                     type="button"
                     onClick={() => setAmpm(period)}
                     className={cn(
-                      'px-2 h-6 text-[11px] font-semibold rounded-[5.5px] transition-colors whitespace-nowrap',
+                      'px-2.5 h-7 text-ct-micro font-semibold rounded-[5.5px] transition-colors whitespace-nowrap',
                       ampm === period
                         ? 'bg-[var(--ct-bg-elevated)] text-[var(--ct-text-primary)] shadow-[var(--ct-shadow-xs)]'
                         : 'text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]',

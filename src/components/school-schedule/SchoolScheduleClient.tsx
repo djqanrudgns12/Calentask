@@ -121,7 +121,7 @@ export function SchoolScheduleClient() {
             >
               <UiIcon name="chevronRight" size={13} />
             </Button>
-            <span className="font-display ml-1.5 text-[15px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+            <span className="font-display ml-1.5 text-ct-panel font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
               {headerText}
             </span>
             {isFetching && (
@@ -157,7 +157,7 @@ export function SchoolScheduleClient() {
             {isEmpty && (
               <div className="pointer-events-none absolute inset-x-0 top-10 flex justify-center px-4">
                 <SurfaceWell className="pointer-events-auto flex items-center gap-3 px-3.5 py-2 shadow-[var(--ct-shadow-popover)]">
-                  <span className="text-[13px] font-medium text-[var(--ct-text-secondary)]">
+                  <span className="text-ct-control font-medium text-[var(--ct-text-secondary)]">
                     등록된 학사일정이 없습니다
                   </span>
                   <Button

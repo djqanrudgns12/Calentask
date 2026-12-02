@@ -114,7 +114,7 @@ export function ToolsTab({
           <div className="space-y-5">
             {groupedAllDetails.map(([category, rows]) => (
               <div key={category}>
-                <h3 className="mb-2 text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                <h3 className="mb-2 text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                   {DETAIL_CATEGORY_LABELS[category] ?? category}
                 </h3>
                 <div className={styles.actionGrid}>
@@ -152,7 +152,7 @@ export function ToolsTab({
 
       {activeSpec.id.startsWith('capture') && (
         <div className="mb-4 space-y-3 border-b border-[var(--ct-border-hairline)] pb-4">
-          <h3 className="text-[13px] font-semibold text-[var(--ct-text-primary)]">캡처 시작 → 완료/취소 퍼널</h3>
+          <h3 className="mb-2 text-ct-body font-semibold text-[var(--ct-text-primary)]">캡처 시작 → 완료/취소 퍼널</h3>
           {data.sections.uxAndRelease === 'error' ? (
             <SectionErrorState
               section="uxAndRelease"
@@ -199,7 +199,7 @@ export function ToolsTab({
 
       {activeSpec.id === 'draw' && fa && (
         <div className="mb-4 border-b border-[var(--ct-border-hairline)] pb-4">
-          <h3 className="mb-2 text-[13px] font-semibold">판서 기능 활용 요약</h3>
+          <h3 className="mb-2 text-ct-body font-semibold">판서 기능 활용 요약</h3>
           <div className={styles.chipRow}>
             <span className={styles.statChip}>
               내용 보관(kept) <strong>{formatNum(fa.drawKept)}</strong>
@@ -219,7 +219,7 @@ export function ToolsTab({
 
       {activeSpec.id === 'board' && fa && (
         <div className="mb-4 border-b border-[var(--ct-border-hairline)] pb-4">
-          <h3 className="mb-2 text-[13px] font-semibold">칠판 활용 요약</h3>
+          <h3 className="mb-2 text-ct-body font-semibold">칠판 활용 요약</h3>
           <div className={styles.chipRow}>
             <span className={styles.statChip}>
               평균 페이지 <strong>{fa.boardAvgPages || 1}p</strong>
@@ -236,7 +236,7 @@ export function ToolsTab({
 
       {activeSpec.id === 'live_zoom' && fa && (
         <div className="mb-4 border-b border-[var(--ct-border-hairline)] pb-4">
-          <h3 className="mb-2 text-[13px] font-semibold">실시간 확대 기능 활용</h3>
+          <h3 className="mb-2 text-ct-body font-semibold">실시간 확대 기능 활용</h3>
           <div className={styles.chipRow}>
             <span className={styles.statChip}>
               확대→판서 전환 <strong>{formatNum(fa.zoomToDraw)}</strong>
@@ -251,7 +251,7 @@ export function ToolsTab({
         </div>
       )}
 
-      <h3 className="mb-2 text-[13px] font-semibold text-[var(--ct-text-primary)]">세부 실행 내역</h3>
+      <h3 className="mb-2 text-ct-body font-semibold text-[var(--ct-text-primary)]">세부 실행 내역</h3>
       {data.sections.workflowDetails === 'error' ? (
         <SectionErrorState
           section="workflowDetails"
@@ -267,7 +267,7 @@ export function ToolsTab({
               <div
                 key={`${row.category}:${row.metric}`}
                 title={formatted.raw}
-                className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3 py-2 text-[13px]"
+                className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3 py-2 text-ct-body"
               >
                 <span className="min-w-0 flex-1 font-medium text-[var(--ct-text-primary)]">{formatted.label}</span>
                 <span className="shrink-0 text-right font-semibold tabular-nums">

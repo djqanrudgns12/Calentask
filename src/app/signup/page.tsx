@@ -27,7 +27,7 @@ export default async function SignupPage(
             <MacIcon kind="app-icon" size={34} priority alt="Calentask 로고" />
             회원가입
           </h2>
-          <p className="text-[13px] text-[var(--ct-text-muted)] font-medium">
+          <p className="text-ct-meta text-[var(--ct-text-muted)] font-medium">
             Calentask을 시작하기 위한 계정을 생성합니다.
           </p>
         </div>
@@ -35,7 +35,7 @@ export default async function SignupPage(
         <form className="space-y-6" action={signup}>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="fullName" className="text-xs font-semibold text-muted-foreground pl-1">
+              <label htmlFor="fullName" className="text-ct-control font-semibold text-muted-foreground pl-1">
                 이름 <span className="text-[var(--ct-accent)]">*</span>
               </label>
               <input
@@ -43,13 +43,13 @@ export default async function SignupPage(
                 name="fullName"
                 type="text"
                 required
-                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
+                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-ct-body text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                 placeholder="홍길동"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="username" className="text-xs font-semibold text-muted-foreground pl-1">
+              <label htmlFor="username" className="text-ct-control font-semibold text-muted-foreground pl-1">
                 아이디 <span className="text-[var(--ct-accent)]">*</span>
               </label>
               <input
@@ -57,13 +57,13 @@ export default async function SignupPage(
                 name="username"
                 type="text"
                 required
-                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
+                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-ct-body text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                 placeholder="아이디를 입력하세요"
               />
             </div>
             
             <div className="space-y-1.5">
-              <label htmlFor="password" className="text-xs font-semibold text-muted-foreground pl-1">
+              <label htmlFor="password" className="text-ct-control font-semibold text-muted-foreground pl-1">
                 비밀번호 <span className="text-[var(--ct-accent)]">*</span>
                 <span className="font-normal text-muted-foreground ml-1">(8자 이상)</span>
               </label>
@@ -73,13 +73,13 @@ export default async function SignupPage(
                 type="password"
                 required
                 minLength={8}
-                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
+                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-ct-body text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                 placeholder="비밀번호를 입력하세요"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="passwordConfirm" className="text-xs font-semibold text-muted-foreground pl-1">
+              <label htmlFor="passwordConfirm" className="text-ct-control font-semibold text-muted-foreground pl-1">
                 비밀번호 확인 <span className="text-[var(--ct-accent)]">*</span>
               </label>
               <input
@@ -88,28 +88,28 @@ export default async function SignupPage(
                 type="password"
                 required
                 minLength={8}
-                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
+                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-ct-body text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                 placeholder="비밀번호를 다시 입력하세요"
               />
             </div>
 
             <div className="space-y-1.5 pt-2">
-              <label htmlFor="recoveryEmail" className="text-xs font-semibold text-muted-foreground pl-1">
+              <label htmlFor="recoveryEmail" className="text-ct-control font-semibold text-muted-foreground pl-1">
                 복구 이메일 <span className="font-normal text-muted-foreground">(선택)</span>
               </label>
               <input
                 id="recoveryEmail"
                 name="recoveryEmail"
                 type="email"
-                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-[13.5px] text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
+                className="block w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] px-3 text-ct-body text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:bg-[var(--ct-bg-canvas)] focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] focus:outline-none transition-colors"
                 placeholder="recovery@example.com"
               />
-              <p className="text-[11px] text-muted-foreground pt-1 pl-1">비밀번호 분실 시 계정을 찾기 위해 사용됩니다.</p>
+              <p className="text-ct-meta text-muted-foreground pt-1 pl-1">비밀번호 분실 시 계정을 찾기 위해 사용됩니다.</p>
             </div>
           </div>
 
           {searchParams?.error && (
-            <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-danger-soft)] border border-[var(--ct-danger)]/20 p-3 text-[13px] text-[var(--ct-danger)] text-center font-medium">
+            <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-danger-soft)] border border-[var(--ct-danger)]/20 p-3 text-ct-control text-[var(--ct-danger)] text-center font-medium">
               {SIGNUP_ERROR_MESSAGES[searchParams.error] ?? '회원가입에 실패했습니다. 입력 내용을 확인한 뒤 다시 시도해주세요.'}
             </div>
           )}
@@ -119,13 +119,13 @@ export default async function SignupPage(
           </div>
           
           <div className="text-center pt-6">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-ct-control text-muted-foreground">
               이미 계정이 있으신가요?{' '}
               <Link href="/login" className="font-semibold text-[var(--ct-accent)] hover:opacity-80 transition-opacity whitespace-nowrap">
                 로그인
               </Link>
             </p>
-            <p className="mt-3 text-[11px] font-mono tracking-tight text-muted-foreground/70">
+            <p className="mt-3 text-ct-micro font-mono tracking-tight text-muted-foreground/70">
               Calentask {APP_VERSION_LABEL}
             </p>
           </div>

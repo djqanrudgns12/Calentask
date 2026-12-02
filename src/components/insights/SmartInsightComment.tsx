@@ -180,7 +180,7 @@ const SmartInsightComment = React.memo(function SmartInsightComment({
             <UiIcon name={insight.icon} size={15} />
           </div>
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <h3 className="text-[14.5px] font-semibold text-[var(--ct-text-primary)] truncate">
+            <h3 className="text-ct-panel font-semibold text-[var(--ct-text-primary)] truncate">
               {insight.title}
             </h3>
             <Badge variant={insight.tone} className="whitespace-nowrap shrink-0">
@@ -188,7 +188,7 @@ const SmartInsightComment = React.memo(function SmartInsightComment({
             </Badge>
           </div>
         </div>
-        <p className="text-[13px] leading-relaxed text-[var(--ct-text-secondary)]">
+        <p className="text-ct-body leading-relaxed text-[var(--ct-text-secondary)]">
           {insight.description}
         </p>
       </SurfacePanel>
@@ -204,15 +204,15 @@ const SmartInsightComment = React.memo(function SmartInsightComment({
           >
             <Flame size={15} strokeWidth={1.7} />
           </div>
-          <span className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--ct-text-muted)] whitespace-nowrap">
+          <span className="text-ct-meta font-semibold uppercase tracking-[0.04em] text-[var(--ct-text-muted)] whitespace-nowrap">
             연속 기록
           </span>
         </div>
         <div className="flex items-baseline gap-1">
-          <span className="font-display text-[26px] leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
+          <span className="font-display text-ct-kpi leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
             {insight.streak}
           </span>
-          <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)]">일</span>
+          <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">일</span>
         </div>
       </SurfaceWell>
     </div>

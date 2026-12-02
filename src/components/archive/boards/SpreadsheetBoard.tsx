@@ -362,7 +362,7 @@ export function SpreadsheetBoard() {
         ref={containerRef}
       >
         {/* 툴바 */}
-        <div className="px-3 md:px-4 h-11 bg-[var(--ct-bg-canvas)] flex items-center justify-between gap-3 shrink-0 border-b border-[var(--ct-border-hairline)] z-10">
+        <div className="px-3 md:px-4 h-12 bg-[var(--ct-bg-canvas)] flex items-center justify-between gap-3 shrink-0 border-b border-[var(--ct-border-hairline)] z-10">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <MacIcon kind="board-sheet" size={20} />
             <Input
@@ -370,7 +370,7 @@ export function SpreadsheetBoard() {
               value={localTitle}
               onChange={handleTitleChange}
               onBlur={() => setTitleDraft(null)}
-              className="h-7 text-[13px] font-semibold bg-transparent border-transparent hover:border-[var(--ct-border-hairline)] focus-visible:bg-[var(--ct-bg-canvas)] max-w-[220px]"
+              className="h-8 text-ct-body font-semibold bg-transparent border-transparent hover:border-[var(--ct-border-hairline)] focus-visible:bg-[var(--ct-bg-canvas)] max-w-[240px]"
               placeholder="스프레드시트 이름"
             />
           </div>
@@ -392,7 +392,7 @@ export function SpreadsheetBoard() {
                 </TooltipTrigger>
                 <TooltipContent>축소</TooltipContent>
               </Tooltip>
-              <span className="text-[11px] font-semibold w-9 text-center text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+              <span className="text-ct-micro font-semibold w-11 text-center text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
                 {zoom}%
               </span>
               <Tooltip>
@@ -413,7 +413,7 @@ export function SpreadsheetBoard() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <label className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)] text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0">
+              <label className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)] text-ct-control-sm font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0">
                 <Upload className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">가져오기</span>
                 <input type="file" accept=".xlsx" className="hidden" onChange={handleImport} />

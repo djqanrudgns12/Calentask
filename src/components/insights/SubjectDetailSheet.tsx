@@ -44,7 +44,7 @@ interface ChartTooltipProps {
 const ChartTooltip = ({ active, payload, label }: ChartTooltipProps) => {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px]">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-ct-meta">
       <p className="font-semibold text-[var(--ct-text-muted)] mb-0.5">{label}</p>
       {payload.map((p, i) => (
         <p key={i} className="font-semibold text-[var(--ct-text-primary)] ct-tnum">
@@ -219,7 +219,7 @@ export default function SubjectDetailSheet({
           {isLoading ? (
             <div className="flex flex-col items-center justify-center h-full min-h-[240px] gap-2.5 text-[var(--ct-text-muted)]">
               <Loader2 className="size-5 animate-spin text-[var(--ct-accent)]" />
-              <p className="text-[13px] font-medium">상세 데이터를 불러오는 중…</p>
+              <p className="text-ct-body font-medium">상세 데이터를 불러오는 중…</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -227,7 +227,7 @@ export default function SubjectDetailSheet({
                 <MetricCard
                   label="평균 세션"
                   value={
-                    <span className="text-[17px]">
+                    <span className="text-ct-toolbar">
                       {stats ? formatMins(stats.avgSessionMins) : '0분'}
                     </span>
                   }
@@ -238,7 +238,7 @@ export default function SubjectDetailSheet({
                 <MetricCard
                   label="최장 세션"
                   value={
-                    <span className="text-[17px]">
+                    <span className="text-ct-toolbar">
                       {stats ? formatMins(stats.maxSessionMins) : '0분'}
                     </span>
                   }
@@ -254,7 +254,7 @@ export default function SubjectDetailSheet({
                 <MetricCard
                   label="주간 평균"
                   value={
-                    <span className="text-[17px]">
+                    <span className="text-ct-toolbar">
                       {stats ? formatMins(stats.weeklyAvgMins) : '0분'}
                     </span>
                   }
@@ -270,7 +270,7 @@ export default function SubjectDetailSheet({
                   value={
                     <span>
                       {Math.round((breakdownInfo?.minutes || 0) / 60)}
-                      <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                      <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                         시간
                       </span>
                     </span>
@@ -281,7 +281,7 @@ export default function SubjectDetailSheet({
                   value={
                     <span>
                       {breakdownInfo?.count || 0}
-                      <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                      <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                         회
                       </span>
                     </span>
@@ -292,7 +292,7 @@ export default function SubjectDetailSheet({
               {analytics && (
                 <SurfacePanel className="p-4 flex items-center justify-around gap-4">
                   <div className="text-center min-w-0">
-                    <p className="text-[12px] font-medium text-[var(--ct-text-muted)] mb-1">
+                    <p className="text-ct-meta font-medium text-[var(--ct-text-muted)] mb-1">
                       가장 활발한 요일
                     </p>
                     <p className="font-display text-[18px] font-bold text-[var(--ct-text-primary)]">
@@ -301,7 +301,7 @@ export default function SubjectDetailSheet({
                   </div>
                   <div className="w-px h-8 bg-[var(--ct-border-hairline)] shrink-0" />
                   <div className="text-center min-w-0">
-                    <p className="text-[12px] font-medium text-[var(--ct-text-muted)] mb-1">
+                    <p className="text-ct-meta font-medium text-[var(--ct-text-muted)] mb-1">
                       주 활동 시간대
                     </p>
                     <p className="font-display text-[18px] font-bold text-[var(--ct-text-primary)]">
@@ -327,7 +327,7 @@ export default function SubjectDetailSheet({
                         <XAxis
                           dataKey="month"
                           tick={{
-                            fontSize: 12,
+                            fontSize: 13,
                             fill: 'var(--ct-text-muted)',
                             fontWeight: 600,
                           }}
@@ -335,7 +335,7 @@ export default function SubjectDetailSheet({
                           tickLine={false}
                         />
                         <YAxis
-                          tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
+                          tick={{ fontSize: 13, fill: 'var(--ct-text-muted)' }}
                           axisLine={false}
                           tickLine={false}
                         />
@@ -354,7 +354,7 @@ export default function SubjectDetailSheet({
                     {weekdayHeatmap.map((d) => (
                       <div key={d.day} className="flex flex-col items-center gap-1">
                         <div
-                          className="w-full aspect-square rounded-[var(--ct-radius-control)] flex items-center justify-center text-[12px] font-semibold ct-tnum border border-[var(--ct-border-hairline)]"
+                          className="w-full aspect-square rounded-[var(--ct-radius-control)] flex items-center justify-center text-ct-meta font-semibold ct-tnum border border-[var(--ct-border-hairline)]"
                           style={{
                             backgroundColor:
                               d.intensity > 0
@@ -370,7 +370,7 @@ export default function SubjectDetailSheet({
                         >
                           {d.totalMins > 0 ? `${Math.round(d.totalMins / 60)}h` : '-'}
                         </div>
-                        <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">
+                        <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">
                           {d.day}
                         </span>
                       </div>
@@ -391,7 +391,7 @@ export default function SubjectDetailSheet({
                         <XAxis
                           dataKey="label"
                           tick={{
-                            fontSize: 12,
+                            fontSize: 13,
                             fill: 'var(--ct-text-muted)',
                             fontWeight: 600,
                           }}
@@ -399,7 +399,7 @@ export default function SubjectDetailSheet({
                           tickLine={false}
                         />
                         <YAxis
-                          tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
+                          tick={{ fontSize: 13, fill: 'var(--ct-text-muted)' }}
                           axisLine={false}
                           tickLine={false}
                           allowDecimals={false}
@@ -447,10 +447,10 @@ export default function SubjectDetailSheet({
                                 style={{ backgroundColor: catColor }}
                               />
                               <div className="min-w-0 flex-1">
-                                <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
+                                <p className="text-ct-body font-semibold text-[var(--ct-text-primary)] truncate">
                                   {act.title}
                                 </p>
-                                <p className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                                <p className="text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
                                   {format(date, 'yyyy.MM.dd', { locale: ko })} ·{' '}
                                   {isSameDay ? '하루 종일' : format(date, 'a h:mm', { locale: ko })}
                                 </p>
@@ -468,7 +468,7 @@ export default function SubjectDetailSheet({
                         )
                       })}
                       {data.activities.length > 20 && (
-                        <SurfaceWell className="py-2 text-center text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+                        <SurfaceWell className="py-2 text-center text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum">
                           +{data.activities.length - 20}건 더 있음
                         </SurfaceWell>
                       )}

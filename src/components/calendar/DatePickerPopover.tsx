@@ -59,19 +59,19 @@ export function DatePickerPopover({ children }: DatePickerPopoverProps) {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="group inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] px-2 transition-colors hover:bg-[var(--ct-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] cursor-pointer whitespace-nowrap shrink-0">
-        <h2 className="font-display text-[15px] sm:text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+      <PopoverTrigger className="group inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-control)] px-2 transition-colors hover:bg-[var(--ct-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] cursor-pointer whitespace-nowrap shrink-0">
+        <h2 className="font-display text-ct-panel sm:text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
           {children}
         </h2>
         <UiIcon
           name="chevronDown"
-          size={14}
+          size={15}
           className="text-[var(--ct-text-muted)] transition-colors group-hover:text-[var(--ct-text-primary)] shrink-0"
         />
       </PopoverTrigger>
 
-      <PopoverContent className="w-[300px] p-0 overflow-hidden" align="center" sideOffset={6}>
-        <div className="flex h-[264px]">
+      <PopoverContent className="w-[312px] p-0 overflow-hidden" align="center" sideOffset={6}>
+        <div className="flex h-[276px]">
           {/* 좌측: 연도 스크롤 */}
           <div
             ref={yearScrollRef}
@@ -84,7 +84,7 @@ export function DatePickerPopover({ children }: DatePickerPopoverProps) {
                   key={y}
                   type="button"
                   onClick={() => setSelectedYear(y)}
-                  className={`w-full py-2 text-center text-[12.5px] ct-tnum whitespace-nowrap transition-colors ${
+                  className={`w-full py-2 text-center text-ct-control-sm ct-tnum whitespace-nowrap transition-colors ${
                     isSelected
                       ? 'active-year bg-[var(--ct-accent-soft)] font-semibold text-[var(--ct-accent)]'
                       : 'font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
@@ -103,7 +103,7 @@ export function DatePickerPopover({ children }: DatePickerPopoverProps) {
                 <button
                   type="button"
                   onClick={() => handleSemesterSelect(1)}
-                  className={`py-4 px-3 rounded-[var(--ct-radius-card)] border text-[13.5px] font-semibold ct-tnum whitespace-nowrap transition-colors ${
+                  className={`py-4 px-3 rounded-[var(--ct-radius-card)] border text-ct-control font-semibold ct-tnum whitespace-nowrap transition-colors ${
                     selectedYear === semesterYear && semesterTerm === 1
                       ? 'border-[var(--ct-accent)] bg-[var(--ct-accent)] text-[var(--ct-accent-fg)] shadow-[var(--ct-shadow-xs)]'
                       : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]'
@@ -114,7 +114,7 @@ export function DatePickerPopover({ children }: DatePickerPopoverProps) {
                 <button
                   type="button"
                   onClick={() => handleSemesterSelect(2)}
-                  className={`py-4 px-3 rounded-[var(--ct-radius-card)] border text-[13.5px] font-semibold ct-tnum whitespace-nowrap transition-colors ${
+                  className={`py-4 px-3 rounded-[var(--ct-radius-card)] border text-ct-control font-semibold ct-tnum whitespace-nowrap transition-colors ${
                     selectedYear === semesterYear && semesterTerm === 2
                       ? 'border-[var(--ct-accent)] bg-[var(--ct-accent)] text-[var(--ct-accent-fg)] shadow-[var(--ct-shadow-xs)]'
                       : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]'
@@ -132,7 +132,7 @@ export function DatePickerPopover({ children }: DatePickerPopoverProps) {
                       key={i}
                       type="button"
                       onClick={() => handleMonthSelect(i)}
-                      className={`rounded-[var(--ct-radius-control)] border text-[12.5px] font-semibold ct-tnum whitespace-nowrap transition-colors ${
+                      className={`rounded-[var(--ct-radius-control)] border text-ct-control-sm font-semibold ct-tnum whitespace-nowrap transition-colors ${
                         isActive
                           ? 'border-[var(--ct-accent)] bg-[var(--ct-accent)] text-[var(--ct-accent-fg)] shadow-[var(--ct-shadow-xs)]'
                           : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]'

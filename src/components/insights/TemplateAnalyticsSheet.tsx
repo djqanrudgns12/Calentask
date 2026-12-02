@@ -77,7 +77,7 @@ const CustomTooltip = ({
 }: CustomTooltipProps) => {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-[12.5px]">
+    <div className="rounded-[var(--ct-radius-card)] ct-elevated px-3 py-2 text-ct-meta">
       <p className="font-semibold text-[var(--ct-text-muted)] mb-0.5">{label}</p>
       {payload.map((p, i) => {
         const key = String(p.dataKey ?? '')
@@ -250,7 +250,7 @@ export function TemplateAnalyticsSheet({
             {isLoading ? (
               <div className="flex flex-col items-center justify-center h-full min-h-[240px] gap-2.5 text-[var(--ct-text-muted)]">
                 <Loader2 className="size-5 animate-spin text-[var(--ct-accent)]" />
-                <p className="text-[13px] font-medium">데이터를 불러오는 중…</p>
+                <p className="text-ct-body font-medium">데이터를 불러오는 중…</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -262,20 +262,20 @@ export function TemplateAnalyticsSheet({
                         stats.totalMinutes === 0 ? (
                           <span>
                             0
-                            <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                            <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                               분
                             </span>
                           </span>
                         ) : stats.totalMinutes >= 60 ? (
                           <span>
                             {Math.floor(stats.totalMinutes / 60)}
-                            <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                            <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                               시간
                             </span>
                             {stats.totalMinutes % 60 > 0 && (
                               <span className="ml-1.5">
                                 {stats.totalMinutes % 60}
-                                <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                                <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                                   분
                                 </span>
                               </span>
@@ -284,7 +284,7 @@ export function TemplateAnalyticsSheet({
                         ) : (
                           <span>
                             {stats.totalMinutes}
-                            <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                            <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                               분
                             </span>
                           </span>
@@ -292,7 +292,7 @@ export function TemplateAnalyticsSheet({
                       ) : (
                         <span>
                           0
-                          <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                          <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                             분
                           </span>
                         </span>
@@ -313,7 +313,7 @@ export function TemplateAnalyticsSheet({
                     value={
                       <span>
                         {stats?.totalCount || 0}
-                        <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                        <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                           회
                         </span>
                       </span>
@@ -334,7 +334,7 @@ export function TemplateAnalyticsSheet({
                       value={
                         <span>
                           {stats?.totalUnits || 0}
-                          <span className="ml-0.5 text-[13px] font-semibold text-[var(--ct-text-muted)]">
+                          <span className="ml-0.5 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                             차시
                           </span>
                         </span>
@@ -367,7 +367,7 @@ export function TemplateAnalyticsSheet({
                         <XAxis
                           dataKey="month"
                           tick={{
-                            fontSize: 12,
+                            fontSize: 13,
                             fill: 'var(--ct-text-muted)',
                             fontWeight: 600,
                           }}
@@ -375,7 +375,7 @@ export function TemplateAnalyticsSheet({
                           tickLine={false}
                         />
                         <YAxis
-                          tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
+                          tick={{ fontSize: 13, fill: 'var(--ct-text-muted)' }}
                           axisLine={false}
                           tickLine={false}
                         />
@@ -414,7 +414,7 @@ export function TemplateAnalyticsSheet({
                           <XAxis
                             dataKey="week"
                             tick={{
-                              fontSize: 12,
+                              fontSize: 13,
                               fill: 'var(--ct-text-muted)',
                               fontWeight: 600,
                             }}
@@ -422,7 +422,7 @@ export function TemplateAnalyticsSheet({
                             tickLine={false}
                           />
                           <YAxis
-                            tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
+                            tick={{ fontSize: 13, fill: 'var(--ct-text-muted)' }}
                             axisLine={false}
                             tickLine={false}
                           />
@@ -474,13 +474,13 @@ export function TemplateAnalyticsSheet({
                           </defs>
                           <XAxis
                             dataKey="date"
-                            tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
+                            tick={{ fontSize: 13, fill: 'var(--ct-text-muted)' }}
                             axisLine={false}
                             tickLine={false}
                             interval={14}
                           />
                           <YAxis
-                            tick={{ fontSize: 12, fill: 'var(--ct-text-muted)' }}
+                            tick={{ fontSize: 13, fill: 'var(--ct-text-muted)' }}
                             axisLine={false}
                             tickLine={false}
                           />
@@ -517,7 +517,7 @@ export function TemplateAnalyticsSheet({
                           <PolarAngleAxis
                             dataKey="day"
                             tick={{
-                              fontSize: 12,
+                              fontSize: 13,
                               fill: 'var(--ct-text-secondary)',
                               fontWeight: 600,
                             }}
@@ -552,7 +552,7 @@ export function TemplateAnalyticsSheet({
                       {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
                         <div
                           key={d}
-                          className="text-center text-[12px] font-semibold text-[var(--ct-text-muted)] pb-1"
+                          className="text-center text-ct-meta font-semibold text-[var(--ct-text-muted)] pb-1"
                         >
                           {d}
                         </div>
@@ -570,7 +570,7 @@ export function TemplateAnalyticsSheet({
                           <div
                             key={d.day}
                             className={cn(
-                              'aspect-square rounded-[var(--ct-radius-control)] flex items-center justify-center text-[12px] font-semibold ct-tnum border',
+                              'aspect-square rounded-[var(--ct-radius-control)] flex items-center justify-center text-ct-meta font-semibold ct-tnum border',
                               d.performed
                                 ? 'border-transparent text-[var(--ct-text-primary)]'
                                 : d.day <= new Date().getDate()
@@ -643,7 +643,7 @@ export function TemplateAnalyticsSheet({
                             />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
-                                <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
+                                <span className="text-ct-body font-semibold text-[var(--ct-text-primary)] truncate">
                                   {act.title}
                                 </span>
                                 {act.linkType === 'direct' ? (
@@ -664,7 +664,7 @@ export function TemplateAnalyticsSheet({
                                   </Badge>
                                 )}
                               </div>
-                              <div className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+                              <div className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum">
                                 {format(new Date(act.startTime), 'yyyy.MM.dd (EEE)', {
                                   locale: ko,
                                 })}{' '}

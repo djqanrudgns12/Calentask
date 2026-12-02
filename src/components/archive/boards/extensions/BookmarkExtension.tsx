@@ -108,13 +108,13 @@ const BookmarkComponent = (props: ReactNodeViewProps) => {
 
             {/* 텍스트 영역 */}
             <div className="flex-1 min-w-0">
-              <h4 className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate flex items-center gap-1.5 min-w-0">
+              <h4 className="text-ct-body font-semibold text-[var(--ct-text-primary)] truncate flex items-center gap-1.5 min-w-0">
                 <ExternalLink className="w-3.5 h-3.5 text-[var(--ct-text-muted)] group-hover:text-[var(--ct-accent)] transition-colors shrink-0" />
                 <span className="truncate">{savedTitle || '웹 북마크'}</span>
               </h4>
-              <p className="text-[12px] text-[var(--ct-text-muted)] truncate mt-0.5">{getDomain(url)}</p>
+              <p className="text-ct-meta text-[var(--ct-text-muted)] truncate mt-0.5">{getDomain(url)}</p>
               {savedDescription && (
-                <p className="text-[12px] text-[var(--ct-text-secondary)] truncate mt-0.5">{savedDescription}</p>
+                <p className="text-ct-meta text-[var(--ct-text-secondary)] truncate mt-0.5">{savedDescription}</p>
               )}
             </div>
           </a>

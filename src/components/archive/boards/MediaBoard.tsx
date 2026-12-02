@@ -57,7 +57,7 @@ function YouTubePlayer({ url }: { url: string }) {
   if (!videoId) {
     return (
       <div
-        className="w-full h-full flex items-center justify-center text-[13px] text-[var(--ct-text-muted)]"
+        className="w-full h-full flex items-center justify-center text-ct-body text-[var(--ct-text-muted)]"
         style={{ backgroundColor: '#111318' }}
       >
         <p>유효하지 않은 YouTube URL입니다</p>
@@ -236,7 +236,7 @@ export function MediaBoard() {
             >
               <SurfacePanel className="p-4 md:p-5 bg-[var(--ct-bg-well)] flex flex-col md:flex-row gap-3 items-end">
                 <div className="flex-1 w-full space-y-1.5">
-                  <Label className="flex items-center gap-1.5 text-[12px] font-semibold">
+                  <Label className="flex items-center gap-1.5 text-ct-control font-semibold">
                     <LinkIcon className="w-3.5 h-3.5 text-[var(--ct-accent)]" />
                     <span>미디어 URL (유튜브, 비메오 등)</span>
                   </Label>
@@ -249,7 +249,7 @@ export function MediaBoard() {
                   />
                 </div>
                 <div className="flex-1 w-full space-y-1.5">
-                  <Label className="text-[12px] font-semibold">제목 (선택)</Label>
+                  <Label className="text-ct-control font-semibold">제목 (선택)</Label>
                   <Input
                     type="text"
                     value={newTitle}
@@ -367,7 +367,7 @@ export function MediaBoard() {
                   <div className="p-3.5 flex-1 flex flex-col justify-between overflow-hidden">
                     <div>
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-semibold text-[var(--ct-text-primary)] text-[14px] leading-snug line-clamp-2 min-w-0">
+                        <h3 className="font-semibold text-[var(--ct-text-primary)] text-ct-body leading-snug line-clamp-2 min-w-0">
                           {item.title}
                         </h3>
                         <div className="flex gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0">
@@ -398,13 +398,13 @@ export function MediaBoard() {
                         </div>
                       </div>
                       {item.content && (
-                        <p className="text-[12.5px] text-[var(--ct-text-secondary)] mt-1.5 line-clamp-2 leading-relaxed">
+                        <p className="text-ct-meta text-[var(--ct-text-secondary)] mt-1.5 line-clamp-2 leading-relaxed">
                           {item.content}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 mt-3 text-[11px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+                    <div className="flex items-center gap-2 mt-3 font-medium text-[var(--ct-text-muted)] ct-tnum">
                       <Badge variant="neutral" className="whitespace-nowrap shrink-0">
                         <Clock className="w-3 h-3" />
                         <span>{new Date(item.createdAt).toLocaleDateString()}</span>
@@ -471,7 +471,7 @@ export function MediaBoard() {
                       activeTabId &&
                       void updateItem(activeTabId, activeMedia.id, { title: e.target.value })
                     }
-                    className="font-display font-bold text-[15px] bg-transparent border-transparent px-0 focus-visible:px-2"
+                    className="font-display font-bold text-ct-panel bg-transparent border-transparent px-0 focus-visible:px-2"
                     placeholder="제목 없는 미디어"
                   />
                   <Button
@@ -486,11 +486,11 @@ export function MediaBoard() {
                   </Button>
                 </div>
                 <div className="p-4 flex-1 flex flex-col gap-3 overflow-y-auto hide-scrollbar">
-                  <h4 className="font-semibold text-[var(--ct-text-primary)] text-[13px] flex items-center gap-1.5">
+                  <h4 className="font-semibold text-[var(--ct-text-primary)] text-ct-control flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-[var(--ct-accent)]" />
                     <span>타임스탬프 메모</span>
                   </h4>
-                  <p className="text-[12px] text-[var(--ct-text-muted)]">
+                  <p className="text-ct-meta text-[var(--ct-text-muted)]">
                     영상 시청 중 인상 깊은 순간의 시간(예: 1:23)과 함께 기록을 남기세요.
                   </p>
 
@@ -505,7 +505,7 @@ export function MediaBoard() {
                   />
 
                   <div className="mt-auto pt-3 border-t border-[var(--ct-border-hairline)] space-y-1.5">
-                    <Label className="text-[11.5px] font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5">
+                    <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5">
                       <TagIcon className="w-3.5 h-3.5" />
                       <span>태그 (쉼표로 구분)</span>
                     </Label>
@@ -545,7 +545,7 @@ export function MediaBoard() {
           </DialogHeader>
           <form id="media-edit-form" onSubmit={handleEditMedia} className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-media-url" className="text-[12px] font-semibold">
+              <Label htmlFor="edit-media-url" className="text-ct-control font-semibold">
                 미디어 URL
               </Label>
               <Input
@@ -557,7 +557,7 @@ export function MediaBoard() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-media-title" className="text-[12px] font-semibold">
+              <Label htmlFor="edit-media-title" className="text-ct-control font-semibold">
                 제목
               </Label>
               <Input

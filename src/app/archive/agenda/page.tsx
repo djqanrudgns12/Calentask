@@ -128,7 +128,7 @@ function DraggableTask({ task, onToggle }: { task: Task; onToggle: (id: string) 
       <div className="flex-1 min-w-0 space-y-1" {...listeners} {...attributes}>
         <p
           className={cn(
-            'text-[13.5px] font-semibold truncate',
+            'text-ct-body font-semibold truncate',
             task.completed
               ? 'line-through text-[var(--ct-text-muted)]'
               : 'text-[var(--ct-text-primary)]',
@@ -288,10 +288,10 @@ function AgendaPageContent() {
       {/* 헤더 & 자연어 빠른 입력 */}
       <header className="space-y-3">
         <div className="space-y-1">
-          <h1 className="font-display text-[22px] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)]">
+          <h1 className="font-display text-ct-page font-bold tracking-[-0.025em] text-[var(--ct-text-primary)]">
             할 일 정리
           </h1>
-          <p className="text-[13px] text-[var(--ct-text-secondary)]">
+          <p className="text-ct-control text-[var(--ct-text-secondary)]">
             할 일을 입력하고 대기 목록과 오늘 집중 영역 사이를 드래그해 정리하세요.
           </p>
         </div>
@@ -308,7 +308,7 @@ function AgendaPageContent() {
               value={inputValue}
               onChange={handleInputChange}
               placeholder="예: '내일 오후 2시 팀 미팅 준비'"
-              className="h-10 pl-9 text-[13.5px] font-medium"
+              className="h-10 pl-9 text-ct-body font-medium"
             />
           </div>
 

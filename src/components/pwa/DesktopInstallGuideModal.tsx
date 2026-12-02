@@ -21,7 +21,7 @@ export function DesktopInstallGuideModal({ open, onOpenChange, browserType }: De
     chrome: [
       <>
         브라우저 <strong>주소창 오른쪽 끝</strong>의{' '}
-        <span className="inline-flex items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-0.5 text-[12px] font-medium whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-1.5 py-0.5 text-ct-control-sm font-medium whitespace-nowrap">
           <Monitor className="w-3 h-3" />↓
         </span>{' '}
         설치 아이콘을 클릭하세요.
@@ -61,10 +61,10 @@ export function DesktopInstallGuideModal({ open, onOpenChange, browserType }: De
       <DialogContent className="w-[92vw] max-w-sm p-0 overflow-hidden">
         <DialogHeader className="px-6 py-5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] flex flex-col items-center text-center gap-2">
           <MacIcon kind="app-icon" size={44} alt="Calentask" />
-          <DialogTitle className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]">
+          <DialogTitle className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]">
             데스크톱 앱으로 설치하기
           </DialogTitle>
-          <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+          <p className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
             {browserLabel[browserType]}에서 Calentask를 독립 창 앱으로 설치할 수 있습니다.
           </p>
         </DialogHeader>
@@ -75,7 +75,7 @@ export function DesktopInstallGuideModal({ open, onOpenChange, browserType }: De
               <div className="flex items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 py-1.5">
                 <div className="flex items-center gap-1.5 flex-1 min-w-0 text-[var(--ct-text-muted)]">
                   <UiIcon name="lock" size={11} />
-                  <span className="text-[12px] truncate">calentask.vercel.app</span>
+                  <span className="text-ct-meta truncate">calentask.vercel.app</span>
                 </div>
                 <div className="h-6 w-6 shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] flex items-center justify-center text-[var(--ct-accent)]">
                   {browserType === 'chrome' ? (
@@ -85,7 +85,7 @@ export function DesktopInstallGuideModal({ open, onOpenChange, browserType }: De
                   )}
                 </div>
               </div>
-              <p className="text-[11px] font-semibold text-[var(--ct-accent)] mt-2 text-center">
+              <p className="text-ct-micro font-semibold text-[var(--ct-accent)] mt-2 text-center">
                 {browserType === 'chrome' ? '주소창 우측 설치 아이콘 클릭' : '더보기 메뉴 → 앱 → 설치'}
               </p>
             </div>
@@ -95,15 +95,15 @@ export function DesktopInstallGuideModal({ open, onOpenChange, browserType }: De
         <div className="p-5 space-y-3.5">
           {steps.map((text, i) => (
             <div key={i} className="flex items-start gap-3">
-              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[12px] font-bold text-[var(--ct-accent)] ct-tnum">
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-ct-micro font-bold text-[var(--ct-accent)] ct-tnum">
                 {i + 1}
               </span>
-              <p className="flex-1 text-[13.5px] font-medium text-[var(--ct-text-primary)] leading-snug">
+              <p className="flex-1 text-ct-body font-medium text-[var(--ct-text-primary)] leading-snug">
                 {text}
               </p>
             </div>
           ))}
-          <p className="text-[12px] text-[var(--ct-text-muted)] leading-relaxed pt-1">
+          <p className="text-ct-meta text-[var(--ct-text-muted)] leading-relaxed pt-1">
             안내 아이콘이 보이지 않으면 주소창 왼쪽 사이트 정보 버튼에서도 설치할 수 있습니다.
           </p>
         </div>

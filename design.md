@@ -1,4 +1,4 @@
-# Calentask UI/UX 공통 디자인 규약 (`design.md` · v2.1 Sequoia Pro)
+# Calentask UI/UX 공통 디자인 규약 (`design.md` · v2.3 Sequoia Pro)
 
 > **상태**: **확정 표준 (`Sequoia Pro`)** — 시안 A 고도화안 및 최종 시안 19장(`00`~`16`, `01-dark`/`03-dark`) 기준  
 > **상위 마스터 플랜**: [PRD_UI_UX_RENEWAL_MASTER.md](./docs/PRD_UI_UX_RENEWAL_MASTER.md) (`v3.0`)  
@@ -152,16 +152,19 @@
 | **Zone 3 (Editorial)** | `--font-editorial` | **Eulyoo1945** + **RIDIBatang** | `Eulyoo1945-Regular.woff2`<br>`Eulyoo1945-SemiBold.woff2`<br>`RIDIBatang.woff2` | 아카이브 `DocumentBoard` · `JournalBoard` 읽기·저술 캔버스 전용 (**앱 크롬 UI 적용 금지**) |
 | **Zone 4 (Mono / Numeric)** | `--font-mono` | **SF Mono 스택** | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | 단축키 키캡(`⌘K`, `⌘\`), 시각·기간(`09:30 ~ 10:20`), 날짜 코드(`2026-12-03`), 버전/오류 코드 |
 
-### 7단계 정밀 타입 스케일 매트릭스 (`v2.2 Goldilocks Precision`)
-| 단계 | 용도 | `font-size` | `line-height` | `letter-spacing` | `font-weight` | `tnum` | 적용 예시 |
-|---|---|---|---|---|---|---|---|
-| **T1 · Display KPI** | 영웅 수치 | `clamp(24px, 2.1vw, 28px)` | `1.12` | `-0.03em` | `700` | 필수 | `D-23`, `68.5h`, `1,284` |
-| **T2 · Page H1** | 홈 인사 · 노트 제목 | `24~26px` | `1.2` | `-0.025em` | `600~700` | 선택 | `좋은 저녁이에요, 조경훈님` |
-| **T3 · Panel / Toolbar** | 툴바 · 카드 헤드 | `14~15.5px` | `1.3` | `-0.015em` | `600~700` | — | 상단 48px 제목(`15.5px`), 패널 헤더(`14px`) |
-| **T4 · Item / Body** | 리스트 제목 · 본문 | `14px` (`--ct-fs-body`) | `1.45` | `-0.005em` | `500~600` | — | 일정 제목, 할 일 제목, 식단 메뉴 |
-| **T5 · Nav / Control** | 사이드바 · 버튼 · 탭 | `13~13.5px` (`--ct-fs-control`/`nav`) | `1.25` | `0` | `500~600` | — | 내비 16행(`13.5px`), 버튼·입력(`13px`) |
-| **T6 · Meta / Stats Floor** | 보조 메타 · 통계 하한 | **`12~12.5px`** (`≥12px` 통계 하한) | `1.35` | `0` | `500~600` | 권장 | **Tidy/슉쇽 통계 전 텍스트 절대 하한**, 그룹명 |
-| **T7 · Micro Badge / Keycap** | 배지 · 달력 칩 · 키캡 | `11.5px` (`--ct-fs-micro`, `<kbd>`만 `10.5px`) | `1.2` | `0` | `600` | 필수 | 알레르기 배지, `+N 더보기` *(10.5px 미만 크롬 금지)* |
+### 정밀 타입 스케일 매트릭스 (`v2.3 · B-Plan Comfortable Optical`)
+| 단계 / 토큰 | Tailwind 클래스 | `font-size` (`1.0×`) | `line-height` | `font-weight` | `tnum` | 적용 대상 |
+|---|---|---|---|---|---|---|
+| **KPI (`--ct-fs-kpi`)** | `text-ct-kpi` | `clamp(26px, 2.2vw, 30px)` | `1.12` | `700` | 필수 | 홈 지표 수치, 인사이트·통계 KPI, D-Day |
+| **Page (`--ct-fs-page`)** | `text-ct-page` | `clamp(25px, 2vw, 28px)` | `1.22` | `700` | 선택 | 홈 인사말, 대시보드 H1 |
+| **Toolbar (`--ct-fs-toolbar`)** | `text-ct-toolbar` | `calc(17px * scale)` | `1.25` | `700` | — | 상단 52px 툴바 제목, 브랜드, 모달·시트 제목 |
+| **Panel (`--ct-fs-panel`)** | `text-ct-panel` | `calc(16px * scale)` | `1.3` | `600~700` | — | `PanelHeader`, 카드·섹션 제목, 학교명 |
+| **Nav (`--ct-fs-nav`)** | `text-ct-nav` | `calc(15px * scale)` | `1.3` | `500~600` | — | 데스크톱·모바일 사이드바 16개 내비 행 |
+| **Body (`--ct-fs-body`)** | `text-ct-body` | `calc(15px * scale)` | `1.45` | `500~600` | — | 리스트 항목 제목, 본문, 입력 폼 (`Input`/`Textarea`) |
+| **Control (`--ct-fs-control`)** | `text-ct-control` | `calc(14px * scale)` | `1.25` | `500~600` | — | `Button`, `TabsTrigger`, `Select`, 메뉴, 검색 칩 |
+| **Nav Group / Control Sm** | `text-ct-nav-group` / `text-ct-control-sm` | `calc(13.5px * scale)` | `1.25` | `500~600` | — | 사이드바 그룹명, 컴팩트 버튼/셀렉트, 테이블 `<th>` |
+| **Meta (`--ct-fs-meta`)** | `text-ct-meta` | `calc(13.5px * scale)` | `1.4` | `400~500` | 권장 | 보조 설명, 날짜·시각, 카드 라벨/부제, 푸터 |
+| **Micro (`--ct-fs-micro`)** | `text-ct-micro` | `clamp(12px, calc(12.5px * scale), 14px)` | `1.2` | `600` | 필수 | `Badge`, 카테고리 칩, 알레르기 배지, `+N` *(단, `<kbd>`는 `11px`)* |
 
 ---
 
@@ -199,10 +202,10 @@
 3. **행당 최대 3슬롯**: 리스트 1행에는 `[제목]` + `[카테고리/상태 1]` + `[시각/D-Day 1]`까지만 배치하고 배지 3개 이상 병렬 나열을 금지한다.
 4. **무점프 호버**: 호버 시 `border-width` 변경이나 크기 확대를 금지하고 `background` 또는 `box-shadow(1px ring)`만 변경한다.
 
-### 7-2. 4px 공간 그리드 & 앱 셸·패널 치수 (`v2.2`)
-- **데스크톱 사이드바**: `232px` 아코디언(접기 `⌘\` 시 `0px`, 노트 집중 모드 시 `84px` 슬림 레일 선택 가능), 패딩 `10px`, 그룹 간 `1px` 구분선, 내비 행 높이 `34px`(모바일 `36px`), `18×18` 고정폭 아이콘 슬롯(`15.5px` Lucide) + `gap: 10px` + `13.5px` 라벨, 활성 행은 좌측 `2.5px` Cobalt 바 + `--ct-bg-active-row`.
-- **통합 상단 툴바**: 높이 `48px` 유지, 좌측 뷰 타이틀(`15.5px`, `600`), 중앙 세그먼트(`h-8` `32px` / 내부 아이템 `h-[27px]`), 우측 `⌘K` 검색 칩(`w-[172px] h-8`) + 새로고침(`32×32px`) + 아바타.
-- **패널 & 컨트롤 치수**: 패널 헤더 **`42px`**(`px-4`), 빠른 입력 바 `46px`, 입력 필드 `36px`, 패널 간격 `16px`, 카드 내부 패딩 `14~16px`.
+### 7-2. 4px 공간 그리드 & 앱 셸·패널 치수 (`v2.3`)
+- **데스크톱 사이드바**: `256px` 아코디언(접기 `⌘\` 시 `0px`, 노트 집중 모드 시 `90px` 슬림 레일 선택 가능), 패딩 `12px`, 그룹 간 `1px` 구분선, 내비 행 높이 `38px`(모바일 `40px`), `20×20` 고정폭 아이콘 슬롯(`17px` Lucide) + `gap: 10px` + `15px` 라벨, 활성 행은 좌측 `3px` Cobalt 바 + `--ct-bg-active-row`.
+- **통합 상단 툴바**: 높이 `52px`, 좌측 뷰 타이틀(`17px`, `700`), 중앙 세그먼트(`h-9` `36px` / 내부 아이템 `h-[30px]`), 우측 `⌘K` 검색 칩(`w-[204px] h-9`) + 새로고침(`36×36px`) + 아바타.
+- **패널 & 컨트롤 치수**: 패널 헤더 **`46px`**(`px-4`), 빠른 입력 바 `48px`, 입력 필드 `36px`, 패널 간격 `16px`, 카드 내부 패딩 `14~16px`.
 - **3대 아키타입**:
   1. **Full-Bleed (`캘린더`, `학사일정`, `노트`)**: 가용 면적 100%, `노트`는 `48px + 36px = 84px` 2단 슬림 바.
   2. **Bento & Analytics (`홈`, `인사이트`, `루틴 템플릿`, `Tidy 통계`, `슉쇽 통계`, `카테고리`)**: `max-w-[1360px]`(시각 밀도 기준 `1160~1360px`), `px-6 py-5`, `gap-4 (16px)`.

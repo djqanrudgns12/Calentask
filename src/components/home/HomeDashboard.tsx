@@ -357,14 +357,14 @@ export function HomeDashboard() {
       {/* Compact Greet Strip */}
       <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0 space-y-1">
-          <p className="text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+          <p className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum">
             {dateString}
           </p>
-          <h1 className="font-display text-[24px] md:text-[26px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
+          <h1 className="font-display text-ct-page leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
             {greeting}
             {userName ? `, ${userName}님` : ''}
           </h1>
-          <p className="text-[13.5px] text-[var(--ct-text-secondary)] truncate">{summaryText}</p>
+          <p className="text-ct-body text-[var(--ct-text-secondary)] truncate">{summaryText}</p>
         </div>
 
         <QuickActions />

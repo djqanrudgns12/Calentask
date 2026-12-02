@@ -293,7 +293,7 @@ export const AcademicMonthlyView = React.memo(function AcademicMonthlyView({
                     style={{ background: getEventBarGradient(ev) }}
                     aria-hidden="true"
                   />
-                  <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--ct-text-primary)]">
+                  <span className="min-w-0 flex-1 truncate text-ct-body font-medium text-[var(--ct-text-primary)]">
                     {ev.title}
                   </span>
                   {categoryName && (

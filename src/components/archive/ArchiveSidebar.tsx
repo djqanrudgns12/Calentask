@@ -19,36 +19,36 @@ export function ArchiveSidebar() {
   return (
     <aside className="w-[var(--ct-sidebar-width)] shrink-0 bg-[var(--ct-bg-sidebar)] border-r border-[var(--ct-border-hairline)] flex flex-col z-10 select-none">
       <div className="h-[var(--ct-toolbar-height)] px-3.5 border-b border-[var(--ct-border-hairline)] flex items-center gap-2.5 shrink-0">
-        <MacIcon kind="app-icon" size={22} alt="Calentask" />
-        <span className="font-display text-[14px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
+        <MacIcon kind="app-icon" size={24} alt="Calentask" />
+        <span className="font-display text-ct-panel font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
           보관함
         </span>
       </div>
 
-      <nav className="px-2.5 py-3 flex flex-col gap-0.5">
+      <nav className="px-3 py-3 flex flex-col gap-0.5">
         <Link
           href="/archive/notes"
           className={cn(
-            'flex items-center gap-2.5 px-2.5 h-8 rounded-[var(--ct-radius-control)] text-[13px] transition-colors whitespace-nowrap',
+            'flex items-center gap-2.5 px-2.5 h-9 rounded-[var(--ct-radius-control)] text-ct-nav transition-colors whitespace-nowrap',
             isNotesRoute
               ? 'bg-[var(--ct-bg-active-row)] text-[var(--ct-text-primary)] font-semibold'
               : 'text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] font-medium',
           )}
         >
-          <UiIcon name="notes" size={15} />
+          <UiIcon name="notes" size={17} />
           <span>노트</span>
         </Link>
 
         <Link
           href="/archive/agenda"
           className={cn(
-            'flex items-center gap-2.5 px-2.5 h-8 rounded-[var(--ct-radius-control)] text-[13px] transition-colors whitespace-nowrap',
+            'flex items-center gap-2.5 px-2.5 h-9 rounded-[var(--ct-radius-control)] text-ct-nav transition-colors whitespace-nowrap',
             isAgendaRoute
               ? 'bg-[var(--ct-bg-active-row)] text-[var(--ct-text-primary)] font-semibold'
               : 'text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] font-medium',
           )}
         >
-          <UiIcon name="agenda" size={15} />
+          <UiIcon name="agenda" size={17} />
           <span>할 일</span>
         </Link>
       </nav>
@@ -56,12 +56,12 @@ export function ArchiveSidebar() {
       {tabs.length > 0 && (
         <div className="flex-1 min-h-0 flex flex-col border-t border-[var(--ct-border-hairline)]">
           <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-[var(--ct-text-muted)]">노트 보드</span>
-            <span className="text-[11px] font-medium text-[var(--ct-text-muted)] ct-tnum">
+            <span className="text-ct-nav-group font-semibold text-[var(--ct-text-secondary)]">노트 보드</span>
+            <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum">
               {tabs.length}
             </span>
           </div>
-          <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-0.5">
+          <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-0.5">
             {tabs.map((tab) => {
               const spec = getBoardTemplateSpec(tab.board_type);
               const isActive = isNotesRoute && activeTabId === tab.id;
@@ -71,13 +71,13 @@ export function ArchiveSidebar() {
                   href="/archive/notes"
                   onClick={() => setActiveTabId(tab.id)}
                   className={cn(
-                    'flex items-center gap-2 px-2 h-7 rounded-[var(--ct-radius-control)] text-[12.5px] transition-colors min-w-0',
+                    'flex items-center gap-2 px-2.5 h-8 rounded-[var(--ct-radius-control)] text-ct-control transition-colors min-w-0',
                     isActive
                       ? 'bg-[var(--ct-bg-active-row)] text-[var(--ct-text-primary)] font-semibold'
                       : 'text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] font-medium',
                   )}
                 >
-                  <MacIcon kind={spec.macIcon} size={15} />
+                  <MacIcon kind={spec.macIcon} size={16} />
                   <span className="flex-1 min-w-0 truncate">{tab.name || '제목 없음'}</span>
                 </Link>
               );
@@ -89,9 +89,9 @@ export function ArchiveSidebar() {
       <div className="mt-auto p-3 border-t border-[var(--ct-border-hairline)]">
         <Link
           href="/"
-          className="flex items-center justify-center gap-1.5 w-full h-8 px-3 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[12.5px] font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap"
+          className="flex items-center justify-center gap-1.5 w-full h-9 px-3 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-ct-control font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap"
         >
-          <UiIcon name="chevronLeft" size={14} />
+          <UiIcon name="chevronLeft" size={15} />
           <span>캘린더로 돌아가기</span>
         </Link>
       </div>

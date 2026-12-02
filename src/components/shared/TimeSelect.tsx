@@ -114,7 +114,7 @@ export function TimeSelect({
               }}
               disabled={disabled}
               required={required}
-              className="w-full h-full pl-8 pr-2 bg-transparent font-mono text-[13px] font-medium text-[var(--ct-text-primary)] ct-tnum focus:outline-none [&::-webkit-calendar-picker-indicator]:hidden"
+              className="w-full h-full pl-8 pr-2 bg-transparent font-mono text-ct-body font-medium text-[var(--ct-text-primary)] ct-tnum focus:outline-none [&::-webkit-calendar-picker-indicator]:hidden"
             />
           </div>
         }
@@ -136,7 +136,7 @@ export function TimeSelect({
                     setOpen(false)
                   }}
                   className={cn(
-                    'px-2.5 py-1.5 font-mono text-[13px] ct-tnum rounded-[var(--ct-radius-control)] text-left transition-colors whitespace-nowrap',
+                    'px-2.5 py-1.5 font-mono text-ct-control ct-tnum rounded-[var(--ct-radius-control)] text-left transition-colors whitespace-nowrap',
                     isSelected
                       ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
                       : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',

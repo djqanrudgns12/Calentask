@@ -69,7 +69,7 @@ export function TemplateManagementSheet({
             {isLoading ? (
               <div className="flex items-center justify-center py-12 gap-2 text-[var(--ct-text-muted)]">
                 <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
-                <span className="text-[13px] font-medium">불러오는 중…</span>
+                <span className="text-ct-body font-medium">불러오는 중…</span>
               </div>
             ) : templates.length === 0 ? (
               <SurfacePanel>
@@ -117,7 +117,7 @@ export function TemplateManagementSheet({
                       />
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[14px] font-semibold text-[var(--ct-text-primary)] truncate">
+                          <span className="text-ct-body font-semibold text-[var(--ct-text-primary)] truncate">
                             {template.title}
                           </span>
                           {template.custom_unit_enabled && (
@@ -129,7 +129,7 @@ export function TemplateManagementSheet({
                             </Badge>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5 text-[12px] text-[var(--ct-text-muted)] ct-tnum min-w-0">
+                        <div className="flex items-center gap-1.5 text-ct-meta text-[var(--ct-text-muted)] ct-tnum min-w-0">
                           <span className="truncate">
                             {templateCats.map((c) => c?.name).join(', ') || '미분류'}
                           </span>

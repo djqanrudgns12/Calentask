@@ -50,17 +50,17 @@ export function GlobalCategoryFilter() {
   return (
     <div className="flex items-center gap-1.5 min-w-0 max-w-[440px]">
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] whitespace-nowrap shrink-0">
-          <UiIcon name="folder" size={14} className="text-[var(--ct-text-secondary)]" />
+        <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-ct-control-sm font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] whitespace-nowrap shrink-0">
+          <UiIcon name="folder" size={14.5} className="text-[var(--ct-text-secondary)]" />
           <span className="hidden sm:inline">카테고리</span>
           {activeCategoryObjects.length > 0 && (
-            <Badge variant="accent" className="h-[18px] px-1.5 text-[11px] ct-tnum whitespace-nowrap shrink-0">
+            <Badge variant="accent" className="h-[19px] px-1.5 text-ct-micro ct-tnum whitespace-nowrap shrink-0">
               {activeCategoryObjects.length}
             </Badge>
           )}
         </PopoverTrigger>
 
-        <PopoverContent className="w-72 p-0 overflow-hidden" align="start" sideOffset={6}>
+        <PopoverContent className="w-76 p-0 overflow-hidden" align="start" sideOffset={6}>
           <CategoryPopoverContent />
         </PopoverContent>
       </Popover>
@@ -76,7 +76,7 @@ export function GlobalCategoryFilter() {
             <div
               key={cat.id}
               style={getCategoryTintVars(safeColor)}
-              className="inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] pl-2 pr-1 text-[11.5px] font-medium text-[var(--ct-text-primary)] whitespace-nowrap shrink-0"
+              className="inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] pl-2 pr-1 text-ct-micro font-medium text-[var(--ct-text-primary)] whitespace-nowrap shrink-0"
             >
               <span
                 className="size-2 rounded-full shrink-0"
@@ -215,8 +215,8 @@ export function CategoryPopoverContent() {
   return (
     <>
       <PopoverHeader className="flex flex-row items-center justify-between border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3.5 py-2.5 space-y-0">
-        <PopoverTitle className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
-          <UiIcon name="folder" size={14} className="text-[var(--ct-text-secondary)]" />
+        <PopoverTitle className="flex items-center gap-1.5 text-ct-control font-semibold text-[var(--ct-text-primary)]">
+          <UiIcon name="folder" size={15} className="text-[var(--ct-text-secondary)]" />
           <span>카테고리 관리</span>
         </PopoverTitle>
         {categories.length > 0 &&
@@ -224,7 +224,7 @@ export function CategoryPopoverContent() {
             <button
               type="button"
               onClick={() => setActiveCategories([])}
-              className="text-[11.5px] font-semibold text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap shrink-0"
+              className="text-ct-micro font-semibold text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)] transition-colors whitespace-nowrap shrink-0"
             >
               전체 해제
             </button>
@@ -232,7 +232,7 @@ export function CategoryPopoverContent() {
             <button
               type="button"
               onClick={() => setActiveCategories(categories.map((c) => c.id))}
-              className="text-[11.5px] font-semibold text-[var(--ct-accent)] hover:opacity-80 transition-opacity whitespace-nowrap shrink-0"
+              className="text-ct-micro font-semibold text-[var(--ct-accent)] hover:opacity-80 transition-opacity whitespace-nowrap shrink-0"
             >
               전체 선택
             </button>
@@ -241,7 +241,7 @@ export function CategoryPopoverContent() {
 
       <div className="max-h-[280px] overflow-y-auto p-1.5 space-y-0.5 hide-scrollbar bg-[var(--ct-bg-canvas)]">
         {categories.length === 0 ? (
-          <div className="py-8 text-center text-[12px] text-[var(--ct-text-muted)]">
+          <div className="py-8 text-center text-ct-meta text-[var(--ct-text-muted)]">
             생성된 카테고리가 없습니다.
           </div>
         ) : (
@@ -275,7 +275,7 @@ export function CategoryPopoverContent() {
                       style={{ backgroundColor: safeColor }}
                     />
                     <span
-                      className={`text-[12.5px] truncate ${
+                      className={`text-ct-control truncate ${
                         isSelected
                           ? 'font-semibold text-[var(--ct-text-primary)]'
                           : 'font-medium text-[var(--ct-text-primary)]'
@@ -340,7 +340,7 @@ export function CategoryPopoverContent() {
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               placeholder="새 카테고리 추가..."
-              className="pl-7 h-8 text-[12.5px]"
+              className="pl-7 h-8 text-ct-control-sm"
               disabled={isCreating}
             />
           </div>

@@ -144,11 +144,11 @@ export function DisplayTab() {
                         size={14}
                         className={selected ? 'text-[var(--ct-accent)]' : 'text-[var(--ct-text-secondary)]'}
                       />
-                      <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+                      <span className="text-ct-body font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
                         {option.label}
                       </span>
                     </div>
-                    <p className="text-[12px] text-[var(--ct-text-muted)] truncate mt-0.5">
+                    <p className="text-ct-meta text-[var(--ct-text-muted)] truncate mt-0.5">
                       {option.hint}
                     </p>
                   </div>
@@ -170,10 +170,10 @@ export function DisplayTab() {
         <div className="px-4">
           <HairlineRow className="py-3 flex-col items-start sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="min-w-0 sm:pr-3">
-              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-ct-body font-semibold text-[var(--ct-text-primary)]">
                 화면 글자 크기
               </p>
-              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 사이드바·메뉴·목록 등 앱 전체 UI 글자 배율을 조정합니다.
               </p>
             </div>
@@ -198,10 +198,10 @@ export function DisplayTab() {
 
           <HairlineRow className="py-3">
             <div className="min-w-0 pr-3">
-              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)]">
+              <p className="text-ct-body font-semibold text-[var(--ct-text-primary)]">
                 캘린더 글자 크기
               </p>
-              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5 leading-snug">
+              <p className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5 leading-snug">
                 월간·주간 격자와 일정 칩의 기본 글자 크기를 조정합니다.
               </p>
             </div>
@@ -211,7 +211,7 @@ export function DisplayTab() {
                 if (value) setCalendarFontSize(value as CalendarFontSize)
               }}
             >
-              <SelectTrigger size="sm" className="w-[120px]">
+              <SelectTrigger size="sm" className="w-[132px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
@@ -226,18 +226,18 @@ export function DisplayTab() {
 
           <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-3">
-              <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">
+              <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">
                 Display · Paperlogy
               </span>
-              <p className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] mt-1 truncate">
+              <p className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] mt-1 truncate">
                 오늘의 일정 브리핑
               </p>
             </div>
             <div className="rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-3">
-              <span className="text-[12px] font-medium text-[var(--ct-text-muted)]">
+              <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">
                 Editorial · Eulyoo1945
               </span>
-              <p className="font-editorial text-[16px] font-semibold text-[var(--ct-text-primary)] mt-1 truncate">
+              <p className="font-editorial text-ct-panel font-semibold text-[var(--ct-text-primary)] mt-1 truncate">
                 깊이 있는 노트 기록의 여백
               </p>
             </div>

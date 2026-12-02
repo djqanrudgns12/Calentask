@@ -105,7 +105,7 @@ export function AnniversaryTimeline({ anniversaries, onEdit, onDelete }: Props) 
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span
-                      className="inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-ct-micro font-semibold whitespace-nowrap shrink-0"
                       style={badgeStyle}
                     >
                       <UiIcon name={meta.icon} size={11} />
@@ -114,7 +114,7 @@ export function AnniversaryTimeline({ anniversaries, onEdit, onDelete }: Props) 
                     <Badge variant="neutral" className="whitespace-nowrap shrink-0">
                       {ann.is_lunar ? '음력' : '양력'}
                     </Badge>
-                    <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                    <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                       {formattedDate}
                     </span>
                   </div>
@@ -144,11 +144,11 @@ export function AnniversaryTimeline({ anniversaries, onEdit, onDelete }: Props) 
                   </div>
                 </div>
 
-                <h4 className="min-w-0 truncate text-[14.5px] font-semibold text-[var(--ct-text-primary)]">
+                <h4 className="min-w-0 truncate text-ct-body font-semibold text-[var(--ct-text-primary)]">
                   {ann.title}
                 </h4>
 
-                <p className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-[var(--ct-text-secondary)]">
+                <p className="mt-1.5 flex items-center gap-1.5 text-ct-meta text-[var(--ct-text-secondary)]">
                   <UiIcon name="refresh" size={12} className="text-[var(--ct-text-muted)]" />
                   <span>{describeCalculationRule(ann)}</span>
                 </p>

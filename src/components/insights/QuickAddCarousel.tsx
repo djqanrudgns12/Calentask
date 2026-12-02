@@ -63,7 +63,7 @@ export default function QuickAddCarousel({ templates }: { templates: ActivityTem
                   type="button"
                   onClick={() => handleChipClick(item)}
                   style={getCategoryTintVars(safeColor)}
-                  className="inline-flex h-8 items-center gap-2 rounded-[var(--ct-radius-pill)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] pl-2.5 pr-2 text-[13px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]"
+                  className="inline-flex h-9 items-center gap-2 rounded-[var(--ct-radius-pill)] border border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] pl-3 pr-2.5 text-ct-control font-semibold text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]"
                 >
                   <span
                     className="size-2 rounded-full shrink-0"
@@ -79,7 +79,7 @@ export default function QuickAddCarousel({ templates }: { templates: ActivityTem
           </div>
         ) : (
           <div className="flex items-center justify-between gap-3 rounded-[var(--ct-radius-card)] border border-dashed border-[var(--ct-border-strong)] bg-[var(--ct-bg-well)] px-3.5 py-2.5">
-            <span className="text-[13px] font-medium text-[var(--ct-text-muted)]">
+            <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">
               자주 쓰는 일정을 템플릿으로 등록해 1초 만에 추가하세요.
             </span>
             <Button

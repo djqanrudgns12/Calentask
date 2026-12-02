@@ -1,4 +1,4 @@
-/* Calentask Design Tokens v2.2 — Sequoia Pro Goldilocks Precision */
+/* Calentask Design Tokens v2.3 — Sequoia Pro B-Plan Comfortable Optical */
 
 :root {
   color-scheme: light;
@@ -33,15 +33,19 @@
   --ct-text-secondary: #464c5a;
   --ct-text-muted: #687080;
 
-  /* Tier 2 — Calibrated Optical Font Scale Tokens */
+  /* Tier 2 — Calibrated Optical Font Scale Tokens (v2.3 · B-Plan) */
   --ct-font-scale: 1;
-  --ct-fs-micro: clamp(11px, calc(11.5px * var(--ct-font-scale)), 12.5px);
-  --ct-fs-meta: calc(12.5px * var(--ct-font-scale));
-  --ct-fs-control: calc(13px * var(--ct-font-scale));
-  --ct-fs-nav: calc(13.5px * var(--ct-font-scale));
-  --ct-fs-body: calc(14px * var(--ct-font-scale));
-  --ct-fs-panel: calc(14px * var(--ct-font-scale));
-  --ct-fs-toolbar: calc(15.5px * var(--ct-font-scale));
+  --ct-fs-micro: clamp(12px, calc(12.5px * var(--ct-font-scale)), 14px);
+  --ct-fs-meta: calc(13.5px * var(--ct-font-scale));
+  --ct-fs-control-sm: calc(13.5px * var(--ct-font-scale));
+  --ct-fs-control: calc(14px * var(--ct-font-scale));
+  --ct-fs-nav-group: calc(13.5px * var(--ct-font-scale));
+  --ct-fs-nav: calc(15px * var(--ct-font-scale));
+  --ct-fs-body: calc(15px * var(--ct-font-scale));
+  --ct-fs-panel: calc(16px * var(--ct-font-scale));
+  --ct-fs-toolbar: calc(17px * var(--ct-font-scale));
+  --ct-fs-page: clamp(25px, 2vw, 28px);
+  --ct-fs-kpi: clamp(26px, 2.2vw, 30px);
 
   /* Tier 2 — Actions & Accent (60-30-10 Restraint) */
   --ct-cta-bg: #18191c;
@@ -80,10 +84,10 @@
   --ct-specular-top: none;
 
   /* Layout Shell Dimensions */
-  --ct-sidebar-width: 232px;
-  --ct-sidebar-slim-width: 84px;
-  --ct-toolbar-height: 48px;
-  --ct-panel-header-height: 42px;
+  --ct-sidebar-width: 256px;
+  --ct-sidebar-slim-width: 90px;
+  --ct-toolbar-height: 52px;
+  --ct-panel-header-height: 46px;
 }
 
 .dark {

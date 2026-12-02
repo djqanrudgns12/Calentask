@@ -215,13 +215,13 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   onClick={handlePrev}
                   onPointerEnter={() => prefetchAdjacentMonth(-1)}
                   onFocus={() => prefetchAdjacentMonth(-1)}
                   aria-label="이전 기간"
                 >
-                  <UiIcon name="chevronLeft" size={14} />
+                  <UiIcon name="chevronLeft" size={16} />
                 </Button>
                 <div className="min-w-0">
                   <DatePickerPopover>{renderHeaderTitle()}</DatePickerPopover>
@@ -229,20 +229,20 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   onClick={handleNext}
                   onPointerEnter={() => prefetchAdjacentMonth(1)}
                   onFocus={() => prefetchAdjacentMonth(1)}
                   aria-label="다음 기간"
                 >
-                  <UiIcon name="chevronRight" size={14} />
+                  <UiIcon name="chevronRight" size={16} />
                 </Button>
               </div>
 
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
+                size="sm"
                 onClick={handleToday}
                 className="shrink-0 whitespace-nowrap"
               >
@@ -279,11 +279,11 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="hidden sm:inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] text-[var(--ct-text-secondary)]">
-                <UiIcon name={navItem.iconKey} size={15} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="hidden sm:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-well)] border border-[var(--ct-border-hairline)] text-[var(--ct-text-secondary)]">
+                <UiIcon name={navItem.iconKey} size={16} />
               </span>
-              <h1 className="font-display text-[length:var(--ct-fs-toolbar)] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] truncate whitespace-nowrap">
+              <h1 className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] truncate whitespace-nowrap">
                 {navItem.label}
               </h1>
             </div>
@@ -303,13 +303,13 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
               type="button"
               onClick={() => setViewMode('integrations')}
               title={headerAlert.label}
-              className={`hidden md:inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-2 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+              className={`hidden md:inline-flex h-8 max-w-[240px] items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-2.5 text-ct-control-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
                 headerAlert.severity === 'critical'
                   ? 'border-[var(--ct-danger)]/25 bg-[var(--ct-danger-soft)] text-[var(--ct-danger)] hover:opacity-90'
                   : 'border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] text-[var(--ct-warning)] hover:opacity-90'
               }`}
             >
-              <UiIcon name="alert" size={13} className="shrink-0" />
+              <UiIcon name="alert" size={14} className="shrink-0" />
               <span className="truncate">{headerAlert.label}</span>
               <span className="shrink-0 font-semibold underline underline-offset-2">
                 {headerAlert.actionLabel}
@@ -321,13 +321,13 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
             type="button"
             onClick={openCommandPalette}
             aria-label="빠른 검색 (⌘K)"
-            className="hidden md:inline-flex h-8 w-[172px] items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 text-[12.5px] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors whitespace-nowrap shrink-0"
+            className="hidden md:inline-flex h-9 w-[204px] items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3 text-ct-control text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors whitespace-nowrap shrink-0"
           >
-            <span className="flex items-center gap-1.5 min-w-0 truncate">
-              <UiIcon name="search" size={13.5} className="shrink-0" />
+            <span className="flex items-center gap-2 min-w-0 truncate">
+              <UiIcon name="search" size={15} className="shrink-0" />
               <span className="truncate">빠른 이동…</span>
             </span>
-            <kbd className="shrink-0 rounded-[4px] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-1 py-0.5 font-mono text-[10.5px] leading-none text-[var(--ct-text-muted)]">
+            <kbd className="shrink-0 rounded-[4px] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-1.5 py-0.5 font-mono text-[11px] leading-none text-[var(--ct-text-muted)]">
               ⌘K
             </kbd>
           </button>
@@ -340,7 +340,7 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
             className="md:hidden shrink-0"
             aria-label="검색"
           >
-            <UiIcon name="search" size={15} />
+            <UiIcon name="search" size={16} />
           </Button>
 
           {viewMode !== 'tidy_stats' && viewMode !== 'shookshok_stats' && <RefreshButton />}
@@ -363,7 +363,7 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
           >
             <TabsList variant="segmented" className="w-full grid grid-cols-4">
               {CALENDAR_SUB_VIEWS.map((mode) => (
-                <TabsTrigger key={mode} value={mode} className="text-[11.5px] whitespace-nowrap">
+                <TabsTrigger key={mode} value={mode} className="text-ct-micro whitespace-nowrap">
                   {SUB_VIEW_LABELS[mode]}
                 </TabsTrigger>
               ))}
@@ -377,14 +377,14 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
         <button
           type="button"
           onClick={() => setViewMode('integrations')}
-          className={`md:hidden flex w-full items-center justify-between gap-2 border-t px-3 py-1.5 text-[12px] font-medium text-left ${
+          className={`md:hidden flex w-full items-center justify-between gap-2 border-t px-3 py-1.5 text-ct-control-sm font-medium text-left ${
             headerAlert.severity === 'critical'
               ? 'border-[var(--ct-danger)]/20 bg-[var(--ct-danger-soft)] text-[var(--ct-danger)]'
               : 'border-[var(--ct-warning)]/20 bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]'
           }`}
         >
           <span className="flex items-center gap-1.5 min-w-0 truncate">
-            <UiIcon name="alert" size={12.5} className="shrink-0" />
+            <UiIcon name="alert" size={13.5} className="shrink-0" />
             <span className="truncate">{headerAlert.label}</span>
           </span>
           <span className="shrink-0 font-semibold whitespace-nowrap">{headerAlert.actionLabel} →</span>

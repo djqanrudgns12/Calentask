@@ -316,7 +316,7 @@ function TemplateFormDialogInner({
               {mode === 'quick-add' && (
                 <SurfaceWell className="p-3 grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-[12.5px] font-semibold text-[var(--ct-accent)] flex items-center gap-1">
+                    <Label className="text-ct-control font-semibold text-[var(--ct-accent)] flex items-center gap-1">
                       <UiIcon name="calendar" size={12.5} />
                       <span>진행 일자</span>
                     </Label>
@@ -324,12 +324,12 @@ function TemplateFormDialogInner({
                       type="date"
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="h-9 text-[13.5px] font-semibold ct-tnum"
+                      className="h-9 text-ct-body font-semibold ct-tnum"
                       required
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-[12.5px] font-semibold text-[var(--ct-accent)] flex items-center gap-1">
+                    <Label className="text-ct-control font-semibold text-[var(--ct-accent)] flex items-center gap-1">
                       <UiIcon name="clock" size={12.5} />
                       <span>시작 시각</span>
                     </Label>
@@ -344,21 +344,21 @@ function TemplateFormDialogInner({
 
               {/* 제목 */}
               <div className="space-y-1.5">
-                <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                   템플릿 이름
                 </Label>
                 <Input
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="예: 기초학력 강사, 집중 코딩"
-                  className="h-10 text-[14px] font-semibold"
+                  className="h-10 text-ct-body font-semibold"
                   required
                 />
               </div>
 
               {/* 카테고리 선택 */}
               <div className="space-y-2">
-                <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                   카테고리 선택
                 </Label>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -385,7 +385,7 @@ function TemplateFormDialogInner({
                                 : [...prev, cat.id],
                             )
                           }
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[13px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap cursor-pointer outline-none"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-ct-control font-semibold text-[var(--ct-text-primary)] whitespace-nowrap cursor-pointer outline-none"
                         >
                           <span
                             className="size-2 rounded-full shrink-0"
@@ -424,7 +424,7 @@ function TemplateFormDialogInner({
                             handleAddCategorySubmit()
                           }
                         }}
-                        className="w-28 h-7 text-[13px] rounded-[var(--ct-radius-pill)] px-2.5"
+                        className="w-32 h-8 text-ct-control-sm rounded-[var(--ct-radius-pill)] px-2.5"
                         placeholder="이름…"
                       />
                       <Button
@@ -470,7 +470,7 @@ function TemplateFormDialogInner({
                   style={{ background: getColorStripBackground() }}
                 />
                 <div className="flex items-center gap-3">
-                  <span className="text-[12px] font-medium text-[var(--ct-text-muted)] shrink-0 whitespace-nowrap">
+                  <span className="text-ct-control font-medium text-[var(--ct-text-muted)] shrink-0 whitespace-nowrap">
                     색상 지정
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
@@ -500,7 +500,7 @@ function TemplateFormDialogInner({
 
               {/* 기본 소요시간 */}
               <SurfaceWell className="p-3.5 space-y-2.5">
-                <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                   기본 소요시간
                 </Label>
                 <div className="flex items-center justify-center gap-3 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-2.5">
@@ -518,9 +518,9 @@ function TemplateFormDialogInner({
                       type="number"
                       value={durationMinutes || ''}
                       onChange={(e) => setDurationMinutes(parseInt(e.target.value, 10) || 0)}
-                      className="w-20 text-center font-bold text-[15px] h-9 ct-tnum"
+                      className="w-20 text-center font-bold text-ct-body h-9 ct-tnum"
                     />
-                    <span className="text-[13px] font-medium text-[var(--ct-text-muted)]">
+                    <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">
                       분
                     </span>
                   </div>
@@ -541,7 +541,7 @@ function TemplateFormDialogInner({
                 <div className="flex items-center justify-between gap-3">
                   <Label
                     htmlFor="custom-unit-switch"
-                    className="text-[13px] font-semibold text-[var(--ct-text-primary)] cursor-pointer"
+                    className="text-ct-control font-semibold text-[var(--ct-text-primary)] cursor-pointer"
                   >
                     고정 시간(차시) 단위로 계산하기
                   </Label>
@@ -554,7 +554,7 @@ function TemplateFormDialogInner({
                 {customUnitEnabled ? (
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-2.5">
-                      <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)] shrink-0">
+                      <span className="text-ct-meta font-medium text-[var(--ct-text-secondary)] shrink-0">
                         1차시 =
                       </span>
                       <Input
@@ -563,20 +563,20 @@ function TemplateFormDialogInner({
                         onChange={(e) =>
                           setCustomUnitMinutes(parseInt(e.target.value, 10) || 0)
                         }
-                        className="w-20 text-center font-bold text-[15px] h-9 ct-tnum"
+                        className="w-20 text-center font-bold text-ct-body h-9 ct-tnum"
                         min={1}
                       />
-                      <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)]">
+                      <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">
                         분
                       </span>
                     </div>
-                    <p className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                    <p className="text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
                       예: {customUnitMinutes || 60}분 = 1차시 → {(customUnitMinutes || 60) * 2}분
                       활동 = 2차시로 집계됩니다 (잔여 분 버림).
                     </p>
                   </div>
                 ) : (
-                  <p className="text-[12px] text-[var(--ct-text-muted)]">
+                  <p className="text-ct-meta text-[var(--ct-text-muted)]">
                     활성화하면 설정한 분 수를 1차시로 환산해 통계에 표시합니다.
                   </p>
                 )}
@@ -585,7 +585,7 @@ function TemplateFormDialogInner({
               {/* 기본 시작 시각 */}
               {mode !== 'quick-add' && (
                 <div className="space-y-1.5">
-                  <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                  <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                     기본 시작 시각 (선택)
                   </Label>
                   <div className="flex items-center gap-2">
@@ -606,7 +606,7 @@ function TemplateFormDialogInner({
                       </Button>
                     )}
                   </div>
-                  <p className="text-[12px] text-[var(--ct-text-muted)]">
+                  <p className="text-ct-meta text-[var(--ct-text-muted)]">
                     설정 시 빠른 일정 등록에서 이 시각이 자동으로 채워집니다.
                   </p>
                 </div>
@@ -614,7 +614,7 @@ function TemplateFormDialogInner({
 
               {/* 메모 */}
               <div className="space-y-1.5">
-                <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                <Label className="text-ct-control text-[var(--ct-text-secondary)]">
                   메모 (선택)
                 </Label>
                 <Textarea

@@ -207,7 +207,7 @@ export function AcademicDataClient() {
         />
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-          <p className="text-[12.5px] text-[var(--ct-text-muted)]">
+          <p className="text-ct-meta text-[var(--ct-text-muted)]">
             구글 시트 링크로 학사일정을 등록하고, 등록된 데이터를 편집·관리합니다.
           </p>
 
@@ -295,7 +295,7 @@ export function AcademicDataClient() {
                 </div>
               </div>
 
-              <p className="text-[12px] text-[var(--ct-text-muted)]">
+              <p className="text-ct-meta text-[var(--ct-text-muted)]">
                 시트는 &ldquo;링크가 있는 모든 사용자&rdquo; 보기 권한으로 공개되어 있어야 합니다. 주간계획·월중계획 모두 지원합니다.
               </p>
             </div>
@@ -303,7 +303,7 @@ export function AcademicDataClient() {
 
           {/* 소스 목록 */}
           {sourcesLoading ? (
-            <SurfacePanel className="flex items-center justify-center gap-2 py-12 text-[13.5px] text-[var(--ct-text-muted)]">
+            <SurfacePanel className="flex items-center justify-center gap-2 py-12 text-ct-body text-[var(--ct-text-muted)]">
               <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
               불러오는 중…
             </SurfacePanel>

@@ -39,15 +39,15 @@ export default function SharedPeriodDropdown({ className = '' }: SharedPeriodDro
             aria-label="시작일"
             value={customRange.start}
             onChange={(e) => setCustomRange(e.target.value, customRange.end)}
-            className="h-6 w-[124px] border-0 bg-transparent px-1 text-[12.5px] ct-tnum shadow-none focus-visible:ring-0"
+            className="h-7 w-[136px] border-0 bg-transparent px-1 text-ct-control-sm ct-tnum shadow-none focus-visible:ring-0"
           />
-          <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)]">~</span>
+          <span className="text-ct-meta font-medium text-[var(--ct-text-muted)]">~</span>
           <Input
             type="date"
             aria-label="종료일"
             value={customRange.end}
             onChange={(e) => setCustomRange(customRange.start, e.target.value)}
-            className="h-6 w-[124px] border-0 bg-transparent px-1 text-[12.5px] ct-tnum shadow-none focus-visible:ring-0"
+            className="h-7 w-[136px] border-0 bg-transparent px-1 text-ct-control-sm ct-tnum shadow-none focus-visible:ring-0"
           />
         </div>
       )}

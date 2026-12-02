@@ -4,9 +4,9 @@ import type { NavGroupId } from '@/config/navigation'
 export type UiFontScalePreset = 'compact' | 'default' | 'comfortable'
 
 export const UI_FONT_SCALE_VALUES: Record<UiFontScalePreset, string> = {
-  compact: '0.95',
+  compact: '0.92',
   default: '1',
-  comfortable: '1.06',
+  comfortable: '1.07',
 }
 
 const DEFAULT_NAV_GROUPS: Record<NavGroupId, boolean> = {

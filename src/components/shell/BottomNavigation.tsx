@@ -80,7 +80,7 @@ export function BottomNavigation({
               <div className="relative">
                 <UiIcon
                   name={tab.icon}
-                  size={18}
+                  size={19}
                   className={cn(
                     'transition-colors',
                     isActive ? 'text-[var(--ct-accent)]' : 'text-[var(--ct-text-muted)]',
@@ -100,7 +100,7 @@ export function BottomNavigation({
 
               <span
                 className={cn(
-                  'whitespace-nowrap text-[11px] font-medium leading-none',
+                  'whitespace-nowrap text-[12px] font-medium leading-none',
                   isActive
                     ? 'font-semibold text-[var(--ct-accent)]'
                     : 'text-[var(--ct-text-muted)]',

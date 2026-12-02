@@ -102,7 +102,7 @@ export function SchoolMealCard({
               aria-hidden="true"
             />
             <h3
-              className="font-display min-w-0 truncate whitespace-nowrap text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]"
+              className="font-display min-w-0 truncate whitespace-nowrap text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)]"
               title={config.schoolName}
             >
               {config.schoolName}
@@ -113,9 +113,9 @@ export function SchoolMealCard({
             target="_blank"
             rel="noopener noreferrer"
             onPointerDown={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ct-text-muted)] transition-colors hover:text-[var(--ct-accent)] whitespace-nowrap"
+            className="inline-flex items-center gap-1 text-ct-meta font-medium text-[var(--ct-text-muted)] transition-colors hover:text-[var(--ct-accent)] whitespace-nowrap"
           >
-            <UiIcon name="externalLink" size={12} />
+            <UiIcon name="externalLink" size={13} />
             홈페이지 바로가기
           </a>
         </div>
@@ -134,11 +134,11 @@ export function SchoolMealCard({
               />
             }
           >
-            <UiIcon name="sliders" size={14} />
+            <UiIcon name="sliders" size={15} />
           </PopoverTrigger>
-          <PopoverContent className="w-52 p-2.5" align="end">
+          <PopoverContent className="w-56 p-2.5" align="end">
             <div className="space-y-1.5">
-              <div className="px-1 text-[12px] font-semibold text-[var(--ct-text-muted)]">
+              <div className="px-1 text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                 카드 색상
               </div>
               <div className="flex items-center justify-between gap-1.5 px-1 pb-1.5">
@@ -202,7 +202,7 @@ export function SchoolMealCard({
         {isLoading ? (
           <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 text-[var(--ct-text-muted)]">
             <Loader2 className="size-6 animate-spin text-[var(--ct-accent)]" />
-            <p className="text-[13px] font-medium">식단을 불러오는 중…</p>
+            <p className="text-ct-control font-medium">식단을 불러오는 중…</p>
           </div>
         ) : meals.length === 0 ? (
           <EmptyState
@@ -217,7 +217,7 @@ export function SchoolMealCard({
               <div key={`${meal.mealType}-${idx}`} className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <Badge style={badgeStyle} className="whitespace-nowrap shrink-0">
-                    <UiIcon name="meals" size={11.5} />
+                    <UiIcon name="meals" size={12} />
                     {meal.mealType}
                   </Badge>
                   {meal.calories && (
@@ -232,7 +232,7 @@ export function SchoolMealCard({
                   {meal.menuItems.map((item, i) => (
                     <li
                       key={i}
-                      className="flex items-center gap-2 py-2 text-[13.5px] font-medium text-[var(--ct-text-primary)] min-w-0"
+                      className="flex items-center gap-2 py-2 text-ct-body font-medium text-[var(--ct-text-primary)] min-w-0"
                     >
                       <span
                         className="size-1.5 shrink-0 rounded-full"
@@ -249,8 +249,8 @@ export function SchoolMealCard({
                 {/* 알레르기 상세 정보 */}
                 {showDetails && meal.allergies && (
                   <SurfaceWell className="p-3 space-y-2 bg-[var(--ct-bg-canvas)]">
-                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ct-text-secondary)]">
-                      <UiIcon name="alert" size={13} className="text-[var(--ct-warning)]" />
+                    <div className="flex items-center gap-1.5 text-ct-meta font-semibold text-[var(--ct-text-secondary)]">
+                      <UiIcon name="alert" size={14} className="text-[var(--ct-warning)]" />
                       <span className="whitespace-nowrap">알레르기 유발 물질</span>
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -258,7 +258,7 @@ export function SchoolMealCard({
                         <Badge
                           key={i}
                           variant="neutral"
-                          className="text-[11.5px] font-medium whitespace-nowrap shrink-0"
+                          className="text-ct-micro font-medium whitespace-nowrap shrink-0"
                         >
                           {allergen}
                         </Badge>
@@ -275,7 +275,7 @@ export function SchoolMealCard({
       {/* 푸터: 식단 요약 & 알레르기 토글 */}
       {meals.length > 0 && (
         <div className="flex items-center justify-between gap-2 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-4 py-2">
-          <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+          <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
             식단 {meals.length}건
           </span>
           <Button

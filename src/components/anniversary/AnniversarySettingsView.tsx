@@ -234,7 +234,7 @@ export function AnniversarySettingsView() {
 
       {/* 본문 */}
       {isLoading ? (
-        <SurfacePanel className="flex items-center justify-center gap-2 py-16 text-[13.5px] text-[var(--ct-text-muted)]">
+        <SurfacePanel className="flex items-center justify-center gap-2 py-16 text-ct-body text-[var(--ct-text-muted)]">
           <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
           기념일을 불러오는 중…
         </SurfacePanel>
@@ -277,7 +277,7 @@ export function AnniversarySettingsView() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-[5px] border px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-[5px] border px-2 py-0.5 text-ct-micro font-semibold whitespace-nowrap shrink-0"
                     style={badgeStyle}
                   >
                     <UiIcon name={meta.icon} size={12} />
@@ -311,15 +311,15 @@ export function AnniversarySettingsView() {
 
                 <div className="space-y-1.5">
                   <div
-                    className="font-display text-[26px] font-bold tracking-[-0.03em] leading-none ct-tnum whitespace-nowrap"
+                    className="font-display text-ct-kpi font-bold tracking-[-0.03em] leading-none ct-tnum whitespace-nowrap"
                     style={{ color: meta.hex }}
                   >
                     {heroText}
                   </div>
-                  <h3 className="min-w-0 truncate text-[15px] font-semibold text-[var(--ct-text-primary)]">
+                  <h3 className="min-w-0 truncate text-ct-panel font-semibold text-[var(--ct-text-primary)]">
                     {ann.title}
                   </h3>
-                  <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--ct-text-muted)] ct-tnum">
+                  <div className="flex items-center gap-1.5 text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
                     <Badge variant="neutral" className="whitespace-nowrap shrink-0">
                       {ann.is_lunar ? '음력' : '양력'}
                     </Badge>

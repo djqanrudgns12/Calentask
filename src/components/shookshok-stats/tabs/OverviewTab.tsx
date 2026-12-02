@@ -29,7 +29,7 @@ import {
 } from '../shared';
 import styles from '../ShookshokStats.module.css';
 
-const chartTick = { fontSize: 12, fill: 'var(--ss-muted)' };
+const chartTick = { fontSize: 13, fill: 'var(--ss-muted)' };
 
 const DailyTrendChart = memo(function DailyTrendChart({
   daily,

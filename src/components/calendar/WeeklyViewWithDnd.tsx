@@ -52,7 +52,7 @@ export function WeeklyViewWithDnd({
       <WeeklyView currentDate={currentDate} events={events} />
       <DragOverlay>
         {activeEvent ? (
-          <div className="max-w-[220px] truncate rounded-[var(--ct-radius-control)] border border-[var(--ct-accent-border)] bg-[var(--ct-bg-elevated)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ct-text-primary)] shadow-[var(--ct-shadow-popover)]">
+          <div className="max-w-[240px] truncate rounded-[var(--ct-radius-control)] border border-[var(--ct-accent-border)] bg-[var(--ct-bg-elevated)] px-2.5 py-1.5 text-ct-control-sm font-semibold text-[var(--ct-text-primary)] shadow-[var(--ct-shadow-popover)]">
             {activeEvent.title}
           </div>
         ) : null}

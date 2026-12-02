@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border border-transparent bg-clip-padding text-[13px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,opacity,transform] duration-[120ms] ease-[var(--ct-ease)] outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] focus-visible:ring-offset-1 active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border border-transparent bg-clip-padding text-ct-control font-semibold whitespace-nowrap transition-[background-color,border-color,color,opacity,transform] duration-[120ms] ease-[var(--ct-ease)] outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] focus-visible:ring-offset-1 active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -23,14 +23,14 @@ const buttonVariants = cva(
         link: 'text-[var(--ct-accent)] underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-8 gap-1.5 px-3 text-[13px]',
-        xs: 'h-7 gap-1 px-2 text-[12px]',
-        sm: 'h-7 gap-1.5 px-2.5 text-[12.5px]',
-        lg: 'h-9 gap-2 px-4 text-[13.5px]',
-        icon: 'size-8 px-0',
+        default: 'h-9 gap-1.5 px-3.5 text-ct-control',
+        xs: 'h-7 gap-1 px-2 text-ct-micro',
+        sm: 'h-8 gap-1.5 px-2.5 text-ct-control-sm',
+        lg: 'h-10 gap-2 px-4 text-ct-body',
+        icon: 'size-9 px-0',
         'icon-xs': 'size-7 px-0',
-        'icon-sm': 'size-7 px-0',
-        'icon-lg': 'size-9 px-0',
+        'icon-sm': 'size-8 px-0',
+        'icon-lg': 'size-10 px-0',
       },
     },
     defaultVariants: {

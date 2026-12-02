@@ -60,7 +60,7 @@ const ListViewDayGroup = React.memo(function ListViewDayGroup({
         <span className="font-display text-2xl md:text-3xl font-light text-[var(--ct-text-primary)] tracking-tight ct-tnum">
           {group.dayLabel}
         </span>
-        <span className="text-[11px] font-semibold text-[var(--ct-text-muted)] tracking-wider mt-0.5 ct-tnum whitespace-nowrap">
+        <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] tracking-wider mt-0.5 ct-tnum whitespace-nowrap">
           {group.monthWeekdayLabel}
         </span>
         <div className="hidden md:block absolute right-[-4.5px] top-3 size-2 rounded-full bg-[var(--ct-border-strong)] ring-4 ring-[var(--ct-bg-canvas)] transition-colors group-hover:bg-[var(--ct-accent)]" />
@@ -82,7 +82,7 @@ const ListViewDayGroup = React.memo(function ListViewDayGroup({
               className="group/card relative flex flex-col px-3.5 py-2.5 rounded-[var(--ct-radius-card)] cursor-pointer transition-colors border border-[var(--ct-border-hairline)] border-l-[3px] bg-[var(--ct-bg-canvas)] hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] shadow-[var(--ct-shadow-xs)]"
             >
               <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)] flex items-center gap-1.5 ct-tnum whitespace-nowrap shrink-0">
+                <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] flex items-center gap-1.5 ct-tnum whitespace-nowrap shrink-0">
                   <span
                     className="size-1.5 rounded-full shrink-0"
                     style={{ backgroundColor: primaryColor }}
@@ -107,11 +107,11 @@ const ListViewDayGroup = React.memo(function ListViewDayGroup({
                 </div>
               </div>
 
-              <h4 className="text-[14px] font-semibold text-[var(--ct-text-primary)] group-hover/card:text-[var(--ct-accent)] transition-colors pr-14 flex items-center gap-1.5 min-w-0">
+              <h4 className="text-ct-body font-semibold text-[var(--ct-text-primary)] group-hover/card:text-[var(--ct-accent)] transition-colors pr-14 flex items-center gap-1.5 min-w-0">
                 {event.isReadOnly && event.calendar_source !== 'academic' && (
                   <UiIcon
                     name="lock"
-                    size={12.5}
+                    size={13.5}
                     className="shrink-0 text-[var(--ct-text-muted)]"
                   />
                 )}

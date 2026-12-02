@@ -124,21 +124,21 @@ function EditAgendaTaskDialogInner({
         <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
           {/* 제목 */}
           <div className="space-y-1.5">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+            <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
               제목
             </Label>
             <Input
               value={editForm.title ?? ''}
               onChange={(e) => setEditForm((prev) => ({ ...prev, title: e.target.value }))}
-              className="h-9 text-[14px] font-semibold"
+              className="h-9 text-ct-body font-semibold"
             />
           </div>
 
           {/* 속성 2x2 그리드 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
-                <UiIcon name="checkCircle" size={12} />
+              <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
+                <UiIcon name="checkCircle" size={13} />
                 <span>상태</span>
               </Label>
               <Select
@@ -164,8 +164,8 @@ function EditAgendaTaskDialogInner({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
-                <UiIcon name="tag" size={12} />
+              <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
+                <UiIcon name="tag" size={13} />
                 <span>카테고리</span>
               </Label>
               <Select
@@ -201,8 +201,8 @@ function EditAgendaTaskDialogInner({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
-                <UiIcon name="clock" size={12} />
+              <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
+                <UiIcon name="clock" size={13} />
                 <span>마감일</span>
               </Label>
               <DateTimePickerPopover
@@ -212,7 +212,7 @@ function EditAgendaTaskDialogInner({
                 }
                 align="start"
               >
-                <div className="flex h-9 w-full items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[13px] font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
+                <div className="flex h-9 w-full items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-ct-control font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
                   <span
                     className={cn(
                       'flex-1 truncate text-left ct-tnum',
@@ -230,8 +230,8 @@ function EditAgendaTaskDialogInner({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
-                <UiIcon name="star" size={12} />
+              <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
+                <UiIcon name="star" size={13} />
                 <span>우선순위</span>
               </Label>
               <Button
@@ -246,7 +246,7 @@ function EditAgendaTaskDialogInner({
                     'border-[color-mix(in_srgb,var(--ct-warning)_32%,transparent)] bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]',
                 )}
               >
-                <UiIcon name="star" size={13} />
+                <UiIcon name="star" size={14} />
                 <span>{editForm.is_important ? '중요' : '일반'}</span>
               </Button>
             </div>
@@ -254,8 +254,8 @@ function EditAgendaTaskDialogInner({
 
           {/* 하위 작업 */}
           <div className="space-y-2">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
-              <UiIcon name="checkCircle" size={12} />
+            <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
+              <UiIcon name="checkCircle" size={13} />
               <span>하위 체크리스트</span>
             </Label>
 
@@ -303,7 +303,7 @@ function EditAgendaTaskDialogInner({
                           setEditingSubtaskId(null)
                         }
                       }}
-                      className="h-7 flex-1 text-[13px]"
+                      className="h-7 flex-1 text-ct-control"
                     />
                   ) : (
                     <span
@@ -312,7 +312,7 @@ function EditAgendaTaskDialogInner({
                         setEditSubtaskTitle(sub.title)
                       }}
                       className={cn(
-                        'min-w-0 flex-1 text-[13.5px] font-medium truncate select-none',
+                        'min-w-0 flex-1 text-ct-body font-medium truncate select-none',
                         sub.is_completed
                           ? 'line-through text-[var(--ct-text-muted)]'
                           : 'text-[var(--ct-text-primary)]',
@@ -335,7 +335,7 @@ function EditAgendaTaskDialogInner({
                         }}
                         className="text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
                       >
-                        <UiIcon name="edit" size={12} />
+                        <UiIcon name="edit" size={12.5} />
                       </Button>
                       <Button
                         type="button"
@@ -345,7 +345,7 @@ function EditAgendaTaskDialogInner({
                         onClick={() => onDeleteSubtask(task.id, sub.id)}
                         className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)]"
                       >
-                        <UiIcon name="trash" size={12} />
+                        <UiIcon name="trash" size={12.5} />
                       </Button>
                     </div>
                   )}
@@ -375,8 +375,8 @@ function EditAgendaTaskDialogInner({
 
           {/* 메모 */}
           <div className="space-y-1.5">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
-              <UiIcon name="fileText" size={12} />
+            <Label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
+              <UiIcon name="fileText" size={13} />
               <span>메모</span>
             </Label>
             <Textarea

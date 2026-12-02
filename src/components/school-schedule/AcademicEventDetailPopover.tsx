@@ -82,7 +82,7 @@ export function AcademicEventDetailPopover({ event, onClose }: AcademicEventDeta
                 {categoryLabel}
               </Badge>
             </div>
-            <DialogTitle className="font-display text-[16px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] leading-snug">
+            <DialogTitle className="font-display text-ct-panel font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] leading-snug">
               {event.title}
             </DialogTitle>
             <DialogDescription className="sr-only">
@@ -96,14 +96,14 @@ export function AcademicEventDetailPopover({ event, onClose }: AcademicEventDeta
           <SurfaceWell className="p-3 flex items-start gap-2.5">
             <UiIcon
               name="calendar"
-              size={15}
+              size={15.5}
               className="mt-0.5 text-[var(--ct-text-secondary)] shrink-0"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+              <p className="text-ct-body font-semibold text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
                 {dateText}
               </p>
-              <p className="text-[12px] text-[var(--ct-text-muted)] mt-0.5">
+              <p className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                 {event.is_all_day ? '하루 종일' : '시간 지정'}
               </p>
             </div>
@@ -112,7 +112,7 @@ export function AcademicEventDetailPopover({ event, onClose }: AcademicEventDeta
           {memoLines.length > 0 && (
             <SurfaceWell className="p-3 space-y-1.5">
               {memoLines.map((line, idx) => (
-                <div key={idx} className="flex items-start gap-2 text-[13px] text-[var(--ct-text-secondary)]">
+                <div key={idx} className="flex items-start gap-2 text-ct-control text-[var(--ct-text-secondary)]">
                   <UiIcon
                     name={line.includes('대상:') ? 'user' : line.includes('비고:') ? 'pin' : 'fileText'}
                     size={13.5}

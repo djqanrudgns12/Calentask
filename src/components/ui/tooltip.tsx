@@ -58,7 +58,7 @@ function TooltipContent({
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(
-            'z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-[var(--ct-radius-control)] bg-[var(--ct-cta-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--ct-cta-fg)] shadow-[var(--ct-shadow-popover)] whitespace-nowrap data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+            'z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-[var(--ct-radius-control)] bg-[var(--ct-cta-bg)] px-2.5 py-1 text-ct-micro font-medium text-[var(--ct-cta-fg)] shadow-[var(--ct-shadow-popover)] whitespace-nowrap data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
             className,
           )}
           {...props}
@@ -67,7 +67,7 @@ function TooltipContent({
           {shortcut && (
             <kbd
               data-slot="kbd"
-              className="font-mono text-[10px] font-semibold px-1 py-0.5 rounded bg-[var(--ct-bg-canvas)]/15 text-current"
+              className="font-mono text-[11px] font-semibold px-1 py-0.5 rounded bg-[var(--ct-bg-canvas)]/15 text-current"
             >
               {shortcut}
             </kbd>

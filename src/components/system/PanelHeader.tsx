@@ -23,12 +23,12 @@ export function PanelHeader({ icon, title, meta, actions, className }: PanelHead
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        {icon && <UiIcon name={icon} size={15} className="text-[var(--ct-text-secondary)]" />}
-        <h2 className="truncate text-[length:var(--ct-fs-panel)] font-semibold tracking-[-0.01em] text-[var(--ct-text-primary)] whitespace-nowrap">
+        {icon && <UiIcon name={icon} size={16.5} className="text-[var(--ct-text-secondary)]" />}
+        <h2 className="truncate text-ct-panel font-semibold tracking-[-0.01em] text-[var(--ct-text-primary)] whitespace-nowrap">
           {title}
         </h2>
         {meta !== undefined && meta !== null && (
-          <span className="shrink-0 whitespace-nowrap text-[length:var(--ct-fs-meta)] font-medium text-[var(--ct-text-muted)] ct-tnum">
+          <span className="shrink-0 whitespace-nowrap text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum">
             {meta}
           </span>
         )}

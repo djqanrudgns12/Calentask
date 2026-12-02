@@ -204,7 +204,7 @@ export const SmartAgenda = React.memo(function SmartAgenda() {
                   type="button"
                   onClick={() => void handleComplete(task.id)}
                   aria-label={`${task.title} 완료 처리`}
-                  className="mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-full border border-[var(--ct-border-strong)] bg-[var(--ct-bg-canvas)] text-transparent transition-colors hover:border-[var(--ct-accent)] hover:text-[var(--ct-accent)]"
+                  className="mt-[3px] flex size-[18px] shrink-0 items-center justify-center rounded-full border border-[var(--ct-border-strong)] bg-[var(--ct-bg-canvas)] text-transparent transition-colors hover:border-[var(--ct-accent)] hover:text-[var(--ct-accent)]"
                 >
                   <UiIcon name="check" size={11} strokeWidth={2.3} />
                 </button>
@@ -214,7 +214,7 @@ export const SmartAgenda = React.memo(function SmartAgenda() {
                   onClick={() => setSelectedTaskId(task.id)}
                   className="min-w-0 flex-1 text-left space-y-1.5 outline-none"
                 >
-                  <p className="text-[14px] font-semibold text-[var(--ct-text-primary)] leading-snug line-clamp-2">
+                  <p className="text-ct-body font-semibold text-[var(--ct-text-primary)] leading-snug line-clamp-2">
                     {task.title}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5">

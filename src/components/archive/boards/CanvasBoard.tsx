@@ -142,7 +142,7 @@ const StickyNode = ({ data, selected }: NodeProps<CanvasNodeData>) => {
             setTitleDraft(null);
           }
         }}
-        className="w-full bg-transparent border-none focus:outline-none focus:ring-0 font-bold text-[15px] mb-1.5 nodrag placeholder:opacity-45"
+        className="w-full bg-transparent border-none focus:outline-none focus:ring-0 font-bold text-ct-body mb-1.5 nodrag placeholder:opacity-45"
         placeholder="제목..."
         style={{ textAlign, color: '#111318' }}
       />
@@ -156,7 +156,7 @@ const StickyNode = ({ data, selected }: NodeProps<CanvasNodeData>) => {
             setContentDraft(null);
           }
         }}
-        className="w-full h-[calc(100%-2.25rem)] bg-transparent border-none focus:outline-none focus:ring-0 text-[13.5px] font-medium resize-none leading-relaxed nodrag placeholder:opacity-45"
+        className="w-full h-[calc(100%-2.25rem)] bg-transparent border-none focus:outline-none focus:ring-0 text-ct-control font-medium resize-none leading-relaxed nodrag placeholder:opacity-45"
         placeholder="내용을 자유롭게 입력하세요..."
         style={{ textAlign, color: '#18191c' }}
       />
@@ -269,7 +269,7 @@ const ShapeNode = ({ data, selected }: NodeProps<CanvasNodeData>) => {
             setTitleDraft(null);
           }
         }}
-        className="w-full bg-transparent border-none focus:outline-none focus:ring-0 font-semibold text-[13.5px] text-center resize-none nodrag placeholder:opacity-45"
+        className="w-full bg-transparent border-none focus:outline-none focus:ring-0 font-semibold text-ct-control text-center resize-none nodrag placeholder:opacity-45"
         placeholder="텍스트 입력"
         rows={2}
       />
@@ -745,7 +745,7 @@ export function CanvasBoard() {
             <DialogDescription>화살표 위에 표시할 텍스트를 입력하세요.</DialogDescription>
           </DialogHeader>
           <form id="edge-label-form" onSubmit={handleSaveEdgeLabel} className="space-y-2">
-            <Label htmlFor="canvas-edge-label" className="text-[12px] font-semibold">
+            <Label htmlFor="canvas-edge-label" className="text-ct-control font-semibold">
               레이블
             </Label>
             <Input

@@ -139,16 +139,16 @@ export function TrashView() {
                   반복 마스터
                 </Badge>
               )}
-              <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+              <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                 {daysRemaining}일 후 영구 삭제
               </span>
             </div>
 
-            <p className="min-w-0 truncate text-[14px] font-semibold text-[var(--ct-text-primary)]">
+            <p className="min-w-0 truncate text-ct-body font-semibold text-[var(--ct-text-primary)]">
               {item.title}
             </p>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
               {subtitle && <span className="min-w-0 truncate">{subtitle}</span>}
               {subtitle && <span aria-hidden="true">·</span>}
               <span className="whitespace-nowrap shrink-0">
@@ -196,7 +196,7 @@ export function TrashView() {
       {/* 30일 만료 안내 배너 */}
       <div className="flex items-center gap-2.5 rounded-[var(--ct-radius-panel)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] px-4 py-3 text-[var(--ct-warning)]">
         <UiIcon name="alert" size={16} className="shrink-0" />
-        <p className="text-[13px] font-medium">
+        <p className="text-ct-body font-medium">
           삭제된 항목은 <strong className="font-semibold">30일 후 자동으로 영구 삭제</strong>됩니다.
         </p>
       </div>
@@ -238,7 +238,7 @@ export function TrashView() {
             type="button"
             onClick={() => setActiveFilter('all')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors ct-tnum',
+              'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-ct-control-sm font-semibold whitespace-nowrap shrink-0 transition-colors ct-tnum',
               activeFilter === 'all'
                 ? 'border-transparent bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)]'
                 : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
@@ -259,7 +259,7 @@ export function TrashView() {
                   type="button"
                   onClick={() => setActiveFilter(type)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors ct-tnum',
+                    'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-ct-control-sm font-semibold whitespace-nowrap shrink-0 transition-colors ct-tnum',
                     active
                       ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
                       : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
@@ -279,7 +279,7 @@ export function TrashView() {
           className={shouldVirtualize ? 'max-h-[68vh] overflow-y-auto px-4 py-1' : 'px-4 py-1'}
         >
           {isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-[var(--ct-text-muted)]">
+            <div className="flex items-center justify-center gap-2 py-16 text-ct-body text-[var(--ct-text-muted)]">
               <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
               데이터를 불러오는 중…
             </div>

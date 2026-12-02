@@ -54,7 +54,7 @@ export function ShortcutsModal() {
         <div className="px-5 py-3.5 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)]">
           <DialogHeader>
             <DialogTitle>키보드 단축키</DialogTitle>
-            <DialogDescription className="text-[12.5px]">
+            <DialogDescription className="text-ct-meta">
               전역 탐색 및 빠른 생성 단축키
             </DialogDescription>
           </DialogHeader>
@@ -63,14 +63,14 @@ export function ShortcutsModal() {
         <div className="p-5 max-h-[60vh] overflow-y-auto space-y-5 bg-[var(--ct-bg-canvas)]">
           {groups.map((group) => (
             <div key={group.category} className="space-y-1.5">
-              <div className="px-1 text-[12px] font-semibold text-[var(--ct-text-muted)]">
+              <div className="px-1 text-ct-control-sm font-semibold text-[var(--ct-text-muted)]">
                 {group.category}
               </div>
               <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] divide-y divide-[var(--ct-border-hairline)]">
                 {group.items.map((item) => (
                   <div
                     key={item.label}
-                    className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]"
+                    className="flex items-center justify-between gap-3 px-3 py-2 text-ct-body"
                   >
                     <span className="truncate font-medium text-[var(--ct-text-primary)]">
                       {item.label}

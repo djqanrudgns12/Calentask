@@ -39,7 +39,7 @@ function ProviderMiniBadge({ provider }: { provider: 'google' | 'naver_caldav' }
   if (provider === 'naver_caldav') {
     return (
       <span
-        className="inline-flex size-[18px] items-center justify-center rounded-[4px] border border-[var(--ct-success)]/25 bg-[var(--ct-success-soft)] text-[11px] font-bold text-[var(--ct-success)] shrink-0 whitespace-nowrap"
+        className="inline-flex size-5 items-center justify-center rounded-[4px] border border-[var(--ct-success)]/25 bg-[var(--ct-success-soft)] text-ct-micro leading-none font-bold text-[var(--ct-success)] shrink-0 whitespace-nowrap"
         aria-label="Naver"
       >
         N
@@ -48,7 +48,7 @@ function ProviderMiniBadge({ provider }: { provider: 'google' | 'naver_caldav' }
   }
   return (
     <span
-      className="inline-flex size-[18px] items-center justify-center rounded-[4px] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[11px] font-bold text-[var(--ct-accent)] shrink-0 whitespace-nowrap"
+      className="inline-flex size-5 items-center justify-center rounded-[4px] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-ct-micro leading-none font-bold text-[var(--ct-accent)] shrink-0 whitespace-nowrap"
       aria-label="Google"
     >
       G
@@ -249,7 +249,7 @@ export function EventDetailPopover() {
         <DialogHeader className="flex flex-row items-start justify-between gap-2 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-5 pt-4 pb-3.5 shrink-0">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <DialogTitle className="font-display text-[17px] font-bold text-[var(--ct-text-primary)] leading-snug break-words">
+              <DialogTitle className="font-display text-ct-toolbar font-bold text-[var(--ct-text-primary)] leading-snug break-words">
                 {event.title}
               </DialogTitle>
               {isReadOnlyEvent && !isAcademic && (
@@ -296,7 +296,7 @@ export function EventDetailPopover() {
         {/* 본문 */}
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4 bg-[var(--ct-bg-elevated)]">
           {isReadOnlyEvent && !isAcademic && (
-            <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3 py-2 text-[11.5px] text-[var(--ct-warning)]">
+            <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3 py-2 text-ct-meta text-[var(--ct-warning)]">
               <UiIcon name="alert" size={14} className="shrink-0 mt-0.5" />
               <span>
                 읽기 전용 외부 캘린더 일정입니다. 수정·삭제는 Calentask에만 반영되며 원격 변경 시 덮어쓰일 수 있습니다.
@@ -312,10 +312,10 @@ export function EventDetailPopover() {
               className="mt-0.5 shrink-0 text-[var(--ct-text-muted)]"
             />
             <div className="flex flex-col min-w-0">
-              <span className="text-[14px] font-semibold text-[var(--ct-text-primary)] ct-tnum">
+              <span className="text-ct-body font-semibold text-[var(--ct-text-primary)] ct-tnum">
                 {format(new Date(event.start_time), 'M월 d일 (E)', { locale: ko })}
               </span>
-              <span className="text-[12.5px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+              <span className="text-ct-meta text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
                 {event.is_all_day
                   ? '종일'
                   : `${format(new Date(event.start_time), 'a h:mm', { locale: ko })} - ${format(
@@ -335,7 +335,7 @@ export function EventDetailPopover() {
                 size={16}
                 className="mt-0.5 shrink-0 text-[var(--ct-text-muted)]"
               />
-              <span className="text-[13px] font-medium text-[var(--ct-text-primary)] break-words min-w-0">
+              <span className="text-ct-control font-medium text-[var(--ct-text-primary)] break-words min-w-0">
                 {event.location}
               </span>
             </div>
@@ -351,7 +351,7 @@ export function EventDetailPopover() {
               />
               <SurfaceWell className="flex-1 space-y-2 p-3">
                 {detailTimeoutOrError ? (
-                  <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ct-text-muted)]">
+                  <div className="flex items-center justify-between gap-2 text-ct-meta text-[var(--ct-text-muted)]">
                     <span>상세·동기화 정보를 불러오지 못했습니다</span>
                     <Button
                       type="button"
@@ -381,7 +381,7 @@ export function EventDetailPopover() {
                   className="mt-0.5 shrink-0 text-[var(--ct-text-muted)]"
                 />
                 <SurfaceWell className="flex-1 p-3">
-                  <p className="text-[13px] text-[var(--ct-text-primary)] whitespace-pre-wrap leading-relaxed break-words">
+                  <p className="text-ct-control text-[var(--ct-text-primary)] whitespace-pre-wrap leading-relaxed break-words">
                     {event.memo}
                   </p>
                 </SurfaceWell>
@@ -393,7 +393,7 @@ export function EventDetailPopover() {
           {isNativeActivity && (
             <div className="pt-0.5">
               {event.type === 'TASK' ? (
-                <p className="px-1 text-[12px] text-[var(--ct-text-muted)]">
+                <p className="px-1 text-ct-meta text-[var(--ct-text-muted)]">
                   할 일(TASK)은 외부 캘린더에 동기화되지 않습니다.
                 </p>
               ) : isSummaryLoading || isLinksLoading ? (
@@ -402,7 +402,7 @@ export function EventDetailPopover() {
                   <div className="h-3 w-1/2 rounded bg-[var(--ct-bg-subtle)] animate-pulse" />
                 </SurfaceWell>
               ) : syncLinks.length === 0 ? (
-                <p className="px-1 text-[12px] text-[var(--ct-text-muted)]">
+                <p className="px-1 text-ct-meta text-[var(--ct-text-muted)]">
                   연동된 외부 캘린더가 없습니다.
                 </p>
               ) : (
@@ -415,7 +415,7 @@ export function EventDetailPopover() {
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <ProviderMiniBadge provider={link.provider} />
-                            <span className="text-[12px] font-semibold text-[var(--ct-text-primary)] truncate">
+                            <span className="text-ct-control-sm font-semibold text-[var(--ct-text-primary)] truncate">
                               {link.calendarName}
                             </span>
                             <Badge variant={badge.variant} className="whitespace-nowrap shrink-0">
@@ -488,7 +488,7 @@ export function EventDetailPopover() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between text-[11px] text-[var(--ct-text-muted)] pl-5 ct-tnum">
+                        <div className="flex items-center justify-between text-ct-micro text-[var(--ct-text-muted)] pl-5 ct-tnum">
                           <span className="truncate">
                             {link.lastError
                               ? link.lastError
@@ -509,8 +509,8 @@ export function EventDetailPopover() {
         {/* 푸터 */}
         {isAcademic ? (
           <div className="flex flex-col gap-2.5 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] px-5 py-3.5 shrink-0">
-            <div className="flex items-center gap-1.5 px-0.5 text-[11.5px] font-medium text-[var(--ct-text-muted)]">
-              <UiIcon name="school" size={13.5} className="text-[var(--ct-accent)] shrink-0" />
+            <div className="flex items-center gap-1.5 px-0.5 text-ct-meta font-medium text-[var(--ct-text-muted)]">
+              <UiIcon name="school" size={14} className="text-[var(--ct-accent)] shrink-0" />
               <span>학사일정 시트에서 가져온 항목입니다. 수정·삭제는 데이터 관리에서 하세요.</span>
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -531,7 +531,7 @@ export function EventDetailPopover() {
           </div>
         ) : isNativeActivity ? (
           <div className="flex flex-col gap-2.5 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] px-5 py-3.5 shrink-0">
-            <div className="flex items-center gap-1.5 px-0.5 text-[11.5px] font-medium text-[var(--ct-text-muted)]">
+            <div className="flex items-center gap-1.5 px-0.5 text-ct-meta font-medium text-[var(--ct-text-muted)]">
               <UiIcon name="sparkles" size={13.5} className="text-[var(--ct-accent)] shrink-0" />
               <span>세부 입력 폼과 데드라인은 아젠다에서 직접 조정할 수 있습니다.</span>
             </div>

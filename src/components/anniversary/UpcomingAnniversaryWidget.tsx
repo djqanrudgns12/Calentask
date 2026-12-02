@@ -44,21 +44,21 @@ export function UpcomingAnniversaryWidget({ compact = false }: UpcomingAnniversa
           type="button"
           onClick={() => setIsModalOpen(true)}
           title={`${event.title} · ${dDayText}`}
-          className="flex w-full items-center justify-between gap-2 min-w-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--ct-bg-hover)] cursor-pointer"
+          className="flex w-full items-center justify-between gap-2 min-w-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-2 text-left transition-colors duration-150 hover:bg-[var(--ct-bg-hover)] cursor-pointer"
         >
           <span className="flex items-center gap-2 min-w-0 flex-1">
             <span
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] border"
               style={badgeStyle}
             >
-              <Icon className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+              <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             </span>
-            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-[var(--ct-text-primary)]">
+            <span className="min-w-0 flex-1 truncate text-ct-control-sm font-medium text-[var(--ct-text-primary)]">
               {event.title}
             </span>
           </span>
           <span
-            className="shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11.5px] font-semibold ct-tnum leading-none"
+            className="shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-ct-micro font-semibold ct-tnum leading-none"
             style={isToday ? todayBadgeStyle : badgeStyle}
           >
             {dDayText}
@@ -80,17 +80,17 @@ export function UpcomingAnniversaryWidget({ compact = false }: UpcomingAnniversa
                 <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               </div>
               <div className="flex flex-col min-w-0 flex-1">
-                <span className="text-[12px] font-medium text-[var(--ct-text-muted)] truncate">
+                <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] truncate">
                   다가오는 기념일
                 </span>
-                <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate leading-snug">
+                <span className="text-ct-body font-semibold text-[var(--ct-text-primary)] truncate leading-snug">
                   {event.title}
                 </span>
               </div>
             </div>
 
             <div
-              className="px-2.5 py-1 shrink-0 rounded-full font-semibold text-[11.5px] whitespace-nowrap ct-tnum border"
+              className="px-2.5 py-1 shrink-0 rounded-full font-semibold text-ct-micro whitespace-nowrap ct-tnum border"
               style={isToday ? todayBadgeStyle : badgeStyle}
             >
               {dDayText}

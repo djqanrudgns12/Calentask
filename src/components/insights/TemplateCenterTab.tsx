@@ -143,7 +143,7 @@ export default function TemplateCenterTab() {
           <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
             0
           </span>
-          <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+          <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] ml-0.5">
             분
           </span>
         </>
@@ -157,7 +157,7 @@ export default function TemplateCenterTab() {
           <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
             {h}
           </span>
-          <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+          <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] ml-0.5">
             시간
           </span>
           {m > 0 && (
@@ -165,7 +165,7 @@ export default function TemplateCenterTab() {
               <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum ml-1.5">
                 {m}
               </span>
-              <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+              <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] ml-0.5">
                 분
               </span>
             </>
@@ -178,7 +178,7 @@ export default function TemplateCenterTab() {
         <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
           {mins}
         </span>
-        <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] ml-0.5">
+        <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] ml-0.5">
           분
         </span>
       </>
@@ -192,7 +192,7 @@ export default function TemplateCenterTab() {
       <PageShell archetype="bento" className="min-h-full">
         <SurfaceWell
           role="alert"
-          className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] p-4 text-[13px] font-medium text-[var(--ct-danger)]"
+          className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] p-4 text-ct-body font-medium text-[var(--ct-danger)]"
         >
           템플릿 통계를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
         </SurfaceWell>
@@ -230,14 +230,14 @@ export default function TemplateCenterTab() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-0.5">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="font-display text-[24px] leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
+            <h1 className="font-display text-ct-page leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
               루틴 템플릿
             </h1>
             <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
               {ranked.length}개
             </Badge>
           </div>
-          <p className="text-[13px] text-[var(--ct-text-muted)] truncate">
+          <p className="text-ct-meta text-[var(--ct-text-muted)] truncate">
             자주 반복하는 일정 템플릿의 누적 투입 시간과 차시 통계를 관리합니다.
           </p>
         </div>
@@ -260,7 +260,7 @@ export default function TemplateCenterTab() {
       {error && (
         <SurfaceWell
           role="alert"
-          className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--ct-danger)]"
+          className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] px-3.5 py-2.5 text-ct-meta font-medium text-[var(--ct-danger)]"
         >
           템플릿 통계를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
         </SurfaceWell>
@@ -268,7 +268,7 @@ export default function TemplateCenterTab() {
       {isPlaceholderData && (
         <SurfaceWell
           role="status"
-          className="px-3.5 py-2 text-[12.5px] font-medium text-[var(--ct-text-secondary)]"
+          className="px-3.5 py-2 text-ct-meta font-medium text-[var(--ct-text-secondary)]"
         >
           이전 기간 데이터를 표시하며 선택한 기간을 불러오는 중입니다.
         </SurfaceWell>
@@ -326,7 +326,7 @@ export default function TemplateCenterTab() {
                   <span
                     key={s.templateId}
                     style={getCategoryBadgeStyle(safeColor)}
-                    className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-2 py-1 text-[12px] font-semibold whitespace-nowrap shrink-0 ct-tnum"
+                    className="inline-flex items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-2 py-1 text-ct-control-sm font-semibold whitespace-nowrap shrink-0 ct-tnum"
                   >
                     {getMedalIcon(idx)}
                     <span
@@ -436,7 +436,7 @@ export default function TemplateCenterTab() {
                       <span
                         key={`${catName}-${idx}`}
                         style={getCategoryBadgeStyle(safeColor)}
-                        className="inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-[11.5px] font-semibold max-w-[140px] truncate whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-ct-micro font-semibold max-w-[140px] truncate whitespace-nowrap shrink-0"
                       >
                         <span
                           className="size-1.5 rounded-full shrink-0"
@@ -450,7 +450,7 @@ export default function TemplateCenterTab() {
                   {/* 현재/이전 기간 통계 */}
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-[12px] font-semibold text-[var(--ct-text-muted)]">
+                      <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                         {currentLabel}
                       </span>
                       {preset !== 'all' && !isNeutral && (
@@ -474,21 +474,21 @@ export default function TemplateCenterTab() {
                           <span className="font-display text-[24px] leading-none font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
                             {summary.currentMonthUnits}
                           </span>
-                          <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
+                          <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                             차시
                           </span>
-                          <span className="text-[12.5px] text-[var(--ct-text-muted)]">/</span>
-                          <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
+                          <span className="text-ct-meta text-[var(--ct-text-muted)]">/</span>
+                          <span className="text-ct-meta font-medium text-[var(--ct-text-secondary)] ct-tnum">
                             {formatMinutesText(summary.currentMonthMinutes)}
                           </span>
                         </>
                       ) : (
                         <>
                           {renderTimePrimary(summary.currentMonthMinutes)}
-                          <span className="text-[12.5px] text-[var(--ct-text-muted)] ml-0.5">
+                          <span className="text-ct-meta text-[var(--ct-text-muted)] ml-0.5">
                             /
                           </span>
-                          <span className="text-[12.5px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
+                          <span className="text-ct-meta font-medium text-[var(--ct-text-secondary)] ct-tnum">
                             {summary.currentMonthCount}회
                           </span>
                         </>
@@ -496,7 +496,7 @@ export default function TemplateCenterTab() {
                     </div>
 
                     {preset !== 'all' && (
-                      <SurfaceWell className="inline-flex items-baseline gap-1.5 px-2.5 py-1 text-[12px] ct-tnum w-fit">
+                      <SurfaceWell className="inline-flex items-baseline gap-1.5 px-2.5 py-1 text-ct-meta ct-tnum w-fit">
                         <span className="font-medium text-[var(--ct-text-muted)]">
                           {prevLabel}:
                         </span>
@@ -539,7 +539,7 @@ export default function TemplateCenterTab() {
                   </SurfaceWell>
 
                   {/* 총 누적 & 마지막 수행 */}
-                  <div className="space-y-1 text-[12px] ct-tnum">
+                  <div className="space-y-1 text-ct-meta ct-tnum">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <UiIcon
                         name="insights"

@@ -192,17 +192,17 @@ export default function TemplateActivityLinker({
                 aria-label="시작일"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="text-[12.5px] ct-tnum"
+                className="text-ct-control-sm ct-tnum"
               />
             </div>
-            <span className="text-[12.5px] text-[var(--ct-text-muted)] shrink-0">~</span>
+            <span className="text-ct-meta text-[var(--ct-text-muted)] shrink-0">~</span>
             <div className="flex-1 min-w-0">
               <Input
                 type="date"
                 aria-label="종료일"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="text-[12.5px] ct-tnum"
+                className="text-ct-control-sm ct-tnum"
               />
             </div>
           </div>
@@ -216,7 +216,7 @@ export default function TemplateActivityLinker({
                 checked={showLinkedOnly}
                 onCheckedChange={(checked) => setShowLinkedOnly(Boolean(checked))}
               />
-              <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] select-none whitespace-nowrap">
+              <span className="text-ct-control font-semibold text-[var(--ct-text-primary)] select-none whitespace-nowrap">
                 연결된 일정만 보기
               </span>
             </label>
@@ -250,7 +250,7 @@ export default function TemplateActivityLinker({
           {isLoading ? (
             <div className="flex items-center justify-center py-12 gap-2 text-[var(--ct-text-muted)]">
               <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
-              <span className="text-[13px] font-medium">검색 중…</span>
+              <span className="text-ct-body font-medium">검색 중…</span>
             </div>
           ) : !searchResults || searchResults.length === 0 ? (
             <EmptyState
@@ -292,7 +292,7 @@ export default function TemplateActivityLinker({
                       </span>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-1 min-w-0">
-                          <span className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] truncate">
+                          <span className="text-ct-body font-semibold text-[var(--ct-text-primary)] truncate">
                             {act.title}
                           </span>
                           {act.isDirectlyCreated && (
@@ -308,7 +308,7 @@ export default function TemplateActivityLinker({
                             </Badge>
                           )}
                         </div>
-                        <div className="text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum space-y-0.5">
+                        <div className="text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum space-y-0.5">
                           <div>
                             {formatDateTime(act.startTime)} ~{' '}
                             {format(new Date(act.endTime), 'HH:mm')}

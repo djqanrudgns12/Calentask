@@ -85,7 +85,7 @@ function CatalogGroup({
         onClick={() => setIsOpen(!isOpen)}
         className="w-full flex items-center justify-between px-3 py-2.5 text-left bg-[var(--ct-bg-well)] hover:bg-[var(--ct-bg-hover)] transition-colors"
       >
-        <span className="flex items-center gap-2 min-w-0 font-semibold text-[13.5px] text-[var(--ct-text-primary)]">
+        <span className="flex items-center gap-2 min-w-0 font-semibold text-ct-body text-[var(--ct-text-primary)]">
           <span className="truncate">{boardName}</span>
           <Badge variant="accent" className="ct-tnum whitespace-nowrap shrink-0">
             {satellites.length}
@@ -126,22 +126,22 @@ function CatalogGroup({
                       className="w-full text-left"
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <h4 className="font-semibold text-[13.5px] text-[var(--ct-text-primary)] truncate min-w-0">
+                        <h4 className="font-semibold text-ct-body text-[var(--ct-text-primary)] truncate min-w-0">
                           {sat.name}
                         </h4>
-                        <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[var(--ct-bg-well)] text-[12px] font-medium text-[var(--ct-text-muted)] whitespace-nowrap">
+                        <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[var(--ct-bg-well)] text-ct-micro font-medium text-[var(--ct-text-muted)] whitespace-nowrap">
                           <UiIcon name="fileText" size={12} />
                           항목
                         </span>
                       </div>
                       {sat.snippet && (
-                        <p className="text-[12px] text-[var(--ct-text-secondary)] line-clamp-2 leading-relaxed mb-2">
+                        <p className="text-ct-meta text-[var(--ct-text-secondary)] line-clamp-2 leading-relaxed mb-2">
                           {sat.snippet}
                         </p>
                       )}
                     </button>
                     <div className="flex items-center justify-between pt-1.5 border-t border-[var(--ct-border-hairline)]">
-                      <div className="flex items-center gap-1 text-[12px] font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+                      <div className="flex items-center gap-1 text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
                         <UiIcon name="calendar" size={12} />
                         <span>{new Date(sat.createdAt).toLocaleDateString()}</span>
                       </div>
@@ -391,7 +391,7 @@ export function GraphBoard({ onClose }: { onClose?: () => void }) {
     <>
       <div className="p-4 border-b border-[var(--ct-border-hairline)] shrink-0">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-display text-[15.5px] font-bold tracking-[-0.015em] flex items-center gap-2 text-[var(--ct-text-primary)]">
+          <h3 className="font-display text-ct-panel font-bold tracking-[-0.015em] flex items-center gap-2 text-[var(--ct-text-primary)]">
             <UiIcon name="search" size={16} className="text-[var(--ct-accent)] shrink-0" />
             <span>아카이브 카탈로그</span>
           </h3>
@@ -411,17 +411,17 @@ export function GraphBoard({ onClose }: { onClose?: () => void }) {
 
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-[var(--ct-radius-card)] p-2.5 border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)]">
-            <p className="text-[12px] font-semibold text-[var(--ct-text-muted)] mb-0.5">총 항목</p>
-            <p className="text-[18px] font-bold text-[var(--ct-text-primary)] ct-tnum">
+            <p className="text-ct-meta font-semibold text-[var(--ct-text-muted)] mb-0.5">총 항목</p>
+            <p className="text-[20px] font-bold text-[var(--ct-text-primary)] ct-tnum">
               {graphData.satellites.length}
-              <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ml-1">개</span>
+              <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ml-1">개</span>
             </p>
           </div>
           <div className="rounded-[var(--ct-radius-card)] p-2.5 border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)]">
-            <p className="text-[12px] font-semibold text-[var(--ct-text-muted)] mb-0.5">연결선</p>
-            <p className="text-[18px] font-bold text-[var(--ct-accent)] ct-tnum">
+            <p className="text-ct-meta font-semibold text-[var(--ct-text-muted)] mb-0.5">연결선</p>
+            <p className="text-[20px] font-bold text-[var(--ct-accent)] ct-tnum">
               {graphData.links.length}
-              <span className="text-[12px] font-medium text-[var(--ct-text-muted)] ml-1">개</span>
+              <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] ml-1">개</span>
             </p>
           </div>
         </div>
@@ -476,7 +476,7 @@ export function GraphBoard({ onClose }: { onClose?: () => void }) {
         <div className="absolute top-4 left-4 z-10 flex items-center gap-2.5 pointer-events-none">
           <div className="flex items-center gap-2 pointer-events-auto bg-[var(--ct-bg-elevated)] border border-[var(--ct-border-hairline)] rounded-[var(--ct-radius-card)] px-3 py-1.5 shadow-[var(--ct-shadow-xs)]">
             <MacIcon kind="board-graph" size={20} />
-            <h2 className="font-display text-[15.5px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] whitespace-nowrap">
+            <h2 className="font-display text-ct-panel font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] whitespace-nowrap">
               시냅스
             </h2>
             <Button
@@ -505,7 +505,7 @@ export function GraphBoard({ onClose }: { onClose?: () => void }) {
               </Button>
             )}
           </div>
-          <p className="hidden lg:block text-[12.5px] font-medium text-[var(--ct-text-muted)]">
+          <p className="hidden lg:block text-ct-meta font-medium text-[var(--ct-text-muted)]">
             노트와 키워드 간의 연결 구조를 탐색합니다.
           </p>
         </div>
@@ -593,7 +593,7 @@ export function GraphBoard({ onClose }: { onClose?: () => void }) {
             onClick={() => setIsMobileDrawerOpen(!isMobileDrawerOpen)}
           >
             <div className="w-10 h-1 rounded-full mb-1.5 bg-[var(--ct-border-strong)]" />
-            <div className="text-[12px] font-semibold flex items-center gap-1 text-[var(--ct-text-muted)] whitespace-nowrap">
+            <div className="text-ct-control font-semibold flex items-center gap-1 text-[var(--ct-text-muted)] whitespace-nowrap">
               {isMobileDrawerOpen ? <UiIcon name="chevronDown" size={12} /> : <UiIcon name="chevronUp" size={12} />}
               <span>{isMobileDrawerOpen ? '카탈로그 닫기' : '카탈로그 열기'}</span>
             </div>

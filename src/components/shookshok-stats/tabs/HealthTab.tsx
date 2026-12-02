@@ -86,7 +86,7 @@ export function HealthTab({
               return (
                 <div
                   key={id}
-                  className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3 py-2 text-[12.5px]"
+                  className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3 py-2 text-ct-meta"
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-[var(--ct-text-primary)]">{label}</div>
@@ -128,7 +128,7 @@ export function HealthTab({
                     <tr key={`${e.source}:${e.code}-${idx}`}>
                       <td className="break-all">
                         <strong>{e.code}</strong>
-                        <div className="text-[11.5px] text-[var(--ct-text-muted)]">{e.source}</div>
+                        <div className="text-ct-micro text-[var(--ct-text-muted)]">{e.source}</div>
                       </td>
                       <td>{formatNum(e.installDays)}</td>
                       <td>{formatNum(e.count)}회</td>
@@ -204,8 +204,8 @@ export function HealthTab({
                     {ev.observed ? `${formatNum(ev.count)}건` : '미수신'}
                   </span>
                 </div>
-                <div className="text-[11.5px] font-mono text-[var(--ct-text-muted)] truncate">{ev.event}</div>
-                <div className="text-[12px] text-[var(--ct-text-secondary)]">
+                <div className="text-ct-micro font-mono text-[var(--ct-text-muted)] truncate">{ev.event}</div>
+                <div className="text-ct-meta text-[var(--ct-text-secondary)]">
                   {EVENT_CATEGORY_LABELS[ev.category as ShookshokEventCategory] ?? ev.category}
                   {ev.lastSeenAt ? ` · ${formatTime(ev.lastSeenAt)}` : ''}
                 </div>

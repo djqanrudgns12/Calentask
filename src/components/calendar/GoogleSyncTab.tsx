@@ -196,7 +196,7 @@ function NaverDisableMirrorGuideTabs() {
         </TabsTrigger>
       </TabsList>
       <TabsContent value="ios" className="mt-2.5">
-        <SurfaceWell className="p-3.5 text-[13px] text-[var(--ct-text-secondary)] space-y-2 leading-relaxed">
+        <SurfaceWell className="p-3.5 text-ct-body text-[var(--ct-text-secondary)] space-y-2 leading-relaxed">
           <p className="font-semibold text-[var(--ct-text-primary)]">
             네이버 캘린더 앱 (iPhone / iPad)
           </p>
@@ -215,13 +215,13 @@ function NaverDisableMirrorGuideTabs() {
               을 눌러 <strong className="text-[var(--ct-text-primary)]">연동 해제</strong>
             </li>
           </ol>
-          <p className="text-[12px] text-[var(--ct-text-muted)]">
+          <p className="text-ct-meta text-[var(--ct-text-muted)]">
             해제해도 Calentask가 네이버 서버와 직접 동기화하므로 기존 일정은 유지됩니다.
           </p>
         </SurfaceWell>
       </TabsContent>
       <TabsContent value="android" className="mt-2.5">
-        <SurfaceWell className="p-3.5 text-[13px] text-[var(--ct-text-secondary)] space-y-2 leading-relaxed">
+        <SurfaceWell className="p-3.5 text-ct-body text-[var(--ct-text-secondary)] space-y-2 leading-relaxed">
           <p className="font-semibold text-[var(--ct-text-primary)]">
             네이버 캘린더 앱 (Android)
           </p>
@@ -240,14 +240,14 @@ function NaverDisableMirrorGuideTabs() {
               <strong className="text-[var(--ct-text-primary)]">동기화 해제 또는 삭제</strong> 선택
             </li>
           </ol>
-          <p className="text-[12px] text-[var(--ct-text-muted)]">
+          <p className="text-ct-meta text-[var(--ct-text-muted)]">
             안드로이드 단말 기본 Google 캘린더 앱 연동과는 별개로, 네이버 앱 내 외부 구독만 끄면
             됩니다.
           </p>
         </SurfaceWell>
       </TabsContent>
       <TabsContent value="web" className="mt-2.5">
-        <SurfaceWell className="p-3.5 text-[13px] text-[var(--ct-text-secondary)] space-y-2 leading-relaxed">
+        <SurfaceWell className="p-3.5 text-ct-body text-[var(--ct-text-secondary)] space-y-2 leading-relaxed">
           <p className="font-semibold text-[var(--ct-text-primary)]">네이버 캘린더 PC 웹</p>
           <ol className="list-decimal list-inside space-y-1">
             <li>
@@ -723,7 +723,7 @@ export function GoogleSyncTab() {
             ) : undefined
           }
         />
-        <div className="px-4 py-3 text-[13px] text-[var(--ct-text-secondary)]">
+        <div className="px-4 py-3 text-ct-body text-[var(--ct-text-secondary)]">
           Google 캘린더와 Naver 캘린더(CalDAV)를 각각 독립 연결해 양방향으로 동기화할 수
           있습니다.
         </div>
@@ -739,10 +739,10 @@ export function GoogleSyncTab() {
           <div className="flex items-start gap-3">
             <UiIcon name="alert" size={18} className="text-[var(--ct-warning)] shrink-0 mt-0.5" />
             <div>
-              <div className="text-[14px] font-semibold text-[var(--ct-warning)]">
+              <div className="text-ct-body font-semibold text-[var(--ct-warning)]">
                 중복 표시 가능 · 확인 필요
               </div>
-              <p className="text-[12.5px] text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
+              <p className="text-ct-meta text-[var(--ct-text-secondary)] mt-0.5 leading-relaxed">
                 Google과 Naver를 함께 직접 연동 중입니다. 네이버 캘린더 앱 내부에 Google 구독이
                 켜져 있으면 같은 일정이 2개씩 보일 수 있습니다.
               </p>
@@ -772,7 +772,7 @@ export function GoogleSyncTab() {
                 <MacIcon kind="google" size={38} alt="Google 캘린더" />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-[15px]">
+                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-ct-panel">
                       Google 캘린더
                     </h4>
                     {hubState?.mirrorGatePending && (
@@ -782,13 +782,13 @@ export function GoogleSyncTab() {
                           setMirrorGateChecked(false)
                           setIsMirrorGateOpen(true)
                         }}
-                        className="inline-flex items-center rounded-[5px] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ct-warning)] whitespace-nowrap shrink-0"
+                        className="inline-flex items-center rounded-[5px] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] px-2 py-0.5 text-ct-micro font-semibold text-[var(--ct-warning)] whitespace-nowrap shrink-0"
                       >
                         중복 확인 필요
                       </button>
                     )}
                   </div>
-                  <p className="text-[12.5px] text-[var(--ct-text-muted)] mt-0.5">
+                  <p className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                     실시간 웹훅 · 다중 캘린더 색상/라우팅 지원
                   </p>
                 </div>
@@ -820,18 +820,18 @@ export function GoogleSyncTab() {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-semibold text-[var(--ct-text-primary)] text-[14px] min-w-0 truncate">
+                      <span className="font-semibold text-[var(--ct-text-primary)] text-ct-body min-w-0 truncate">
                         {googleDisplayName}
                       </span>
                       {isGoogleVerified && <Badge variant="accent">인증됨</Badge>}
                     </div>
                     {googleDisplayEmail && (
-                      <p className="text-[12.5px] text-[var(--ct-text-muted)] truncate mt-0.5">
+                      <p className="text-ct-meta text-[var(--ct-text-muted)] truncate mt-0.5">
                         {googleDisplayEmail}
                       </p>
                     )}
                     {isGoogleSetupComplete && (
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5 text-[12px] text-[var(--ct-text-secondary)] ct-tnum">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5 text-ct-meta text-[var(--ct-text-secondary)] ct-tnum">
                         <span>
                           기본 캘린더:{' '}
                           <strong className="text-[var(--ct-text-primary)]">
@@ -873,7 +873,7 @@ export function GoogleSyncTab() {
                 {hubState?.syncV2Enabled &&
                   googleConn?.engineVersion === 1 &&
                   isGoogleSetupComplete && (
-                    <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] px-3.5 py-2.5 text-[12.5px] text-[var(--ct-accent)] flex items-center gap-2">
+                    <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-accent-soft)] border border-[var(--ct-accent-border)] px-3.5 py-2.5 text-ct-meta text-[var(--ct-accent)] flex items-center gap-2">
                       <UiIcon name="sparkles" size={14} className="shrink-0" />
                       <span>
                         동기화 엔진 업그레이드 확인 중(기존 일정 삭제·중복 없음 · 재인증 불필요)
@@ -889,15 +889,15 @@ export function GoogleSyncTab() {
                         size={16}
                         className="text-[var(--ct-warning)] shrink-0 mt-0.5"
                       />
-                      <div className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
-                        <p className="font-semibold text-[var(--ct-warning)] text-[13.5px]">
+                      <div className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
+                        <p className="font-semibold text-[var(--ct-warning)] text-ct-body">
                           Google 재인증이 필요합니다
                         </p>
                         <p className="mt-1">
                           캘린더 접근 토큰이 만료되었거나 해제되었습니다. 아래 버튼으로 다시
                           인증해 주세요.
                         </p>
-                        <p className="mt-1 text-[12px] text-[var(--ct-text-muted)]">
+                        <p className="mt-1 text-ct-meta text-[var(--ct-text-muted)]">
                           해결되지 않으면{' '}
                           <a
                             href="https://myaccount.google.com/permissions"
@@ -925,7 +925,7 @@ export function GoogleSyncTab() {
                 )}
 
                 {googleConn?.status === 'paused' && (
-                  <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12.5px] text-[var(--ct-danger)] flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-ct-meta text-[var(--ct-danger)] flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 flex-1">
                       <strong>동기화 일시중지:</strong>{' '}
                       {googleConn.lastError || '연속 오류로 동기화가 일시중지되었습니다.'}
@@ -994,10 +994,10 @@ export function GoogleSyncTab() {
                         }
                         className="w-full text-left px-3 py-2 rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] transition-colors"
                       >
-                        <div className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                        <div className="text-ct-body font-semibold text-[var(--ct-text-primary)]">
                           원격 일정 유지하고 해제 (권장)
                         </div>
-                        <div className="text-[12px] text-[var(--ct-text-muted)] mt-0.5">
+                        <div className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                           Google과 Calentask의 기존 일정은 모두 남기고 연동만 중단합니다.
                         </div>
                       </button>
@@ -1008,10 +1008,10 @@ export function GoogleSyncTab() {
                         }
                         className="w-full text-left px-3 py-2 rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-danger-soft)] transition-colors"
                       >
-                        <div className="text-[13px] font-semibold text-[var(--ct-danger)]">
+                        <div className="text-ct-body font-semibold text-[var(--ct-danger)]">
                           구글에 보낸 일정도 함께 삭제
                         </div>
-                        <div className="text-[12px] text-[var(--ct-text-muted)] mt-0.5">
+                        <div className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                           Calentask에서 생성·동기화한 Google 사본을 정리하며 해제합니다.
                         </div>
                       </button>
@@ -1022,10 +1022,10 @@ export function GoogleSyncTab() {
             ) : (
               <SurfaceWell className="flex-1 flex flex-col justify-between gap-4 p-4">
                 <div className="space-y-1">
-                  <div className="text-[14px] font-semibold text-[var(--ct-text-primary)]">
+                  <div className="text-ct-body font-semibold text-[var(--ct-text-primary)]">
                     Google 계정이 연결되지 않았습니다
                   </div>
-                  <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                  <p className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
                     Google 캘린더를 연결하면 PC·모바일·태블릿과 실시간 웹훅으로 일정을 즉시
                     양방향 동기화할 수 있습니다.
                   </p>
@@ -1054,7 +1054,7 @@ export function GoogleSyncTab() {
                 <MacIcon kind="naver" size={38} alt="Naver 캘린더" />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-[15px]">
+                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-ct-panel">
                       Naver 캘린더 (CalDAV)
                     </h4>
                     {!isNaverConnected && naverAvailable && (
@@ -1064,7 +1064,7 @@ export function GoogleSyncTab() {
                       hubState.naverFeatureMode === 'beta' &&
                       naverAvailable && <Badge variant="success">BETA</Badge>}
                   </div>
-                  <p className="text-[12.5px] text-[var(--ct-text-muted)] mt-0.5">
+                  <p className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                     앱 비밀번호 기반 직접 CalDAV 동기화 (10~30분 지연 없음)
                   </p>
                 </div>
@@ -1080,14 +1080,14 @@ export function GoogleSyncTab() {
             </div>
 
             {isHubLoading ? (
-              <div className="flex-1 flex items-center justify-center py-8 text-[var(--ct-text-muted)] text-[12.5px] gap-2">
+              <div className="flex-1 flex items-center justify-center py-8 text-[var(--ct-text-muted)] text-ct-meta gap-2">
                 <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
                 연동 상태 확인 중…
               </div>
             ) : !naverAvailable ? (
-              <SurfaceWell className="flex-1 flex flex-col justify-between gap-3 p-4 text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+              <SurfaceWell className="flex-1 flex flex-col justify-between gap-3 p-4 text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
                 <div>
-                  <p className="font-semibold text-[var(--ct-text-primary)] text-[14px] mb-1">
+                  <p className="font-semibold text-[var(--ct-text-primary)] text-ct-body mb-1">
                     {hubState?.naverFeatureMode === 'beta'
                       ? '네이버 직접 CalDAV 베타 준비 중'
                       : '네이버 직접 CalDAV 순차 오픈 예정'}
@@ -1108,7 +1108,7 @@ export function GoogleSyncTab() {
                         size={15}
                         className="text-[var(--ct-success)] shrink-0"
                       />
-                      <span className="font-semibold text-[var(--ct-text-primary)] text-[14px] min-w-0 truncate">
+                      <span className="font-semibold text-[var(--ct-text-primary)] text-ct-body min-w-0 truncate">
                         네이버 계정: {naverConn.accountDisplay || '연결됨'}
                       </span>
                     </div>
@@ -1117,7 +1117,7 @@ export function GoogleSyncTab() {
                     </Badge>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-[var(--ct-text-secondary)] ct-tnum">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ct-meta text-[var(--ct-text-secondary)] ct-tnum">
                     <span>
                       기본 쓰기:{' '}
                       <strong className="text-[var(--ct-text-primary)]">
@@ -1160,8 +1160,8 @@ export function GoogleSyncTab() {
                         size={16}
                         className="text-[var(--ct-danger)] shrink-0 mt-0.5"
                       />
-                      <div className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
-                        <p className="font-semibold text-[var(--ct-danger)] text-[13.5px]">
+                      <div className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
+                        <p className="font-semibold text-[var(--ct-danger)] text-ct-body">
                           네이버 애플리케이션 비밀번호 재설정이 필요합니다 (401)
                         </p>
                         <p className="mt-1">
@@ -1184,7 +1184,7 @@ export function GoogleSyncTab() {
                 )}
 
                 {naverConn.status === 'paused' && (
-                  <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3 text-[12.5px] text-[var(--ct-warning)] flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3 text-ct-meta text-[var(--ct-warning)] flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 flex-1">
                       <strong>동기화 일시중지:</strong>{' '}
                       {naverConn.lastError || '일시적인 오류로 동기화가 일시중지되었습니다.'}
@@ -1261,10 +1261,10 @@ export function GoogleSyncTab() {
                         }
                         className="w-full text-left px-3 py-2 rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] transition-colors"
                       >
-                        <div className="text-[13px] font-semibold text-[var(--ct-text-primary)]">
+                        <div className="text-ct-body font-semibold text-[var(--ct-text-primary)]">
                           원격 일정 유지하고 해제 (권장)
                         </div>
-                        <div className="text-[12px] text-[var(--ct-text-muted)] mt-0.5">
+                        <div className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                           네이버 캘린더 일정은 그대로 두고 Calentask 연동만 중단합니다.
                         </div>
                       </button>
@@ -1275,10 +1275,10 @@ export function GoogleSyncTab() {
                         }
                         className="w-full text-left px-3 py-2 rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-danger-soft)] transition-colors"
                       >
-                        <div className="text-[13px] font-semibold text-[var(--ct-danger)]">
+                        <div className="text-ct-body font-semibold text-[var(--ct-danger)]">
                           네이버에 보낸 일정도 함께 삭제
                         </div>
-                        <div className="text-[12px] text-[var(--ct-text-muted)] mt-0.5">
+                        <div className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                           Calentask가 네이버로 내보낸 일정 사본을 정리하며 해제합니다.
                         </div>
                       </button>
@@ -1289,10 +1289,10 @@ export function GoogleSyncTab() {
             ) : (
               <SurfaceWell className="flex-1 flex flex-col justify-between gap-4 p-4">
                 <div className="space-y-1">
-                  <div className="text-[14px] font-semibold text-[var(--ct-text-primary)]">
+                  <div className="text-ct-body font-semibold text-[var(--ct-text-primary)]">
                     선택 사항 · 미연동
                   </div>
-                  <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                  <p className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
                     기존 Google 경유 위젯을 그대로 유지할 수 있으며, 네이버 직접 양방향 동기화가
                     필요할 때만 연결하세요.
                   </p>
@@ -1321,7 +1321,7 @@ export function GoogleSyncTab() {
             meta="초기 설정"
           />
           <div className="p-4 space-y-4">
-            <p className="text-[13px] text-[var(--ct-text-secondary)]">
+            <p className="text-ct-body text-[var(--ct-text-secondary)]">
               어떻게 동기화하시겠어요? 한 번만 설정하면 자동으로 동기화됩니다.
             </p>
             <div className="grid md:grid-cols-3 gap-3.5">
@@ -1342,15 +1342,15 @@ export function GoogleSyncTab() {
                     <Zap className="size-4" />
                   </span>
                   <div className="min-w-0">
-                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-[14px] truncate">
+                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-ct-body truncate">
                       간편 동기화 시작
                     </h4>
-                    <p className="text-[12px] text-[var(--ct-accent)] font-semibold">
+                    <p className="text-ct-micro text-[var(--ct-accent)] font-semibold">
                       원클릭 설정
                     </p>
                   </div>
                 </div>
-                <p className="text-[12.5px] text-[var(--ct-text-secondary)] flex-1 leading-relaxed">
+                <p className="text-ct-meta text-[var(--ct-text-secondary)] flex-1 leading-relaxed">
                   구글 캘린더 안에 &ldquo;Calentask&rdquo; 전용 캘린더를 자동으로 만들고 일정을
                   복사합니다.
                 </p>
@@ -1382,15 +1382,15 @@ export function GoogleSyncTab() {
                     <UiIcon name="globe" size={16} />
                   </span>
                   <div className="min-w-0">
-                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-[14px] truncate">
+                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-ct-body truncate">
                       기본 캘린더로 동기화
                     </h4>
-                    <p className="text-[12px] text-[var(--ct-success)] font-semibold">
+                    <p className="text-ct-micro text-[var(--ct-success)] font-semibold">
                       외부 서비스 호환
                     </p>
                   </div>
                 </div>
-                <p className="text-[12.5px] text-[var(--ct-text-secondary)] flex-1 leading-relaxed">
+                <p className="text-ct-meta text-[var(--ct-text-secondary)] flex-1 leading-relaxed">
                   구글의 ‘기본 캘린더’에 직접 일정을 기록합니다. 외부 앱 연동 설정이 가장 적게
                   듭니다.
                 </p>
@@ -1421,15 +1421,15 @@ export function GoogleSyncTab() {
                     <UiIcon name="sliders" size={16} />
                   </span>
                   <div className="min-w-0">
-                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-[14px] truncate">
+                    <h4 className="font-semibold text-[var(--ct-text-primary)] text-ct-body truncate">
                       전문가 고급 설정
                     </h4>
-                    <p className="text-[12px] text-[var(--ct-text-muted)] font-semibold">
+                    <p className="text-ct-micro text-[var(--ct-text-muted)] font-semibold">
                       세부 제어
                     </p>
                   </div>
                 </div>
-                <p className="text-[12.5px] text-[var(--ct-text-secondary)] flex-1 leading-relaxed">
+                <p className="text-ct-meta text-[var(--ct-text-secondary)] flex-1 leading-relaxed">
                   동기화 방향, 충돌 해결 전략, 다중 캘린더 라우팅을 세밀하게 제어합니다.
                 </p>
                 <Button
@@ -1462,7 +1462,7 @@ export function GoogleSyncTab() {
           }
         />
         <div className="p-4 space-y-4">
-          <p className="text-[13px] text-[var(--ct-text-secondary)]">
+          <p className="text-ct-body text-[var(--ct-text-secondary)]">
             {effectiveSyncMode === 'naver_direct'
               ? 'Calentask와 직접 연동된 네이버 캘린더를 모든 디바이스 위젯에서 확인하세요.'
               : '네이버 캘린더 위젯을 통해 모든 디바이스 홈 화면에서 일정을 확인하세요.'}
@@ -1520,15 +1520,15 @@ export function GoogleSyncTab() {
                       {card.chip}
                     </Badge>
                   </div>
-                  <h4 className="font-semibold text-[14.5px] text-[var(--ct-text-primary)]">
+                  <h4 className="font-semibold text-ct-panel text-[var(--ct-text-primary)]">
                     {card.title}
                   </h4>
-                  <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                  <p className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
                     {card.desc}
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--ct-border-hairline)] text-[12.5px] font-semibold text-[var(--ct-accent)]">
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--ct-border-hairline)] text-ct-control font-semibold text-[var(--ct-accent)]">
                   <span className="whitespace-nowrap">연동 가이드 보기</span>
                   <UiIcon
                     name="chevronRight"
@@ -1641,7 +1641,7 @@ export function GoogleSyncTab() {
               onCheckedChange={(v) => setMirrorGateChecked(Boolean(v))}
               className="mt-0.5"
             />
-            <span className="text-[13px] font-semibold text-[var(--ct-text-primary)] leading-snug">
+            <span className="text-ct-body font-semibold text-[var(--ct-text-primary)] leading-snug">
               네이버 캘린더에서 Google 구독을 해제했거나 원래 연결하지 않았습니다
             </span>
           </label>
@@ -1690,7 +1690,7 @@ export function GoogleSyncTab() {
             </TabsList>
 
             <TabsContent value="display" className="mt-3 space-y-3">
-              <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+              <p className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
                 Google과 Naver를 함께 연결했거나 예전에 네이버 앱에 Google 계정을 추가한 적이
                 있다면, 데이터 삭제 없이 아래 안내대로 Google 구독만 해제하면 즉시 1개씩만
                 보입니다.
@@ -1713,7 +1713,7 @@ export function GoogleSyncTab() {
             </TabsContent>
 
             <TabsContent value="data" className="mt-3 space-y-3">
-              <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3.5 text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed space-y-1">
+              <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3.5 text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed space-y-1">
                 <p className="font-semibold text-[var(--ct-warning)]">Google 중복 사본 정리</p>
                 <p>
                   구글 캘린더에 동일한 Calentask 일정 사본이 여러 개 남아 있을 때 한 번에 20건
@@ -1737,11 +1737,11 @@ export function GoogleSyncTab() {
                 )}
               </Button>
               {reconcileResultText && (
-                <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-success-soft)] border border-[var(--ct-border-hairline)] p-3 text-[12.5px] text-[var(--ct-success)] font-semibold">
+                <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-success-soft)] border border-[var(--ct-border-hairline)] p-3 text-ct-meta text-[var(--ct-success)] font-semibold">
                   {reconcileResultText}
                 </div>
               )}
-              <SurfaceWell className="p-3.5 text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+              <SurfaceWell className="p-3.5 text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
                 <p className="font-semibold text-[var(--ct-text-primary)] mb-1">
                   Naver / 교차 중복 안내
                 </p>
@@ -2123,19 +2123,19 @@ function NaverConnectionWizardDialog({
           {step === 1 && (
             <div className="space-y-3">
               <SurfaceWell className="p-4 space-y-3">
-                <h4 className="font-semibold text-[14px] text-[var(--ct-text-primary)]">
+                <h4 className="font-semibold text-ct-body text-[var(--ct-text-primary)]">
                   네이버 애플리케이션 비밀번호 발급 방법 (약 1분)
                 </h4>
-                <ol className="space-y-2.5 text-[13px] text-[var(--ct-text-secondary)]">
+                <ol className="space-y-2.5 text-ct-body text-[var(--ct-text-secondary)]">
                   <li className="flex items-start gap-2.5">
-                    <span className="size-5 rounded-full bg-[var(--ct-success)] text-[var(--ct-accent-fg)] font-bold text-[11.5px] flex items-center justify-center shrink-0 mt-0.5 ct-tnum">
+                    <span className="size-6 rounded-full bg-[var(--ct-success)] text-[var(--ct-accent-fg)] font-bold text-ct-micro flex items-center justify-center shrink-0 mt-0.5 ct-tnum">
                       1
                     </span>
                     <div>
                       <strong className="text-[var(--ct-text-primary)]">
                         네이버 보안설정 열기
                       </strong>
-                      <p className="text-[12.5px] text-[var(--ct-text-muted)] mt-0.5">
+                      <p className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                         네이버 로그인 → 내 정보(프로필) →{' '}
                         <strong className="text-[var(--ct-text-primary)]">보안설정</strong>으로
                         이동합니다.
@@ -2143,14 +2143,14 @@ function NaverConnectionWizardDialog({
                     </div>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="size-5 rounded-full bg-[var(--ct-success)] text-[var(--ct-accent-fg)] font-bold text-[11.5px] flex items-center justify-center shrink-0 mt-0.5 ct-tnum">
+                    <span className="size-6 rounded-full bg-[var(--ct-success)] text-[var(--ct-accent-fg)] font-bold text-ct-micro flex items-center justify-center shrink-0 mt-0.5 ct-tnum">
                       2
                     </span>
                     <div>
                       <strong className="text-[var(--ct-text-primary)]">
                         2단계 인증 사용 확인
                       </strong>
-                      <p className="text-[12.5px] text-[var(--ct-text-muted)] mt-0.5">
+                      <p className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                         애플리케이션 비밀번호는{' '}
                         <strong className="text-[var(--ct-text-primary)]">
                           2단계 인증이 켜져 있어야
@@ -2160,14 +2160,14 @@ function NaverConnectionWizardDialog({
                     </div>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="size-5 rounded-full bg-[var(--ct-success)] text-[var(--ct-accent-fg)] font-bold text-[11.5px] flex items-center justify-center shrink-0 mt-0.5 ct-tnum">
+                    <span className="size-6 rounded-full bg-[var(--ct-success)] text-[var(--ct-accent-fg)] font-bold text-ct-micro flex items-center justify-center shrink-0 mt-0.5 ct-tnum">
                       3
                     </span>
                     <div>
                       <strong className="text-[var(--ct-text-primary)]">
                         애플리케이션 비밀번호 생성
                       </strong>
-                      <p className="text-[12.5px] text-[var(--ct-text-muted)] mt-0.5">
+                      <p className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                         종류는 &lsquo;기타&rsquo; 또는 Calentask용으로 선택하고, 생성된 12자리
                         비밀번호를 복사하세요.
                       </p>
@@ -2178,13 +2178,13 @@ function NaverConnectionWizardDialog({
                   href="https://nid.naver.com/user2/help/myInfo?menu=security"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--ct-success)] underline"
+                  className="inline-flex items-center gap-1 text-ct-control-sm font-semibold text-[var(--ct-success)] underline"
                 >
                   네이버 보안설정 바로가기
                   <UiIcon name="externalLink" size={12} />
                 </a>
               </SurfaceWell>
-              <p className="text-[12px] text-[var(--ct-text-muted)] px-1">
+              <p className="text-ct-meta text-[var(--ct-text-muted)] px-1">
                 입력하신 앱 비밀번호는 서버에서 AES-256-GCM으로 암호화해 저장하며, CalDAV 캘린더
                 동기화 외 용도로는 사용하지 않습니다.
               </p>
@@ -2194,14 +2194,14 @@ function NaverConnectionWizardDialog({
           {step === 2 && (
             <div className="space-y-4">
               {!isOnline && (
-                <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12.5px] text-[var(--ct-danger)] flex items-center gap-2 font-semibold">
+                <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-ct-meta text-[var(--ct-danger)] flex items-center gap-2 font-semibold">
                   <WifiOff className="size-4 shrink-0" />
                   인터넷 연결이 끊어져 있습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                <label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                   네이버 아이디
                 </label>
                 <Input
@@ -2217,7 +2217,7 @@ function NaverConnectionWizardDialog({
                   disabled={isTesting}
                 />
                 {idValidation.hadDomain && (
-                  <p className="text-[12px] text-[var(--ct-warning)] font-medium">
+                  <p className="text-ct-meta text-[var(--ct-warning)] font-medium">
                     @naver.com 없이 아이디({idValidation.cleaned})만 입력합니다. 자동으로
                     제거됩니다.
                   </p>
@@ -2225,7 +2225,7 @@ function NaverConnectionWizardDialog({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+                <label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                   애플리케이션 비밀번호
                 </label>
                 <Input
@@ -2238,14 +2238,14 @@ function NaverConnectionWizardDialog({
                   data-1p-ignore="true"
                   disabled={isTesting}
                 />
-                <p className="text-[12px] text-[var(--ct-text-muted)]">
+                <p className="text-ct-meta text-[var(--ct-text-muted)]">
                   공백이나 하이픈(-)이 있어도 자동으로 정리되며, 일반 네이버 로그인 비밀번호가
                   아닙니다.
                 </p>
               </div>
 
               {testError && (
-                <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12.5px] text-[var(--ct-danger)] space-y-1.5">
+                <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-ct-meta text-[var(--ct-danger)] space-y-1.5">
                   <div className="font-semibold flex items-start gap-1.5">
                     <UiIcon name="alert" size={14} className="shrink-0 mt-0.5" />
                     <span>
@@ -2272,13 +2272,13 @@ function NaverConnectionWizardDialog({
                 <button
                   type="button"
                   onClick={() => setShowInlineGuide((v) => !v)}
-                  className="text-[12.5px] font-semibold text-[var(--ct-success)] hover:underline flex items-center gap-1"
+                  className="text-ct-control-sm font-semibold text-[var(--ct-success)] hover:underline flex items-center gap-1"
                 >
                   <UiIcon name="help" size={13} />
                   앱 비밀번호 발급 방법이 헷갈리나요? {showInlineGuide ? '닫기' : '보기'}
                 </button>
                 {showInlineGuide && (
-                  <SurfaceWell className="mt-2 p-3 text-[12.5px] text-[var(--ct-text-secondary)] space-y-1">
+                  <SurfaceWell className="mt-2 p-3 text-ct-meta text-[var(--ct-text-secondary)] space-y-1">
                     <p>1. 네이버 보안설정 → 2단계 인증 활성화 확인</p>
                     <p>2. &lsquo;애플리케이션 비밀번호 관리&rsquo;에서 종류 선택 후 12자리 생성</p>
                     <p>3. 방금 발급된 비밀번호를 복사해 위 칸에 그대로 붙여넣기</p>
@@ -2293,10 +2293,10 @@ function NaverConnectionWizardDialog({
               {calendars.length === 0 ? (
                 <div className="rounded-[var(--ct-radius-panel)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-5 text-center space-y-3">
                   <UiIcon name="alert" size={24} className="text-[var(--ct-warning)] mx-auto" />
-                  <p className="text-[14px] font-semibold text-[var(--ct-text-primary)]">
+                  <p className="text-ct-body font-semibold text-[var(--ct-text-primary)]">
                     연동할 수 있는 네이버 일정 캘린더를 찾지 못했습니다.
                   </p>
-                  <p className="text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+                  <p className="text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
                     네이버 캘린더(calendar.naver.com)에 한 번 접속해 기본 캘린더를 만든 뒤 [다시
                     불러오기]를 눌러 주세요.
                   </p>
@@ -2315,13 +2315,13 @@ function NaverConnectionWizardDialog({
               ) : (
                 <>
                   {writableCalendars.length === 0 && (
-                    <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3 text-[12.5px] text-[var(--ct-warning)] font-semibold">
+                    <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3 text-ct-meta text-[var(--ct-warning)] font-semibold">
                       쓰기 가능한 캘린더가 없어 &lsquo;가져오기 전용(IMPORT_ONLY)&rsquo;으로
                       연결됩니다.
                     </div>
                   )}
 
-                  <div className="text-[12.5px] text-[var(--ct-text-secondary)]">
+                  <div className="text-ct-body text-[var(--ct-text-secondary)]">
                     <strong className="text-[var(--ct-text-primary)]">{maskedAccount}</strong>{' '}
                     계정에서 찾은 캘린더입니다. 동기화할 캘린더와 기본 쓰기 캘린더를 고르세요.
                   </div>
@@ -2349,7 +2349,7 @@ function NaverConnectionWizardDialog({
                                   backgroundColor: normalizeCategoryColor(cal.color || '#2e8b6e'),
                                 }}
                               />
-                              <span className="font-semibold text-[13.5px] text-[var(--ct-text-primary)] truncate">
+                              <span className="font-semibold text-ct-body text-[var(--ct-text-primary)] truncate">
                                 {cal.displayName}
                               </span>
                               {cal.isPrimary && <Badge variant="success">기본</Badge>}
@@ -2362,7 +2362,7 @@ function NaverConnectionWizardDialog({
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                              <label className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] cursor-pointer whitespace-nowrap shrink-0">
+                              <label className="inline-flex items-center gap-1.5 text-ct-control-sm font-medium text-[var(--ct-text-primary)] cursor-pointer whitespace-nowrap shrink-0">
                                 <Checkbox
                                   checked={included}
                                   onCheckedChange={(checked) => {
@@ -2395,7 +2395,7 @@ function NaverConnectionWizardDialog({
                                   }))
                                 }}
                                 className={cn(
-                                  'inline-flex items-center gap-1 text-[12px] font-semibold px-2.5 py-1 rounded-[var(--ct-radius-control)] border transition-colors whitespace-nowrap shrink-0',
+                                  'inline-flex items-center gap-1 text-ct-control-sm font-semibold px-2.5 py-1 rounded-[var(--ct-radius-control)] border transition-colors whitespace-nowrap shrink-0',
                                   !cal.isWritable
                                     ? 'opacity-40 cursor-not-allowed border-[var(--ct-border-hairline)] text-[var(--ct-text-muted)]'
                                     : isDefault
@@ -2410,7 +2410,7 @@ function NaverConnectionWizardDialog({
                           </div>
 
                           {cal.mirrorSuspect && (
-                            <div className="rounded-[var(--ct-radius-control)] bg-[var(--ct-warning-soft)] border border-[var(--ct-border-hairline)] px-2.5 py-1.5 text-[12px] text-[var(--ct-warning)] flex items-center gap-1.5">
+                            <div className="rounded-[var(--ct-radius-control)] bg-[var(--ct-warning-soft)] border border-[var(--ct-border-hairline)] px-2.5 py-1.5 text-ct-meta text-[var(--ct-warning)] flex items-center gap-1.5">
                               <UiIcon name="alert" size={12} className="shrink-0" />
                               <span>
                                 외부(Google 등) 구독 캘린더로 보입니다. 중복 방지를 위해 기본값은
@@ -2430,11 +2430,11 @@ function NaverConnectionWizardDialog({
           {step === 4 && (
             <div className="space-y-4">
               <SurfaceWell className="p-3.5 space-y-1.5">
-                <div className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                <div className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
                   초기 동기화 대상 요약
                 </div>
                 {previewFailed || !localPreview ? (
-                  <div className="text-[12.5px] text-[var(--ct-text-secondary)] flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-ct-meta text-[var(--ct-text-secondary)] flex flex-wrap items-center justify-between gap-2">
                     <span>
                       일정 건수 미리보기를 불러오지 못했습니다. 동기화는 바로 시작할 수 있습니다.
                     </span>
@@ -2450,7 +2450,7 @@ function NaverConnectionWizardDialog({
                     </Button>
                   </div>
                 ) : (
-                  <div className="text-[12.5px] text-[var(--ct-text-secondary)] space-y-1">
+                  <div className="text-ct-meta text-[var(--ct-text-secondary)] space-y-1">
                     <p className="ct-tnum">
                       • Calentask 일정 내보내기 예상:{' '}
                       <strong className="text-[var(--ct-text-primary)]">
@@ -2461,7 +2461,7 @@ function NaverConnectionWizardDialog({
                             : `${localPreview.allCount}건 (전체 기간)`}
                       </strong>
                     </p>
-                    <p className="text-[12px] text-[var(--ct-text-muted)]">
+                    <p className="text-ct-meta text-[var(--ct-text-muted)]">
                       동일한 제목·시작·종료 시각을 가진 기존 네이버 일정은 새로 복제하지 않고
                       자동으로 연결만 합니다.
                     </p>
@@ -2470,7 +2470,7 @@ function NaverConnectionWizardDialog({
               </SurfaceWell>
 
               <div className="space-y-1.5">
-                <label className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                <label className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
                   네이버 → Calentask 초기 가져오기 범위
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -2486,7 +2486,7 @@ function NaverConnectionWizardDialog({
                       type="button"
                       onClick={() => setImportPolicy(val)}
                       className={cn(
-                        'px-2.5 py-2 rounded-[var(--ct-radius-control)] border text-[12px] font-semibold transition-colors whitespace-nowrap shrink-0',
+                        'px-2.5 py-2 rounded-[var(--ct-radius-control)] border text-ct-control-sm font-semibold transition-colors whitespace-nowrap shrink-0',
                         importPolicy === val
                           ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
                           : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
@@ -2499,11 +2499,11 @@ function NaverConnectionWizardDialog({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                <label className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
                   Calentask → 네이버 초기 내보내기 범위
                 </label>
                 {writableCalendars.length === 0 ? (
-                  <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-warning-soft)] border border-[var(--ct-border-hairline)] p-3 text-[12.5px] text-[var(--ct-warning)]">
+                  <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-warning-soft)] border border-[var(--ct-border-hairline)] p-3 text-ct-meta text-[var(--ct-warning)]">
                     쓰기 가능한 네이버 캘린더가 없어 내보내기는 비활성화(안 함)됩니다.
                   </div>
                 ) : (
@@ -2520,7 +2520,7 @@ function NaverConnectionWizardDialog({
                         type="button"
                         onClick={() => setExportPolicy(val)}
                         className={cn(
-                          'px-2.5 py-2 rounded-[var(--ct-radius-control)] border text-[12px] font-semibold transition-colors whitespace-nowrap shrink-0',
+                          'px-2.5 py-2 rounded-[var(--ct-radius-control)] border text-ct-control-sm font-semibold transition-colors whitespace-nowrap shrink-0',
                           exportPolicy === val
                             ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
                             : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
@@ -2537,8 +2537,8 @@ function NaverConnectionWizardDialog({
 
           {step === 5 && (
             <div className="space-y-3.5">
-              <SurfaceWell className="p-4 space-y-2 text-[13px] text-[var(--ct-text-secondary)]">
-                <div className="font-semibold text-[var(--ct-success)] flex items-center gap-1.5 text-[14px]">
+              <SurfaceWell className="p-4 space-y-2 text-ct-body text-[var(--ct-text-secondary)]">
+                <div className="font-semibold text-[var(--ct-success)] flex items-center gap-1.5 text-ct-panel">
                   <UiIcon name="checkCircle" size={16} />
                   연결 준비가 끝났습니다
                 </div>
@@ -2578,7 +2578,7 @@ function NaverConnectionWizardDialog({
                 </p>
               </SurfaceWell>
               {isGoogleActive && (
-                <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3 text-[12.5px] text-[var(--ct-warning)] leading-relaxed">
+                <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3 text-ct-meta text-[var(--ct-warning)] leading-relaxed">
                   Google 캘린더와 함께 연결되므로, 첫 동기화가 끝나면{' '}
                   <strong>네이버 앱 내 Google 구독 해제 확인</strong> 창이 자동으로 열립니다.
                 </div>
@@ -2787,7 +2787,7 @@ function NaverPasswordResetDialog({
 
         {accountSwitchConfirm ? (
           <div className="space-y-3 py-1">
-            <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3.5 text-[13px] text-[var(--ct-text-secondary)] space-y-1.5 leading-relaxed">
+            <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-warning-soft)] p-3.5 text-ct-body text-[var(--ct-text-secondary)] space-y-1.5 leading-relaxed">
               <p className="font-semibold text-[var(--ct-warning)] flex items-center gap-1.5">
                 <UiIcon name="alert" size={15} className="shrink-0" />
                 네이버 계정이 변경됩니다 ({accountSwitchConfirm.currentAccount || maskedAccount} →{' '}
@@ -2820,14 +2820,14 @@ function NaverPasswordResetDialog({
           </div>
         ) : (
           <div className="space-y-4 py-1">
-            <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-success-soft)] border border-[var(--ct-border-hairline)] p-3 text-[12.5px] text-[var(--ct-text-secondary)] leading-relaxed">
+            <div className="rounded-[var(--ct-radius-card)] bg-[var(--ct-success-soft)] border border-[var(--ct-border-hairline)] p-3 text-ct-meta text-[var(--ct-text-secondary)] leading-relaxed">
               기존 캘린더 선택·카테고리 매핑·대기 중인 동기화{' '}
               <strong className="text-[var(--ct-text-primary)] ct-tnum">{pendingCount}건</strong>은
               모두 보존되며, 앱 비밀번호만 안전하게 교체됩니다.
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+              <label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                 새 애플리케이션 비밀번호
               </label>
               <Input
@@ -2842,7 +2842,7 @@ function NaverPasswordResetDialog({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+              <label className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
                 네이버 아이디 (변경할 때만 입력)
               </label>
               <Input
@@ -2855,7 +2855,7 @@ function NaverPasswordResetDialog({
             </div>
 
             {errorMsg && (
-              <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-[12.5px] text-[var(--ct-danger)] font-semibold">
+              <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-danger-soft)] p-3 text-ct-meta text-[var(--ct-danger)] font-semibold">
                 {errorMsg}
               </div>
             )}

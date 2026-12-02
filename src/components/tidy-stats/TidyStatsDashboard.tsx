@@ -17,7 +17,7 @@ const time = (value: string | null | undefined) => value && Number.isFinite(Date
   ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '관측 기록 없음';
 const day = (value: string) => new Date(value).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' });
 const shortDay = (value: string) => { const [, m, d] = String(value).split('-'); return `${Number(m)}/${Number(d)}`; };
-const chartTick = { fontSize: 12, fill: 'var(--ts-muted)' };
+const chartTick = { fontSize: 13, fill: 'var(--ts-muted)' };
 const tabs = [['overview', '전체 요약'], ['tools', '도구별 사용'], ['versions', '버전별 현황'], ['quality', '수집 점검']] as const;
 const versionColors = [
   'var(--ct-cat-cobalt)',

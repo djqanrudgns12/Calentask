@@ -114,7 +114,7 @@ const REMINDER_LABEL_MAP: Record<string, string> = Object.fromEntries(
 type Attachment = { id: string; type: 'link' | 'image' | 'file'; url: string; name: string }
 
 const FIELD_LABEL =
-  'text-[12.5px] font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5 whitespace-nowrap shrink-0'
+  'text-ct-control font-semibold text-[var(--ct-text-secondary)] flex items-center gap-1.5 whitespace-nowrap shrink-0'
 
 export function AddEventDialog({ children }: { children?: React.ReactNode }) {
   const isAddEventOpen = useCalendarStore((s) => s.isAddEventOpen)
@@ -570,11 +570,11 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
 
         <DialogContent
           ref={dialogRef}
-          className="w-[95vw] sm:max-w-[460px] p-0 gap-0 overflow-hidden flex flex-col max-h-[90dvh] bg-[var(--ct-bg-canvas)]"
+          className="w-[95vw] sm:max-w-[480px] p-0 gap-0 overflow-hidden flex flex-col max-h-[90dvh] bg-[var(--ct-bg-canvas)]"
         >
           {/* 헤더 */}
           <DialogHeader className="flex-shrink-0 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-5 py-3.5 flex flex-row items-center justify-center relative">
-            <DialogTitle className="font-display text-[15.5px] font-bold text-[var(--ct-text-primary)] tracking-[-0.015em]">
+            <DialogTitle className="font-display text-ct-toolbar font-bold text-[var(--ct-text-primary)] tracking-[-0.015em]">
               {editingEvent ? '일정 수정' : '새 일정 추가'}
             </DialogTitle>
             <DialogDescription className="sr-only">일정 추가 다이얼로그</DialogDescription>
@@ -587,7 +587,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
             className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3 bg-[var(--ct-bg-canvas)] hide-scrollbar"
           >
             {editingEvent?.isReadOnly && editingEvent.calendar_source !== 'academic' && (
-              <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3.5 py-2.5 text-[12px] text-[var(--ct-warning)]">
+              <div className="flex items-start gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-3.5 py-2.5 text-ct-meta text-[var(--ct-warning)]">
                 <UiIcon name="lock" size={14} className="mt-0.5 shrink-0" />
                 <span>
                   읽기 전용 외부 캘린더 일정입니다. 수정·삭제는 Calentask에만 반영되며 원격 변경 시 덮어쓰일 수 있습니다.
@@ -626,8 +626,8 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
 
                 return (
                   <SurfaceWell className="px-4 py-3.5 space-y-2.5">
-                    <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--ct-warning)]">
-                      <UiIcon name="refresh" size={13.5} />
+                    <span className="flex items-center gap-1.5 text-ct-control font-semibold text-[var(--ct-warning)]">
+                      <UiIcon name="refresh" size={14} />
                       반복 일정 수정 옵션
                     </span>
                     <div className="flex flex-col gap-1.5">
@@ -676,10 +676,10 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                               className="mt-0.5 accent-[var(--ct-accent)]"
                             />
                             <div className="flex flex-col min-w-0">
-                              <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)]">
+                              <span className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
                                 {opt.label}
                               </span>
-                              <span className="text-[11px] text-[var(--ct-text-muted)] mt-0.5">
+                              <span className="text-ct-meta text-[var(--ct-text-muted)] mt-0.5">
                                 {opt.desc}
                               </span>
                             </div>
@@ -699,20 +699,20 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="일정 제목"
                 required
-                className="w-full bg-transparent text-[15.5px] font-semibold text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:outline-none"
+                className="w-full bg-transparent text-ct-panel font-semibold text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:outline-none"
               />
             </SurfaceWell>
 
             {/* 장소 (Phase 3 스키마 배포 또는 기존 장소 보유 시) */}
             {(hubState?.locationSupported || Boolean(editingEvent?.location)) && (
               <SurfaceWell className="px-4 py-1 flex items-center gap-2.5 focus-within:border-[var(--ct-accent)] focus-within:ring-2 focus-within:ring-[var(--ct-accent-soft)] transition-shadow">
-                <UiIcon name="mapPin" size={14} className="text-[var(--ct-text-muted)] shrink-0" />
+                <UiIcon name="mapPin" size={15} className="text-[var(--ct-text-muted)] shrink-0" />
                 <input
                   id="location"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="장소 (예: 강남역, 회의실 B)"
-                  className="w-full min-h-[44px] bg-transparent text-[13.5px] font-medium text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:outline-none"
+                  className="w-full min-h-[44px] bg-transparent text-ct-body font-medium text-[var(--ct-text-primary)] placeholder:text-[var(--ct-text-muted)] focus:outline-none"
                 />
               </SurfaceWell>
             )}
@@ -722,7 +722,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
               {/* 종일 */}
               <div className="flex items-center justify-between py-2.5">
                 <span className={FIELD_LABEL}>
-                  <UiIcon name="clock" size={14} className="text-[var(--ct-text-muted)]" />
+                  <UiIcon name="clock" size={15} className="text-[var(--ct-text-muted)]" />
                   종일
                 </span>
                 <Switch checked={isAllDay} onCheckedChange={setIsAllDay} aria-label="종일" />
@@ -737,15 +737,15 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
                     required
-                    className="h-8 w-[122px] sm:w-[132px] shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-[12.5px] font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
+                    className="h-8 w-[132px] sm:w-[144px] shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-ct-control-sm font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
                   />
                   {!isAllDay && (
-                    <div className="w-[96px] sm:w-[106px] shrink-0">
+                    <div className="w-[104px] sm:w-[114px] shrink-0">
                       <TimeSelect
                         value={startTime}
                         onChange={handleStartTimeChange}
                         required
-                        className="!h-8 !text-[12.5px]"
+                        className="!h-8 !text-ct-control-sm"
                       />
                     </div>
                   )}
@@ -761,15 +761,15 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
                     required
-                    className="h-8 w-[122px] sm:w-[132px] shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-[12.5px] font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
+                    className="h-8 w-[132px] sm:w-[144px] shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-ct-control-sm font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
                   />
                   {!isAllDay && (
-                    <div className="w-[96px] sm:w-[106px] shrink-0">
+                    <div className="w-[104px] sm:w-[114px] shrink-0">
                       <TimeSelect
                         value={endTime}
                         onChange={setEndTime}
                         required
-                        className="!h-8 !text-[12.5px]"
+                        className="!h-8 !text-ct-control-sm"
                       />
                     </div>
                   )}
@@ -780,7 +780,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
               <div className="py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className={FIELD_LABEL}>
-                    <UiIcon name="refresh" size={14} className="text-[var(--ct-text-muted)]" />
+                    <UiIcon name="refresh" size={15} className="text-[var(--ct-text-muted)]" />
                     반복
                   </span>
                   <Popover open={isRecurrenceOpen} onOpenChange={setIsRecurrenceOpen}>
@@ -788,7 +788,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                       render={
                         <button
                           type="button"
-                          className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex h-8 max-w-[230px] items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-ct-control-sm font-medium text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)] transition-colors whitespace-nowrap shrink-0"
                         />
                       }
                     >
@@ -807,11 +807,11 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                       </span>
                       <UiIcon
                         name="chevronDown"
-                        size={13}
+                        size={13.5}
                         className="text-[var(--ct-text-muted)] shrink-0"
                       />
                     </PopoverTrigger>
-                    <PopoverContent align="end" className="w-56 p-1 z-[110]">
+                    <PopoverContent align="end" className="w-60 p-1 z-[110]">
                       {originalRawRRule && !isSimpleRRule(originalRawRRule) && (
                         <button
                           type="button"
@@ -819,7 +819,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                             setRecurrence('KEEP_ORIGINAL')
                             setIsRecurrenceOpen(false)
                           }}
-                          className={`w-full text-left px-2.5 py-1.5 text-[12px] font-medium rounded-[var(--ct-radius-control)] transition-colors ${
+                          className={`w-full text-left px-2.5 py-1.5 text-ct-control-sm font-medium rounded-[var(--ct-radius-control)] transition-colors ${
                             recurrence === 'KEEP_ORIGINAL'
                               ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
                               : 'hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)]'
@@ -836,7 +836,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                             setRecurrence(r)
                             setIsRecurrenceOpen(false)
                           }}
-                          className={`w-full text-left px-2.5 py-1.5 text-[12.5px] font-medium rounded-[var(--ct-radius-control)] transition-colors ${
+                          className={`w-full text-left px-2.5 py-1.5 text-ct-control font-medium rounded-[var(--ct-radius-control)] transition-colors ${
                             recurrence === r
                               ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
                               : 'hover:bg-[var(--ct-bg-hover)] text-[var(--ct-text-primary)]'
@@ -859,8 +859,8 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                 {originalRawRRule &&
                   !isSimpleRRule(originalRawRRule) &&
                   recurrence !== 'KEEP_ORIGINAL' && (
-                    <div className="mt-2 flex items-start gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-2.5 py-2 text-[11px] text-[var(--ct-warning)]">
-                      <UiIcon name="alert" size={13.5} className="shrink-0 mt-0.5" />
+                    <div className="mt-2 flex items-start gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-warning)]/25 bg-[var(--ct-warning-soft)] px-2.5 py-2 text-ct-meta text-[var(--ct-warning)]">
+                      <UiIcon name="alert" size={14} className="shrink-0 mt-0.5" />
                       <span>
                         외부 복합 반복 규칙({describeRRuleKo(originalRawRRule)})이 단순 반복 설정으로 대체됩니다.
                       </span>
@@ -880,7 +880,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                           key={m}
                           type="button"
                           onClick={() => applyQuickDuration(m)}
-                          className={`rounded-[5px] px-2.5 py-1 text-[11.5px] font-semibold ct-tnum whitespace-nowrap shrink-0 transition-colors ${
+                          className={`rounded-[5px] px-2.5 py-1 text-ct-micro font-semibold ct-tnum whitespace-nowrap shrink-0 transition-colors ${
                             active
                               ? 'bg-[var(--ct-bg-canvas)] text-[var(--ct-accent)] shadow-[var(--ct-shadow-xs)]'
                               : 'text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]'
@@ -898,7 +898,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
               <div className="flex items-center justify-between gap-2 py-2.5">
                 <div className="flex flex-col min-w-0">
                   <span className={FIELD_LABEL}>
-                    <UiIcon name="bell" size={14} className="text-[var(--ct-text-muted)]" />
+                    <UiIcon name="bell" size={15} className="text-[var(--ct-text-muted)]" />
                     알림
                   </span>
                   {editingEvent &&
@@ -906,7 +906,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                     Array.isArray(preservedReminders) &&
                     (preservedReminders.length > 1 ||
                       preservedReminders.some((r) => r.method && r.method !== 'popup')) && (
-                      <span className="text-[11px] text-[var(--ct-accent)] font-medium mt-0.5">
+                      <span className="text-ct-micro text-[var(--ct-accent)] font-medium mt-0.5">
                         기존 {preservedReminders.length}개(원격/이메일 포함) 알림 보존됨
                       </span>
                     )}
@@ -919,7 +919,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                     else setReminderMinutes(Number(value))
                   }}
                 >
-                  <SelectTrigger size="sm" className="w-[120px] ct-tnum">
+                  <SelectTrigger size="sm" className="w-[126px] ct-tnum">
                     <SelectValue>
                       {(val) =>
                         REMINDER_LABEL_MAP[val as string] ??
@@ -948,7 +948,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
             <SurfaceWell className="px-4 py-3.5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className={FIELD_LABEL}>
-                  <UiIcon name="tag" size={14} className="text-[var(--ct-text-muted)]" />
+                  <UiIcon name="tag" size={15} className="text-[var(--ct-text-muted)]" />
                   카테고리
                 </span>
                 <Popover open={isTemplateOpen} onOpenChange={setIsTemplateOpen}>
@@ -962,18 +962,18 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                       />
                     }
                   >
-                    <UiIcon name="sparkles" size={12.5} />
+                    <UiIcon name="sparkles" size={13} />
                     템플릿
                   </PopoverTrigger>
-                  <PopoverContent align="end" className="w-56 p-1.5 z-[110]">
+                  <PopoverContent align="end" className="w-60 p-1.5 z-[110]">
                     <PopoverHeader className="px-2.5 py-1.5 mb-1 border-b border-[var(--ct-border-hairline)]">
-                      <PopoverTitle className="text-[12px] font-semibold text-[var(--ct-text-muted)]">
+                      <PopoverTitle className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">
                         템플릿 목록
                       </PopoverTitle>
                     </PopoverHeader>
                     <div className="max-h-[200px] overflow-y-auto space-y-0.5">
                       {templates.length === 0 ? (
-                        <div className="py-4 text-center text-[12px] text-[var(--ct-text-muted)]">
+                        <div className="py-4 text-center text-ct-meta text-[var(--ct-text-muted)]">
                           등록된 템플릿이 없습니다.
                         </div>
                       ) : (
@@ -988,7 +988,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                               className="size-2.5 rounded-full shrink-0"
                               style={{ backgroundColor: normalizeCategoryColor(t.hex_color) }}
                             />
-                            <span className="text-[12.5px] font-medium text-[var(--ct-text-primary)] truncate">
+                            <span className="text-ct-control font-medium text-[var(--ct-text-primary)] truncate">
                               {t.title}
                             </span>
                           </button>
@@ -1009,7 +1009,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                         type="button"
                         onClick={() => toggleCategory(cat.id)}
                         style={sel ? getCategoryTintVars(safeColor, 'var(--ct-bg-canvas)', 12) : undefined}
-                        className={`inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-3 text-ct-control-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
                           sel
                             ? 'border-[var(--item-border-soft)] bg-[var(--item-bg-soft)] text-[var(--ct-text-primary)] font-semibold'
                             : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
@@ -1023,7 +1023,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                         {sel && (
                           <UiIcon
                             name="close"
-                            size={11}
+                            size={12}
                             className="text-[var(--ct-text-muted)] shrink-0"
                           />
                         )}
@@ -1065,7 +1065,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                         if (e.key === 'Enter') handleAddCategorySubmit(e)
                         if (e.key === 'Escape') setIsAddingCategory(false)
                       }}
-                      className="w-28 h-7 text-[12px] px-2.5"
+                      className="w-32 h-8 text-ct-control-sm px-2.5"
                       placeholder="이름..."
                     />
                     <Button
@@ -1073,7 +1073,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                       variant="accent"
                       size="xs"
                       onClick={handleAddCategorySubmit}
-                      className="h-7 whitespace-nowrap shrink-0"
+                      className="h-8 whitespace-nowrap shrink-0"
                     >
                       추가
                     </Button>
@@ -1084,16 +1084,16 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                       onClick={() => setIsAddingCategory(false)}
                       aria-label="카테고리 추가 취소"
                     >
-                      <UiIcon name="close" size={12} />
+                      <UiIcon name="close" size={13} />
                     </Button>
                   </div>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setIsAddingCategory(true)}
-                    className="inline-flex h-7 items-center gap-1 rounded-[var(--ct-radius-pill)] border border-dashed border-[var(--ct-border-strong)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12px] font-medium text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 transition-colors"
+                    className="inline-flex h-8 items-center gap-1 rounded-[var(--ct-radius-pill)] border border-dashed border-[var(--ct-border-strong)] bg-[var(--ct-bg-canvas)] px-3 text-ct-control-sm font-medium text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] whitespace-nowrap shrink-0 transition-colors"
                   >
-                    <UiIcon name="plus" size={12} />
+                    <UiIcon name="plus" size={13} />
                     추가
                   </button>
                 )}
@@ -1151,21 +1151,21 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
             {/* 메모 */}
             <SurfaceWell className="px-4 py-3 space-y-2 focus-within:border-[var(--ct-accent)] focus-within:ring-2 focus-within:ring-[var(--ct-accent-soft)] transition-shadow">
               <span className={FIELD_LABEL}>
-                <UiIcon name="fileText" size={14} className="text-[var(--ct-text-muted)]" />
+                <UiIcon name="fileText" size={15} className="text-[var(--ct-text-muted)]" />
                 상세 메모
               </span>
               <Textarea
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
                 placeholder="일정에 대한 추가 메모를 남겨주세요."
-                className="min-h-[68px] border-0 bg-transparent px-0 py-0 text-[13px] shadow-none focus-visible:ring-0 focus-visible:border-0 resize-none"
+                className="min-h-[68px] border-0 bg-transparent px-0 py-0 text-ct-body shadow-none focus-visible:ring-0 focus-visible:border-0 resize-none"
               />
             </SurfaceWell>
 
             {/* 첨부파일 */}
             <SurfaceWell className="px-4 py-3.5 space-y-2.5">
               <span className={FIELD_LABEL}>
-                <UiIcon name="upload" size={14} className="text-[var(--ct-text-muted)]" />
+                <UiIcon name="upload" size={15} className="text-[var(--ct-text-muted)]" />
                 첨부파일
               </span>
 
@@ -1180,7 +1180,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                         <div className="flex size-7 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] shrink-0">
                           <UiIcon
                             name={a.type === 'link' ? 'externalLink' : 'fileText'}
-                            size={13.5}
+                            size={14}
                             className={
                               a.type === 'image' || a.type === 'link'
                                 ? 'text-[var(--ct-accent)]'
@@ -1189,14 +1189,14 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                           />
                         </div>
                         <div className="flex flex-col min-w-0 flex-1">
-                          <span className="text-[12.5px] font-semibold text-[var(--ct-text-primary)] truncate">
+                          <span className="text-ct-control font-semibold text-[var(--ct-text-primary)] truncate">
                             {a.name}
                           </span>
                           <a
                             href={a.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-[11px] font-medium text-[var(--ct-accent)] hover:underline truncate"
+                            className="text-ct-micro font-medium text-[var(--ct-accent)] hover:underline truncate"
                           >
                             {a.url}
                           </a>
@@ -1222,29 +1222,29 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                   disabled={isUploading}
                   className="w-full py-2.5 border border-dashed border-[var(--ct-border-strong)] rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-canvas)] flex items-center justify-center gap-1.5 text-[var(--ct-text-secondary)] hover:text-[var(--ct-accent)] hover:border-[var(--ct-accent-border)] hover:bg-[var(--ct-accent-soft)] transition-colors disabled:opacity-45 cursor-pointer"
                 >
-                  <UiIcon name="plus" size={14} />
-                  <span className="text-[12.5px] font-semibold whitespace-nowrap">
+                  <UiIcon name="plus" size={15} />
+                  <span className="text-ct-control font-semibold whitespace-nowrap">
                     {isUploading ? '업로드 중...' : '첨부파일 추가'}
                   </span>
                 </PopoverTrigger>
-                <PopoverContent className="w-48 p-1 z-[110]" align="center">
+                <PopoverContent className="w-52 p-1 z-[110]" align="center">
                   <div className="flex flex-col gap-0.5">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] font-medium rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] transition-colors text-[var(--ct-text-primary)] text-left"
+                      className="flex items-center gap-2 px-2.5 py-2 text-ct-control font-medium rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] transition-colors text-[var(--ct-text-primary)] text-left"
                     >
-                      <UiIcon name="upload" size={13.5} className="text-[var(--ct-text-secondary)]" />
+                      <UiIcon name="upload" size={14} className="text-[var(--ct-text-secondary)]" />
                       <span>내 컴퓨터에서 업로드</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsAddingLink((v) => !v)}
-                      className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] font-medium rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] transition-colors text-[var(--ct-text-primary)] text-left"
+                      className="flex items-center gap-2 px-2.5 py-2 text-ct-control font-medium rounded-[var(--ct-radius-control)] hover:bg-[var(--ct-bg-hover)] transition-colors text-[var(--ct-text-primary)] text-left"
                     >
                       <UiIcon
                         name="externalLink"
-                        size={13.5}
+                        size={14}
                         className="text-[var(--ct-text-secondary)]"
                       />
                       <span>URL 링크 추가</span>
@@ -1259,14 +1259,14 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                     value={newLinkUrl}
                     onChange={(e) => setNewLinkUrl(e.target.value)}
                     placeholder="https://example.com"
-                    className="h-8 text-[12px]"
+                    className="h-8 text-ct-control-sm"
                   />
                   <div className="flex items-center gap-2">
                     <Input
                       value={newLinkName}
                       onChange={(e) => setNewLinkName(e.target.value)}
                       placeholder="링크 이름 (예: 회의록)"
-                      className="h-8 text-[12px] flex-1"
+                      className="h-8 text-ct-control-sm flex-1"
                     />
                     <Button
                       type="button"
@@ -1286,11 +1286,11 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
             {/* 아젠다 동시 등록 토글 */}
             <div className="flex items-center justify-between gap-3 rounded-[var(--ct-radius-card)] border border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] px-4 py-3">
               <div className="flex flex-col min-w-0">
-                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ct-text-primary)]">
-                  <UiIcon name="sparkles" size={14} className="text-[var(--ct-accent)] shrink-0" />
+                <span className="flex items-center gap-1.5 text-ct-control font-semibold text-[var(--ct-text-primary)]">
+                  <UiIcon name="sparkles" size={14.5} className="text-[var(--ct-accent)] shrink-0" />
                   <span className="truncate">아젠다에도 등록하기</span>
                 </span>
-                <span className="text-[11.5px] text-[var(--ct-text-secondary)] mt-0.5">
+                <span className="text-ct-meta text-[var(--ct-text-secondary)] mt-0.5">
                   저장 후 아젠다 세부 입력 폼이 열립니다.
                 </span>
               </div>

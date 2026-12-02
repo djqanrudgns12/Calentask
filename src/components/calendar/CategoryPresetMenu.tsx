@@ -105,7 +105,7 @@ export function CategoryPresetMenu() {
       <Popover open={isOpen} onOpenChange={setIsOpen}>
         <PopoverTrigger
           className={cn(
-            'inline-flex h-7 items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-2.5 text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]',
+            'inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-control)] border px-2.5 text-ct-control-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]',
             activePresetId
               ? 'border-[var(--ct-accent-border)] bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
               : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
@@ -113,7 +113,7 @@ export function CategoryPresetMenu() {
         >
           <UiIcon
             name="star"
-            size={13}
+            size={14}
             className={activePresetId ? 'text-[var(--ct-accent)]' : 'text-[var(--ct-text-muted)]'}
           />
           <span className="max-w-[120px] truncate">{activePresetName || '프리셋'}</span>
@@ -121,16 +121,16 @@ export function CategoryPresetMenu() {
 
         <PopoverContent className="w-64 p-1.5" align="start" sideOffset={6}>
           <div className="px-2.5 py-1.5 mb-1 border-b border-[var(--ct-border-hairline)]">
-            <h4 className="text-[11px] font-semibold text-[var(--ct-text-muted)]">내 필터 프리셋</h4>
+            <h4 className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">내 필터 프리셋</h4>
           </div>
 
           <div className="max-h-60 overflow-y-auto py-0.5 space-y-0.5">
             {isLoading ? (
-              <div className="p-4 text-center text-[12px] text-[var(--ct-text-muted)]">
+              <div className="p-4 text-center text-ct-meta text-[var(--ct-text-muted)]">
                 불러오는 중...
               </div>
             ) : presets.length === 0 ? (
-              <div className="p-4 text-center text-[12px] text-[var(--ct-text-muted)]">
+              <div className="p-4 text-center text-ct-meta text-[var(--ct-text-muted)]">
                 저장된 프리셋이 없습니다.
               </div>
             ) : (
@@ -156,7 +156,7 @@ export function CategoryPresetMenu() {
                           autoFocus
                           value={editingName}
                           onChange={(e) => setEditingName(e.target.value)}
-                          className="h-7 text-[12.5px] px-2 w-full"
+                          className="h-7 text-ct-control-sm px-2 w-full"
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') handleSaveEdit(e, preset.id)
                             if (e.key === 'Escape') setEditingId(null)
@@ -178,7 +178,7 @@ export function CategoryPresetMenu() {
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <UiIcon
                             name="star"
-                            size={13}
+                            size={13.5}
                             className={
                               isActive
                                 ? 'text-[var(--ct-accent)]'
@@ -187,7 +187,7 @@ export function CategoryPresetMenu() {
                           />
                           <span
                             className={cn(
-                              'text-[12.5px] truncate',
+                              'text-ct-control truncate',
                               isActive ? 'font-semibold text-[var(--ct-accent)]' : 'font-medium'
                             )}
                           >
@@ -233,7 +233,7 @@ export function CategoryPresetMenu() {
                   placeholder="새 프리셋 이름..."
                   value={newPresetName}
                   onChange={(e) => setNewPresetName(e.target.value)}
-                  className="h-7 text-[12.5px]"
+                  className="h-7 text-ct-control-sm"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSaveCurrentAsPreset()
                     if (e.key === 'Escape') {

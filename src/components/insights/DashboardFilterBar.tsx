@@ -96,7 +96,7 @@ export default function DashboardFilterBar({ categories }: DashboardFilterBarPro
                 })
               }}
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                'flex w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-ct-control font-medium transition-colors',
                 selectedCategoryIds.length === 0
                   ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-accent)] font-semibold'
                   : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',
@@ -117,7 +117,7 @@ export default function DashboardFilterBar({ categories }: DashboardFilterBarPro
                   type="button"
                   onClick={() => toggleCategory(cat.id)}
                   className={cn(
-                    'flex w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                    'flex w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-ct-control font-medium transition-colors',
                     isSelected
                       ? 'bg-[var(--ct-accent-soft)] text-[var(--ct-text-primary)] font-semibold'
                       : 'text-[var(--ct-text-primary)] hover:bg-[var(--ct-bg-hover)]',

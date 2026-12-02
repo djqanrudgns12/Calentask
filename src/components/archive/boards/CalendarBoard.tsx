@@ -130,10 +130,10 @@ export function CalendarBoard() {
         <div className="flex items-center gap-2.5 min-w-0">
           <MacIcon kind="board-calendar" size={28} />
           <div className="min-w-0">
-            <h2 className="font-display text-[16px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
+            <h2 className="font-display text-ct-panel font-bold tracking-[-0.015em] text-[var(--ct-text-primary)] truncate">
               일정 캘린더
             </h2>
-            <p className="text-[12px] text-[var(--ct-text-muted)] truncate">
+            <p className="text-ct-meta text-[var(--ct-text-muted)] truncate">
               시간을 드래그해 새 타임블록을 추가하거나 일정을 옮기세요.
             </p>
           </div>
@@ -186,7 +186,7 @@ export function CalendarBoard() {
             <DialogDescription>선택한 시간대에 추가할 일정 제목을 입력하세요.</DialogDescription>
           </DialogHeader>
           <form id="calendar-board-create" onSubmit={handleCreateEvent} className="space-y-2">
-            <Label htmlFor="calendar-board-title" className="text-[12px] font-semibold">
+            <Label htmlFor="calendar-board-title" className="text-ct-control font-semibold">
               일정 제목
             </Label>
             <Input

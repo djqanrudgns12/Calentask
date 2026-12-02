@@ -929,7 +929,7 @@ export function WidgetGuideModal({
       }
       if (part.startsWith('*') && part.endsWith('*') && !part.startsWith('**')) {
         return (
-          <em key={i} className="text-[var(--ct-text-muted)] not-italic text-[13px]">
+          <em key={i} className="text-[var(--ct-text-muted)] not-italic text-ct-meta">
             {part.slice(1, -1)}
           </em>
         )
@@ -1003,7 +1003,7 @@ export function WidgetGuideModal({
                     <span className="inline-flex size-8 items-center justify-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-accent)] shrink-0">
                       <UiIcon name={data.icon} size={16} />
                     </span>
-                    <h3 className="font-display text-[17px] font-bold tracking-[-0.015em] text-[var(--ct-text-primary)]">
+                    <h3 className="font-display text-ct-toolbar font-bold tracking-[-0.015em] text-[var(--ct-text-primary)]">
                       {data.title}
                     </h3>
                   </div>
@@ -1024,7 +1024,7 @@ export function WidgetGuideModal({
                         <h4 className="font-display text-[20px] md:text-[22px] font-bold text-[var(--ct-text-primary)] mb-4 leading-snug tracking-[-0.02em]">
                           {data.steps[currentStep]?.title}
                         </h4>
-                        <div className="text-[14px] text-[var(--ct-text-secondary)] leading-relaxed whitespace-pre-line">
+                        <div className="text-ct-body text-[var(--ct-text-secondary)] leading-relaxed whitespace-pre-line">
                           {renderContent(data.steps[currentStep]?.content || '')}
                         </div>
                       </motion.div>
@@ -1049,7 +1049,7 @@ export function WidgetGuideModal({
                       />
                     ))}
                   </div>
-                  <div className="sm:hidden text-[12.5px] font-semibold text-[var(--ct-text-muted)] ct-tnum">
+                  <div className="sm:hidden text-ct-control-sm font-semibold text-[var(--ct-text-muted)] ct-tnum">
                     {currentStep + 1} / {totalSteps}
                   </div>
 

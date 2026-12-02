@@ -22,7 +22,7 @@ const ToggleComponent = (props: ReactNodeViewProps) => {
           {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
         </button>
         <div
-          className="text-[13.5px] font-semibold text-[var(--ct-text-primary)] flex-1 outline-none min-w-0 truncate"
+          className="text-ct-body font-semibold text-[var(--ct-text-primary)] flex-1 outline-none min-w-0 truncate"
           contentEditable={true}
           suppressContentEditableWarning
           onBlur={(e) => {

@@ -84,10 +84,10 @@ export const DaySummarySheet = React.memo(function DaySummarySheet({
             {/* 헤더 */}
             <div className="flex items-center justify-between gap-2 border-b border-[var(--ct-border-hairline)] px-5 py-3.5">
               <div className="flex items-baseline gap-2 min-w-0">
-                <h2 className="font-display text-[17px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
+                <h2 className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] ct-tnum whitespace-nowrap">
                   {format(selectedDaySummary, 'M월 d일')}
                 </h2>
-                <span className="text-[12.5px] font-medium text-[var(--ct-text-muted)] whitespace-nowrap">
+                <span className="text-ct-meta font-medium text-[var(--ct-text-muted)] whitespace-nowrap">
                   {format(selectedDaySummary, 'EEEE', { locale: ko })}
                 </span>
                 <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
@@ -163,8 +163,8 @@ export const DaySummarySheet = React.memo(function DaySummarySheet({
                         }}
                         className="group flex items-stretch overflow-hidden rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] border-l-[3px] bg-[var(--ct-bg-canvas)] shadow-[var(--ct-shadow-xs)] transition-colors hover:border-[var(--ct-border-strong)] hover:bg-[var(--ct-bg-hover)] cursor-pointer"
                       >
-                        <div className="flex min-w-[78px] shrink-0 flex-col justify-center border-r border-[var(--ct-border-hairline)] px-3 py-2.5">
-                          <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+                        <div className="flex min-w-[82px] shrink-0 flex-col justify-center border-r border-[var(--ct-border-hairline)] px-3 py-2.5">
+                          <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
                             {event.is_all_day
                               ? '종일'
                               : format(new Date(event.start_time), 'HH:mm')}
@@ -173,7 +173,7 @@ export const DaySummarySheet = React.memo(function DaySummarySheet({
 
                         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 py-2.5">
                           <div className="flex items-center justify-between gap-2 min-w-0">
-                            <span className="min-w-0 truncate text-[13.5px] font-semibold text-[var(--ct-text-primary)] group-hover:text-[var(--ct-accent)] transition-colors">
+                            <span className="min-w-0 truncate text-ct-body font-semibold text-[var(--ct-text-primary)] group-hover:text-[var(--ct-accent)] transition-colors">
                               {event.title}
                             </span>
                             {firstCat && (
@@ -186,7 +186,7 @@ export const DaySummarySheet = React.memo(function DaySummarySheet({
                             )}
                           </div>
                           {event.memo && (
-                            <p className="line-clamp-1 text-[12px] text-[var(--ct-text-muted)]">
+                            <p className="line-clamp-1 text-ct-meta text-[var(--ct-text-muted)]">
                               {event.memo}
                             </p>
                           )}

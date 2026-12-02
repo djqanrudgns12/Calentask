@@ -519,21 +519,21 @@ export function CalendarClient({
               : 'w-[var(--ct-sidebar-width)] border-r border-[var(--ct-border-hairline)]'
         }`}
       >
-        {/* 상단 브랜드 바 (48px 통합 툴바 높이 정렬) */}
+        {/* 상단 브랜드 바 (52px 통합 툴바 높이 정렬) */}
         <div
           className={`flex h-[var(--ct-toolbar-height)] shrink-0 items-center border-b border-[var(--ct-border-hairline)] ${
-            isSlimSidebar ? 'justify-center px-2' : 'justify-between px-3'
+            isSlimSidebar ? 'justify-center px-2' : 'justify-between px-3.5'
           }`}
         >
           <button
             type="button"
             onClick={() => setViewMode('home')}
-            className="flex items-center gap-2 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] rounded-[var(--ct-radius-control)]"
+            className="flex items-center gap-2.5 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] rounded-[var(--ct-radius-control)]"
             title="홈으로 이동"
           >
-            <MacIcon kind="app-icon" size={24} priority alt="Calentask 로고" />
+            <MacIcon kind="app-icon" size={26} priority alt="Calentask 로고" />
             {!isSlimSidebar && (
-              <span className="font-display text-[15px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] truncate whitespace-nowrap">
+              <span className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] truncate whitespace-nowrap">
                 Calentask
               </span>
             )}
@@ -547,11 +547,11 @@ export function CalendarClient({
                     type="button"
                     onClick={toggleSidebar}
                     aria-label="사이드바 접기"
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors"
                   />
                 }
               >
-                <UiIcon name="panelLeft" size={14.5} />
+                <UiIcon name="panelLeft" size={16} />
               </TooltipTrigger>
               <TooltipContent side="right" shortcut="⌘\">
                 사이드바 접기
@@ -564,7 +564,7 @@ export function CalendarClient({
         <nav
           aria-label="주 메뉴"
           className={`flex-1 overflow-y-auto overflow-x-hidden ${
-            isSlimSidebar ? 'px-1.5 py-2.5 space-y-2' : 'px-2.5 py-2.5 space-y-2'
+            isSlimSidebar ? 'px-1.5 py-2.5 space-y-2' : 'px-3 py-3 space-y-2.5'
           }`}
         >
           {SEQUOIA_NAV_GROUPS.map((group, groupIndex) => {
@@ -611,7 +611,7 @@ export function CalendarClient({
                                 type="button"
                                 onClick={handleClick}
                                 {...warmProps}
-                                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-[var(--ct-radius-control)] px-1 py-1.5 transition-colors duration-[120ms] ${
+                                className={`relative flex flex-col items-center justify-center gap-1 rounded-[var(--ct-radius-control)] px-1 py-1.5 transition-colors duration-[120ms] ${
                                   active
                                     ? 'bg-[var(--ct-bg-active-row)] text-[var(--ct-text-primary)] font-semibold'
                                     : 'text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
@@ -621,10 +621,10 @@ export function CalendarClient({
                           >
                             <UiIcon
                               name={item.iconKey}
-                              size={16}
+                              size={18}
                               className={active ? 'text-[var(--ct-accent)]' : undefined}
                             />
-                            <span className="max-w-[72px] truncate text-[10px] leading-tight whitespace-nowrap">
+                            <span className="max-w-[78px] truncate text-[11.5px] leading-tight whitespace-nowrap">
                               {item.label}
                             </span>
                             {item.id === 'integrations' && syncStatusDot && (
@@ -651,24 +651,24 @@ export function CalendarClient({
               <div
                 key={group.id}
                 className={
-                  groupIndex > 0 ? 'border-t border-[var(--ct-border-hairline)] pt-2' : undefined
+                  groupIndex > 0 ? 'border-t border-[var(--ct-border-hairline)] pt-2.5' : undefined
                 }
               >
                 <button
                   type="button"
                   onClick={() => toggleNavGroup(group.id)}
                   aria-expanded={isExpanded}
-                  className="group flex h-[30px] w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2 text-left transition-colors hover:bg-[var(--ct-bg-hover)]"
+                  className="group flex h-[34px] w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2 text-left transition-colors hover:bg-[var(--ct-bg-hover)]"
                 >
-                  <span className="flex items-center gap-1.5 min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
                     <UiIcon
                       name="chevronRight"
-                      size={12}
+                      size={13.5}
                       className={`text-[var(--ct-text-muted)] transition-transform duration-150 ${
                         isExpanded ? 'rotate-90' : ''
                       }`}
                     />
-                    <span className="text-[12px] font-semibold tracking-[0.01em] text-[var(--ct-text-muted)] group-hover:text-[var(--ct-text-primary)] truncate whitespace-nowrap">
+                    <span className="text-ct-nav-group font-semibold tracking-[0.005em] text-[var(--ct-text-secondary)] group-hover:text-[var(--ct-text-primary)] truncate whitespace-nowrap">
                       {group.label}
                     </span>
                   </span>
@@ -681,7 +681,7 @@ export function CalendarClient({
                             : '중복 점검 필요'
                           : '현재 활성 메뉴 포함'
                       }
-                      className={`size-1.5 shrink-0 rounded-full ${
+                      className={`size-2 shrink-0 rounded-full ${
                         group.id === 'ops' && syncStatusDot === 'critical'
                           ? 'bg-[var(--ct-danger)]'
                           : group.id === 'ops' && syncStatusDot === 'warning'
@@ -693,7 +693,7 @@ export function CalendarClient({
                 </button>
 
                 {isExpanded && (
-                  <div className="ml-2.5 mt-0.5 flex flex-col gap-0.5 border-l border-[var(--ct-border-hairline)] pl-2">
+                  <div className="ml-2.5 mt-1 flex flex-col gap-0.5 border-l border-[var(--ct-border-hairline)] pl-2">
                     {visibleItems.map((item) => {
                       const active = isNavItemActive(item, viewMode)
                       const warmProps =
@@ -722,7 +722,7 @@ export function CalendarClient({
                           type="button"
                           onClick={handleClick}
                           {...warmProps}
-                          className={`group relative flex h-[34px] w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2 text-[length:var(--ct-fs-nav)] transition-colors duration-[120ms] ${
+                          className={`group relative flex h-[38px] w-full items-center justify-between gap-2 rounded-[var(--ct-radius-control)] px-2.5 text-ct-nav transition-colors duration-[120ms] ${
                             active
                               ? 'bg-[var(--ct-bg-active-row)] font-semibold text-[var(--ct-text-primary)]'
                               : 'font-medium text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
@@ -731,14 +731,14 @@ export function CalendarClient({
                           {active && (
                             <span
                               aria-hidden="true"
-                              className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2.5px] rounded-full bg-[var(--ct-accent)]"
+                              className="absolute left-0 top-1/2 -translate-y-1/2 h-[18px] w-[3px] rounded-full bg-[var(--ct-accent)]"
                             />
                           )}
                           <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+                            <span className="inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center">
                               <UiIcon
                                 name={item.iconKey}
-                                size={15.5}
+                                size={17}
                                 className={
                                   active
                                     ? 'text-[var(--ct-accent)]'
@@ -754,15 +754,15 @@ export function CalendarClient({
                             <span
                               title="rudgnswh12 전용"
                               aria-label="관리자 전용"
-                              className="shrink-0 text-[var(--ct-text-muted)] opacity-65"
+                              className="shrink-0 text-[var(--ct-text-muted)] opacity-70"
                             >
-                              <UiIcon name="lock" size={11.5} />
+                              <UiIcon name="lock" size={13} />
                             </span>
                           )}
                           {item.id === 'integrations' && syncStatusDot && (
                             <span
                               title={syncStatusDot === 'critical' ? '연동 확인 필요' : '중복 점검 필요'}
-                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                              className={`h-2 w-2 shrink-0 rounded-full ${
                                 syncStatusDot === 'critical'
                                   ? 'bg-[var(--ct-danger)]'
                                   : 'bg-[var(--ct-warning)]'
@@ -780,7 +780,7 @@ export function CalendarClient({
         </nav>
 
         {/* 하단 푸터: 슬림 기념일 위젯 + 설정/초기화/로그아웃 + 사용자·버전 */}
-        <div className="shrink-0 border-t border-[var(--ct-border-hairline)] p-2.5 flex flex-col gap-2">
+        <div className="shrink-0 border-t border-[var(--ct-border-hairline)] p-3 flex flex-col gap-2.5">
           {!isSlimSidebar ? (
             <>
               <UpcomingAnniversaryWidget compact />
@@ -794,9 +794,9 @@ export function CalendarClient({
                     setSettingsTab('profile')
                     setIsSettingsOpen(true)
                   }}
-                  className="flex-1 justify-start gap-2 px-2.5 min-w-0"
+                  className="flex-1 justify-start gap-2 px-3 min-w-0"
                 >
-                  <UiIcon name="settings" size={14.5} className="text-[var(--ct-text-secondary)]" />
+                  <UiIcon name="settings" size={15.5} className="text-[var(--ct-text-secondary)]" />
                   <span className="truncate whitespace-nowrap">환경설정</span>
                 </Button>
                 <ClearAllDataDialog compact />
@@ -813,13 +813,13 @@ export function CalendarClient({
                       />
                     }
                   >
-                    <UiIcon name="logout" size={14.5} />
+                    <UiIcon name="logout" size={16} />
                   </TooltipTrigger>
                   <TooltipContent side="top">로그아웃</TooltipContent>
                 </Tooltip>
               </div>
 
-              <div className="flex items-center justify-between gap-2 px-1 text-[12px] text-[var(--ct-text-muted)] select-none">
+              <div className="flex items-center justify-between gap-2 px-1 text-ct-meta text-[var(--ct-text-muted)] select-none">
                 <span className="min-w-0 truncate font-medium">
                   {userProfile?.full_name || '사용자'}
                 </span>
@@ -829,7 +829,7 @@ export function CalendarClient({
               </div>
             </>
           ) : (
-            <div className="flex flex-col items-center gap-1">
+            <div className="flex flex-col items-center gap-1.5">
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -842,7 +842,7 @@ export function CalendarClient({
                     />
                   }
                 >
-                  <UiIcon name="panelLeft" size={14.5} />
+                  <UiIcon name="panelLeft" size={16} />
                 </TooltipTrigger>
                 <TooltipContent side="right" shortcut="⌘\">
                   사이드바 펼치기
@@ -863,11 +863,11 @@ export function CalendarClient({
                     />
                   }
                 >
-                  <UiIcon name="settings" size={14.5} />
+                  <UiIcon name="settings" size={16} />
                 </TooltipTrigger>
                 <TooltipContent side="right">환경설정</TooltipContent>
               </Tooltip>
-              <span className="font-mono text-[9.5px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
+              <span className="font-mono text-[11px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
                 {APP_VERSION_LABEL}
               </span>
             </div>
@@ -931,7 +931,7 @@ export function CalendarClient({
               {isMyCalendarActive && <MobileCategoryBar />}
 
               {viewMode === 'monthly' && monthlyQuery.error && (
-                <p role="alert" className="p-3 text-sm text-[var(--ct-danger)]">
+                <p role="alert" className="p-3 text-ct-control text-[var(--ct-danger)]">
                   캘린더 데이터를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
                 </p>
               )}

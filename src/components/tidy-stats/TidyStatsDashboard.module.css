@@ -61,7 +61,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: var(--ct-fs-micro);
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--ts-accent);
@@ -78,7 +78,7 @@
 .heading p {
   color: var(--ts-sub);
   margin: 8px 0 0;
-  font-size: 15px;
+  font-size: var(--ct-fs-body);
 }
 .headingActions {
   display: flex;
@@ -97,7 +97,7 @@
   padding: 0 15px;
   min-height: 40px;
   border-radius: var(--ct-radius-card);
-  font-size: 14px;
+  font-size: var(--ct-fs-control);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -143,7 +143,7 @@
   border-radius: var(--ct-radius-control);
   padding: 0 17px;
   min-height: 34px;
-  font-size: 14px;
+  font-size: var(--ct-fs-control);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -162,7 +162,7 @@
   color: var(--ts-ink);
   padding: 0 12px;
   min-height: 42px;
-  font-size: 14px;
+  font-size: var(--ct-fs-control);
   font-weight: 500;
   max-width: 200px;
 }
@@ -174,7 +174,7 @@
   background: var(--ts-paper);
   border: 1px solid var(--ts-line);
   border-radius: var(--ct-radius-pill);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   font-weight: 500;
   padding: 0 14px;
   min-height: 36px;
@@ -189,7 +189,7 @@
   align-items: center;
   gap: 6px 16px;
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   flex-wrap: wrap;
   margin-bottom: 22px;
 }
@@ -227,7 +227,7 @@
   align-items: center;
   gap: 9px;
   color: var(--ts-sub);
-  font-size: 14px;
+  font-size: var(--ct-fs-control);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -279,7 +279,7 @@
 }
 .kpiValue > span {
   color: var(--ts-sub);
-  font-size: 16px;
+  font-size: var(--ct-fs-panel);
   font-weight: 500;
 }
 .kpiFooter {
@@ -287,14 +287,14 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 7px;
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   color: var(--ts-sub);
   margin-top: 10px;
   min-height: 24px;
   line-height: 1.45;
 }
 .kpiHelp {
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   line-height: 1.7;
   color: var(--ts-sub);
   margin-top: 12px;
@@ -310,7 +310,7 @@
   gap: 3px;
   padding: 2px 8px;
   border-radius: var(--ct-radius-control);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -343,7 +343,7 @@
   padding: 4px 0 13px;
   background: none;
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--ct-fs-body);
   white-space: nowrap;
 }
 .tabs button:hover {
@@ -394,7 +394,7 @@
 }
 .panelHead p {
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   margin: 4px 0 0;
   line-height: 1.55;
 }
@@ -411,7 +411,7 @@
   color: var(--ts-sub);
   border: 0;
   border-radius: var(--ct-radius-control);
-  font-size: 13px;
+  font-size: var(--ct-fs-control-sm);
   font-weight: 600;
   padding: 6px 12px;
   white-space: nowrap;
@@ -434,7 +434,7 @@
   border: 0;
   background: none;
   color: var(--ts-accent);
-  font-size: 13px;
+  font-size: var(--ct-fs-control-sm);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -462,13 +462,13 @@
 }
 .chartSummary strong small {
   margin-left: 4px;
-  font-size: 15px;
+  font-size: var(--ct-fs-body);
   font-weight: 500;
   color: var(--ts-sub);
   letter-spacing: 0;
 }
 .liveChip {
-  font-size: 12px;
+  font-size: var(--ct-fs-micro);
   font-weight: 600;
   color: var(--ts-accent);
   background: var(--ts-accent-soft);
@@ -488,7 +488,7 @@
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--ts-line);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   color: var(--ts-sub);
 }
 
@@ -501,7 +501,7 @@
   border-radius: var(--ct-radius-card);
   padding: 11px 14px;
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   line-height: 1.5;
   margin: -4px 0 18px;
 }
@@ -528,7 +528,7 @@
   gap: 10px;
 }
 .rankIndex {
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   font-weight: 700;
   color: var(--ts-muted);
   text-align: center;
@@ -548,7 +548,7 @@
   border-radius: var(--ct-radius-card);
 }
 .rankName {
-  font-size: 15px;
+  font-size: var(--ct-fs-body);
   font-weight: 600;
   margin-bottom: 7px;
   white-space: nowrap;
@@ -572,13 +572,13 @@
   padding-left: 4px;
 }
 .rankValue strong {
-  font-size: 15px;
+  font-size: var(--ct-fs-body);
   font-weight: 700;
 }
 .rankValue span {
   display: block;
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   margin-top: 1px;
 }
 .panelLink {
@@ -592,7 +592,7 @@
   padding: 14px 0 0;
   background: none;
   color: var(--ts-accent);
-  font-size: 14px;
+  font-size: var(--ct-fs-control);
   font-weight: 600;
 }
 .panelLink:hover {
@@ -621,7 +621,7 @@
   flex-wrap: wrap;
   gap: 10px 20px;
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
 }
 .versionLegend span {
   display: inline-flex;
@@ -669,14 +669,14 @@
 }
 .healthItem strong {
   display: block;
-  font-size: 15px;
+  font-size: var(--ct-fs-body);
   font-weight: 700;
   line-height: 1.4;
 }
 .healthItem small {
   display: block;
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   margin-top: 2px;
 }
 
@@ -699,7 +699,7 @@
 }
 .action span {
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   font-weight: 500;
   display: block;
   margin-bottom: 8px;
@@ -715,7 +715,7 @@
 .action small {
   margin-left: 4px;
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
 }
 .tag {
   display: inline-block;
@@ -724,7 +724,7 @@
   border-radius: 5px;
   background: var(--ts-paper);
   color: var(--ts-muted);
-  font-size: 12px;
+  font-size: var(--ct-fs-micro);
   font-style: normal;
   font-weight: 600;
   line-height: 1.6;
@@ -739,13 +739,13 @@
 .table {
   width: 100%;
   text-align: left;
-  font-size: 14px;
+  font-size: var(--ct-fs-body);
   border-collapse: collapse;
 }
 .table th {
   color: var(--ts-sub);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--ct-fs-control-sm);
   padding: 11px 16px;
   background: var(--ts-soft);
   white-space: nowrap;
@@ -769,7 +769,7 @@
 .table .button {
   min-height: 34px;
   padding: 0 11px;
-  font-size: 13px;
+  font-size: var(--ct-fs-control-sm);
 }
 .muted {
   color: var(--ts-muted);
@@ -780,7 +780,7 @@
   padding: 36px 16px;
   text-align: center;
   color: var(--ts-sub);
-  font-size: 14px;
+  font-size: var(--ct-fs-body);
   line-height: 1.8;
 }
 .alert {
@@ -793,7 +793,7 @@
   border: 1px solid color-mix(in srgb, var(--ct-warning) 28%, transparent);
   border-radius: var(--ct-radius-panel);
   margin-bottom: 20px;
-  font-size: 14px;
+  font-size: var(--ct-fs-body);
   line-height: 1.65;
 }
 .alert svg {
@@ -805,7 +805,7 @@
 }
 .notice {
   color: var(--ts-accent);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   font-weight: 600;
   margin: -8px 0 14px;
 }
@@ -814,7 +814,7 @@
   margin-top: 24px;
   padding-top: 16px;
   color: var(--ts-sub);
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   line-height: 1.75;
 }
 .definitions summary {
@@ -822,7 +822,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 14px;
+  font-size: var(--ct-fs-control);
   font-weight: 600;
   color: var(--ts-sub);
   list-style: none;
@@ -848,7 +848,7 @@ details[open] > summary > .chevron {
   align-items: center;
   gap: 5px;
   margin-top: 12px;
-  font-size: 13px;
+  font-size: var(--ct-fs-meta);
   font-weight: 600;
   color: var(--ts-sub);
 }
@@ -866,7 +866,7 @@ details[open] > summary > .chevron {
   align-items: baseline;
   gap: 18px;
   padding: 13px 0;
-  font-size: 14px;
+  font-size: var(--ct-fs-body);
   border-bottom: 1px solid var(--ts-line);
 }
 .stateRow:first-child {
@@ -937,7 +937,7 @@ details[open] > summary > .chevron {
     font-size: 24px;
   }
   .heading p {
-    font-size: 14px;
+    font-size: var(--ct-fs-control);
   }
   .headingActions {
     width: 100%;
@@ -984,7 +984,7 @@ details[open] > summary > .chevron {
     display: none;
   }
   .kpiLabel {
-    font-size: 13px;
+    font-size: var(--ct-fs-meta);
   }
   .kpiValue {
     margin-top: 10px;
@@ -993,20 +993,20 @@ details[open] > summary > .chevron {
     font-size: 30px;
   }
   .kpiValue > span {
-    font-size: 14px;
+    font-size: var(--ct-fs-control);
   }
   .tabs {
     gap: 22px;
   }
   .tabs button {
-    font-size: 14px;
+    font-size: var(--ct-fs-control);
   }
   .panel {
     padding: 18px 16px;
     border-radius: var(--ct-radius-panel);
   }
   .panelHead h2 {
-    font-size: 17px;
+    font-size: var(--ct-fs-toolbar);
   }
   .chart {
     height: 220px;

@@ -27,7 +27,7 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            'min-w-[168px] overflow-hidden rounded-[var(--ct-radius-card)] ct-elevated p-1 text-[13px] text-[var(--ct-text-primary)] outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+            'min-w-[176px] overflow-hidden rounded-[var(--ct-radius-card)] ct-elevated p-1 text-ct-control text-[var(--ct-text-primary)] outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
             className,
           )}
           {...props}
@@ -45,7 +45,7 @@ function DropdownMenuLabel({ className, ...props }: MenuPrimitive.GroupLabel.Pro
   return (
     <MenuPrimitive.GroupLabel
       data-slot="dropdown-menu-label"
-      className={cn('px-2.5 py-1 text-[12px] font-semibold text-[var(--ct-text-muted)]', className)}
+      className={cn('px-2.5 py-1 text-ct-meta font-semibold text-[var(--ct-text-muted)]', className)}
       {...props}
     />
   )
@@ -60,7 +60,7 @@ function DropdownMenuItem({
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
-        'relative flex cursor-default items-center gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap outline-none select-none data-highlighted:bg-[var(--ct-bg-hover)] data-disabled:pointer-events-none data-disabled:opacity-45 [&_svg]:size-3.5 [&_svg]:shrink-0',
+        'relative flex cursor-default items-center gap-2 rounded-[var(--ct-radius-control)] px-2.5 py-1.5 text-ct-control font-medium whitespace-nowrap outline-none select-none data-highlighted:bg-[var(--ct-bg-hover)] data-disabled:pointer-events-none data-disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0',
         destructive
           ? 'text-[var(--ct-danger)] data-highlighted:bg-[var(--ct-danger-soft)]'
           : 'text-[var(--ct-text-primary)]',
@@ -80,7 +80,7 @@ function DropdownMenuCheckboxItem({
     <MenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
       className={cn(
-        'relative flex cursor-default items-center gap-2 rounded-[var(--ct-radius-control)] py-1.5 pr-2.5 pl-7 text-[13px] font-medium text-[var(--ct-text-primary)] whitespace-nowrap outline-none select-none data-highlighted:bg-[var(--ct-bg-hover)]',
+        'relative flex cursor-default items-center gap-2 rounded-[var(--ct-radius-control)] py-1.5 pr-2.5 pl-7 text-ct-control font-medium text-[var(--ct-text-primary)] whitespace-nowrap outline-none select-none data-highlighted:bg-[var(--ct-bg-hover)]',
         className,
       )}
       {...props}

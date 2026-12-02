@@ -79,7 +79,7 @@ export function SlashGuideModal({ isOpen, onClose }: SlashGuideModalProps) {
             <div className="min-w-0">
               <DialogTitle>슬래시(/) 명령어 가이드</DialogTitle>
               <DialogDescription>
-                빈 줄에 <code className="font-mono text-[11.5px] px-1 py-0.5 rounded bg-[var(--ct-bg-subtle)] text-[var(--ct-accent)]">/</code> 를 입력해 빠르게 블록을 삽입하세요.
+                빈 줄에 <code className="font-mono text-ct-micro px-1 py-0.5 rounded bg-[var(--ct-bg-subtle)] text-[var(--ct-accent)]">/</code> 를 입력해 빠르게 블록을 삽입하세요.
               </DialogDescription>
             </div>
           </div>
@@ -90,14 +90,14 @@ export function SlashGuideModal({ isOpen, onClose }: SlashGuideModalProps) {
             const SectionIcon = section.icon;
             return (
               <section key={section.title} className="space-y-2.5">
-                <h3 className="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--ct-text-primary)] pb-1.5 border-b border-[var(--ct-border-hairline)]">
+                <h3 className="flex items-center gap-2 text-ct-body font-semibold text-[var(--ct-text-primary)] pb-1.5 border-b border-[var(--ct-border-hairline)]">
                   <SectionIcon className="w-4 h-4 text-[var(--ct-accent)] shrink-0" />
                   <span>{section.title}</span>
                 </h3>
                 <ul className="space-y-2">
                   {section.items.map((item) => (
-                    <li key={item.cmd} className="flex items-baseline gap-2.5 text-[13px]">
-                      <code className="w-20 shrink-0 text-center px-1.5 py-0.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] font-mono text-[11.5px] font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
+                    <li key={item.cmd} className="flex items-baseline gap-2.5 text-ct-control">
+                      <code className="w-22 shrink-0 text-center px-1.5 py-0.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] font-mono text-ct-micro font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
                         {item.cmd}
                       </code>
                       <span className="text-[var(--ct-text-secondary)] min-w-0">
@@ -113,7 +113,7 @@ export function SlashGuideModal({ isOpen, onClose }: SlashGuideModalProps) {
           })}
 
           <section className="space-y-2">
-            <h3 className="text-[12.5px] font-semibold text-[var(--ct-text-secondary)]">
+            <h3 className="text-ct-control font-semibold text-[var(--ct-text-secondary)]">
               아카이브 보드 8종
             </h3>
             <SurfaceWell className="p-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -123,7 +123,7 @@ export function SlashGuideModal({ isOpen, onClose }: SlashGuideModalProps) {
                   className="flex items-center gap-2 rounded-[var(--ct-radius-control)] bg-[var(--ct-bg-canvas)] border border-[var(--ct-border-hairline)] px-2 py-1.5 min-w-0"
                 >
                   <MacIcon kind={board.macIcon} size={20} />
-                  <span className="text-[12px] font-medium text-[var(--ct-text-primary)] truncate">
+                  <span className="text-ct-meta font-medium text-[var(--ct-text-primary)] truncate">
                     {board.shortLabel}
                   </span>
                 </div>
@@ -133,7 +133,7 @@ export function SlashGuideModal({ isOpen, onClose }: SlashGuideModalProps) {
         </div>
 
         <DialogFooter className="sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 text-[12px] text-[var(--ct-text-muted)]">
+          <div className="flex items-center gap-2 text-ct-meta text-[var(--ct-text-muted)]">
             <Keyboard className="w-4 h-4 shrink-0" />
             <span>에디터에서 <strong className="text-[var(--ct-text-primary)]">/</strong> 입력으로 메뉴 열기</span>
           </div>

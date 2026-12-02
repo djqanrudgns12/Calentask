@@ -203,7 +203,7 @@ export default function OverviewTab() {
     return (
       <SurfaceWell
         role="alert"
-        className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] p-4 text-[13px] font-medium text-[var(--ct-danger)]"
+        className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] p-4 text-ct-body font-medium text-[var(--ct-danger)]"
       >
         인사이트를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
       </SurfaceWell>
@@ -224,7 +224,7 @@ export default function OverviewTab() {
       {error && (
         <SurfaceWell
           role="alert"
-          className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--ct-danger)]"
+          className="border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] px-3.5 py-2.5 text-ct-meta font-medium text-[var(--ct-danger)]"
         >
           인사이트를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.
         </SurfaceWell>
@@ -232,7 +232,7 @@ export default function OverviewTab() {
       {isPlaceholderData && (
         <SurfaceWell
           role="status"
-          className="px-3.5 py-2 text-[12.5px] font-medium text-[var(--ct-text-secondary)]"
+          className="px-3.5 py-2 text-ct-meta font-medium text-[var(--ct-text-secondary)]"
         >
           이전 기간 데이터를 표시하며 선택한 기간을 불러오는 중입니다.
         </SurfaceWell>
@@ -258,7 +258,7 @@ export default function OverviewTab() {
                 value={
                   <span>
                     {kpi.currentWeekHours}
-                    <span className="ml-0.5 text-[14px] font-semibold text-[var(--ct-text-muted)]">
+                    <span className="ml-0.5 text-ct-control font-semibold text-[var(--ct-text-muted)]">
                       h
                     </span>
                   </span>
@@ -280,7 +280,7 @@ export default function OverviewTab() {
                 value={
                   <span>
                     {kpi.currentWeekDone}
-                    <span className="ml-0.5 text-[14px] font-semibold text-[var(--ct-text-muted)]">
+                    <span className="ml-0.5 text-ct-control font-semibold text-[var(--ct-text-muted)]">
                       건
                     </span>
                   </span>
@@ -306,7 +306,7 @@ export default function OverviewTab() {
                 value={
                   <span>
                     {kpi.currentWeekNotes}
-                    <span className="ml-0.5 text-[14px] font-semibold text-[var(--ct-text-muted)]">
+                    <span className="ml-0.5 text-ct-control font-semibold text-[var(--ct-text-muted)]">
                       건
                     </span>
                   </span>
@@ -325,7 +325,7 @@ export default function OverviewTab() {
             value={
               <span>
                 {kpi.currentStreak}
-                <span className="ml-0.5 text-[14px] font-semibold text-[var(--ct-text-muted)]">
+                <span className="ml-0.5 text-ct-control font-semibold text-[var(--ct-text-muted)]">
                   일
                 </span>
               </span>
@@ -395,7 +395,7 @@ export default function OverviewTab() {
                       <PolarAngleAxis
                         dataKey="axis"
                         tick={{
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fill: 'var(--ct-text-secondary)',
                           fontWeight: 600,
                         }}

@@ -879,7 +879,7 @@ export const MonthlyView = React.memo(function MonthlyView({
                       className="group w-full text-left flex flex-col gap-1.5 rounded-[var(--ct-radius-card)] border border-[var(--item-border-soft)] border-l-[3px] bg-[var(--item-bg-soft)] px-3 py-2.5 transition-colors hover:bg-[var(--ct-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)]"
                     >
                       <div className="flex items-center justify-between gap-2 min-w-0">
-                        <span className="text-[11px] font-semibold text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
+                        <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap shrink-0">
                           {formatInspectorTime(summary)}
                         </span>
                         <div className="flex items-center gap-1 min-w-0 justify-end">
@@ -887,7 +887,7 @@ export const MonthlyView = React.memo(function MonthlyView({
                             summary.categories.slice(0, 2).map((cat) => (
                               <Badge
                                 key={cat.id}
-                                className="max-w-[92px] truncate whitespace-nowrap shrink-0"
+                                className="max-w-[96px] truncate whitespace-nowrap shrink-0"
                                 style={getCategoryBadgeStyle(cat.hexColor)}
                               >
                                 {cat.name}
@@ -905,11 +905,11 @@ export const MonthlyView = React.memo(function MonthlyView({
                         {summary.isReadOnly && summary.source !== 'academic' && (
                           <UiIcon
                             name="lock"
-                            size={11.5}
+                            size={12.5}
                             className="shrink-0 text-[var(--ct-text-muted)]"
                           />
                         )}
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--ct-text-primary)] group-hover:text-[var(--ct-accent)] transition-colors">
+                        <span className="min-w-0 flex-1 truncate text-ct-body font-semibold text-[var(--ct-text-primary)] group-hover:text-[var(--ct-accent)] transition-colors">
                           {summary.title}
                         </span>
                       </div>

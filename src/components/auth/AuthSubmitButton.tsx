@@ -11,7 +11,7 @@ export function AuthSubmitButton({ label, loadingLabel }: { label: string; loadi
     <Button
       type="submit"
       disabled={pending}
-      className="w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)] text-[14px] font-semibold hover:opacity-90 active:scale-[0.98] transition-all shadow-[var(--ct-shadow-xs)] disabled:opacity-55 disabled:cursor-not-allowed"
+      className="w-full h-10 rounded-[var(--ct-radius-control)] bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)] text-ct-control font-semibold hover:opacity-90 active:scale-[0.98] transition-all shadow-[var(--ct-shadow-xs)] disabled:opacity-55 disabled:cursor-not-allowed"
     >
       {pending ? (
         <>

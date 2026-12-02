@@ -194,18 +194,18 @@ function TaskInspectorPanel({
       <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
         {/* 제목 */}
         <div className="space-y-1.5">
-          <Label className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">제목</Label>
+          <Label className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">제목</Label>
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="font-semibold text-[14px]"
+            className="font-semibold text-ct-body"
           />
         </div>
 
         {/* 상태 + 중요도 */}
         <div className="grid grid-cols-2 gap-2.5">
           <div className="space-y-1.5">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
+            <Label className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">
               상태
             </Label>
             <Select
@@ -233,7 +233,7 @@ function TaskInspectorPanel({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
+            <Label className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">
               우선순위
             </Label>
             <Button
@@ -247,7 +247,7 @@ function TaskInspectorPanel({
                   'border-[color-mix(in_srgb,var(--ct-warning)_32%,transparent)] bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]',
               )}
             >
-              <UiIcon name="star" size={13} />
+              <UiIcon name="star" size={13.5} />
               <span>{isImportant ? '중요' : '일반'}</span>
             </Button>
           </div>
@@ -256,7 +256,7 @@ function TaskInspectorPanel({
         {/* 카테고리 + 마감일 */}
         <div className="space-y-2.5">
           <div className="space-y-1.5">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
+            <Label className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">
               카테고리
             </Label>
             <Select
@@ -289,7 +289,7 @@ function TaskInspectorPanel({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
+            <Label className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">
               마감일
             </Label>
             <DateTimePickerPopover
@@ -297,8 +297,8 @@ function TaskInspectorPanel({
               setDate={(d: Date | null) => setDeadline(d ? d.toISOString() : null)}
               align="start"
             >
-              <div className="flex h-8 w-full items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
-                <UiIcon name="clock" size={12} className="text-[var(--ct-text-muted)]" />
+              <div className="flex h-8 w-full items-center gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-ct-control-sm font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
+                <UiIcon name="clock" size={13} className="text-[var(--ct-text-muted)]" />
                 <span
                   className={cn(
                     'flex-1 truncate text-left ct-tnum',
@@ -318,10 +318,10 @@ function TaskInspectorPanel({
         {status !== 'trash' && (
           <div className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-3 py-2">
             <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-[var(--ct-text-primary)] truncate">
+              <p className="text-ct-control font-semibold text-[var(--ct-text-primary)] truncate">
                 {task.is_calendar_registered ? '캘린더에 등록된 할 일' : '캘린더 일정 연동'}
               </p>
-              <p className="text-[12px] text-[var(--ct-text-muted)] truncate">
+              <p className="text-ct-meta text-[var(--ct-text-muted)] truncate">
                 {task.is_calendar_registered
                   ? '홈 타임라인과 달력에 표시됩니다.'
                   : '시간 블록 일정으로 달력에 등록합니다.'}
@@ -334,7 +334,7 @@ function TaskInspectorPanel({
               onClick={() => onAddToCalendar(task)}
               className="whitespace-nowrap shrink-0"
             >
-              <UiIcon name="calendarPlus" size={12} />
+              <UiIcon name="calendarPlus" size={12.5} />
               <span>{task.is_calendar_registered ? '일정 보기' : '등록'}</span>
             </Button>
           </div>
@@ -343,11 +343,11 @@ function TaskInspectorPanel({
         {/* 하위 체크리스트 */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">
+            <Label className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">
               하위 체크리스트
             </Label>
             {totalSubtaskCount > 0 && (
-              <span className="text-[12px] font-semibold text-[var(--ct-text-muted)] ct-tnum">
+              <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] ct-tnum">
                 {completedSubtaskCount}/{totalSubtaskCount}
               </span>
             )}
@@ -389,12 +389,12 @@ function TaskInspectorPanel({
                         setEditingSubtaskId(null)
                       }
                     }}
-                    className="h-7 flex-1 text-[13px]"
+                    className="h-7 flex-1 text-ct-control"
                   />
                 ) : (
                   <span
                     className={cn(
-                      'min-w-0 flex-1 text-[13px] font-medium truncate',
+                      'min-w-0 flex-1 text-ct-control font-medium truncate',
                       sub.is_completed
                         ? 'line-through text-[var(--ct-text-muted)]'
                         : 'text-[var(--ct-text-primary)]',
@@ -417,7 +417,7 @@ function TaskInspectorPanel({
                       }}
                       className="text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]"
                     >
-                      <UiIcon name="edit" size={11} />
+                      <UiIcon name="edit" size={12} />
                     </Button>
                     <Button
                       type="button"
@@ -427,7 +427,7 @@ function TaskInspectorPanel({
                       onClick={() => void onDeleteSubtask(task.id, sub.id)}
                       className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)]"
                     >
-                      <UiIcon name="trash" size={11} />
+                      <UiIcon name="trash" size={12} />
                     </Button>
                   </div>
                 )}
@@ -439,7 +439,7 @@ function TaskInspectorPanel({
                 value={newSubtaskTitle}
                 onChange={(e) => setNewSubtaskTitle(e.target.value)}
                 placeholder="하위 작업 추가 후 엔터..."
-                className="h-8 flex-1 text-[13px]"
+                className="h-8 flex-1 text-ct-control"
               />
               {newSubtaskTitle.trim() && (
                 <Button
@@ -457,7 +457,7 @@ function TaskInspectorPanel({
 
         {/* 메모 */}
         <div className="space-y-1.5">
-          <Label className="text-[12.5px] font-semibold text-[var(--ct-text-muted)]">메모</Label>
+          <Label className="text-ct-meta font-semibold text-[var(--ct-text-muted)]">메모</Label>
           <Textarea
             rows={3}
             value={memo}
@@ -821,7 +821,7 @@ export function ArchiveAgendaView() {
           <div className="mt-3 pt-3 border-t border-[var(--ct-border-hairline)] space-y-3">
             {/* 카테고리 선택 */}
             <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
-              <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] shrink-0 w-[72px] whitespace-nowrap pt-1">
+              <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] shrink-0 w-[80px] whitespace-nowrap pt-1">
                 카테고리
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -834,7 +834,7 @@ export function ArchiveAgendaView() {
                       onClick={() => setQuickCategoryId(isSelected ? null : cat.id)}
                       style={isSelected ? getCategoryBadgeStyle(cat.hex_color) : undefined}
                       className={cn(
-                        'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors',
+                        'inline-flex items-center gap-1.5 rounded-[var(--ct-radius-pill)] border px-2.5 py-1 text-ct-micro font-semibold whitespace-nowrap shrink-0 transition-colors',
                         !isSelected &&
                           'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)]',
                       )}
@@ -852,7 +852,7 @@ export function ArchiveAgendaView() {
 
             {/* 마감일 */}
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] shrink-0 w-[72px] whitespace-nowrap">
+              <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] shrink-0 w-[80px] whitespace-nowrap">
                 마감일
               </span>
               <DateTimePickerPopover
@@ -862,8 +862,8 @@ export function ArchiveAgendaView() {
                 }
                 align="start"
               >
-                <div className="inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-[12.5px] font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
-                  <UiIcon name="clock" size={12} className="text-[var(--ct-text-muted)]" />
+                <div className="inline-flex h-8 items-center gap-1.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2.5 text-ct-control-sm font-medium hover:bg-[var(--ct-bg-hover)] hover:border-[var(--ct-border-strong)] transition-colors cursor-pointer">
+                  <UiIcon name="clock" size={13} className="text-[var(--ct-text-muted)]" />
                   <span
                     className={cn(
                       'whitespace-nowrap ct-tnum',
@@ -882,7 +882,7 @@ export function ArchiveAgendaView() {
 
             {/* 하위 작업 */}
             <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
-              <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] shrink-0 w-[72px] whitespace-nowrap pt-1.5">
+              <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] shrink-0 w-[80px] whitespace-nowrap pt-1.5">
                 체크리스트
               </span>
               <div className="flex-1 space-y-1.5">
@@ -891,7 +891,7 @@ export function ArchiveAgendaView() {
                     key={`${st}-${idx}`}
                     className="flex items-center justify-between gap-2 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-1.5"
                   >
-                    <span className="min-w-0 flex-1 text-[13px] font-medium text-[var(--ct-text-primary)] truncate">
+                    <span className="min-w-0 flex-1 text-ct-control font-medium text-[var(--ct-text-primary)] truncate">
                       {st}
                     </span>
                     <Button
@@ -904,7 +904,7 @@ export function ArchiveAgendaView() {
                       }
                       className="shrink-0 text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)]"
                     >
-                      <UiIcon name="trash" size={12} />
+                      <UiIcon name="trash" size={12.5} />
                     </Button>
                   </div>
                 ))}
@@ -914,14 +914,14 @@ export function ArchiveAgendaView() {
                   onChange={(e) => setQuickSubtaskInput(e.target.value)}
                   onKeyDown={handleQuickSubtaskKeyDown}
                   placeholder="하위 작업을 입력하고 엔터..."
-                  className="h-8 text-[13px]"
+                  className="h-8 text-ct-control"
                 />
               </div>
             </div>
 
             {/* 메모 */}
             <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
-              <span className="text-[12.5px] font-semibold text-[var(--ct-text-muted)] shrink-0 w-[72px] whitespace-nowrap pt-1.5">
+              <span className="text-ct-meta font-semibold text-[var(--ct-text-muted)] shrink-0 w-[80px] whitespace-nowrap pt-1.5">
                 메모
               </span>
               <Textarea
@@ -929,7 +929,7 @@ export function ArchiveAgendaView() {
                 value={quickMemo}
                 onChange={(e) => setQuickMemo(e.target.value)}
                 placeholder="추가 메모를 입력하세요..."
-                className="flex-1 text-[13px]"
+                className="flex-1 text-ct-control"
               />
             </div>
 
@@ -1113,7 +1113,7 @@ export function ArchiveAgendaView() {
 
                             <h3
                               className={cn(
-                                'min-w-0 flex-1 text-[14px] font-semibold leading-snug line-clamp-2',
+                                'min-w-0 flex-1 text-ct-body font-semibold leading-snug line-clamp-2',
                                 task.status === 'done'
                                   ? 'line-through text-[var(--ct-text-muted)]'
                                   : 'text-[var(--ct-text-primary)]',
@@ -1133,7 +1133,7 @@ export function ArchiveAgendaView() {
                             {category && (
                               <span
                                 style={getCategoryBadgeStyle(category.hex_color)}
-                                className="inline-flex items-center rounded-[5px] border px-2 py-0.5 text-[12px] font-semibold leading-tight max-w-[130px] truncate whitespace-nowrap shrink-0"
+                                className="inline-flex items-center rounded-[5px] border px-2 py-0.5 text-ct-micro font-semibold leading-tight max-w-[130px] truncate whitespace-nowrap shrink-0"
                               >
                                 {category.name}
                               </span>
@@ -1144,14 +1144,14 @@ export function ArchiveAgendaView() {
                                 variant={deadlineInfo.variant}
                                 className="whitespace-nowrap shrink-0 ct-tnum"
                               >
-                                <UiIcon name="calendar" size={11} />
+                                <UiIcon name="calendar" size={11.5} />
                                 <span>{deadlineInfo.label}</span>
                               </Badge>
                             )}
 
                             {task.status === 'done' && task.completed_at && (
                               <Badge variant="neutral" className="whitespace-nowrap shrink-0 ct-tnum">
-                                <UiIcon name="checkCircle" size={11} />
+                                <UiIcon name="checkCircle" size={11.5} />
                                 <span>
                                   {format(new Date(task.completed_at), 'M월 d일 완료', {
                                     locale: ko,
@@ -1162,14 +1162,14 @@ export function ArchiveAgendaView() {
 
                             {task.memo && (
                               <Badge variant="neutral" className="whitespace-nowrap shrink-0">
-                                <UiIcon name="fileText" size={11} />
+                                <UiIcon name="fileText" size={11.5} />
                                 <span>메모</span>
                               </Badge>
                             )}
 
                             {task.is_calendar_registered && (
                               <Badge variant="accent" className="whitespace-nowrap shrink-0">
-                                <UiIcon name="calendar" size={11} />
+                                <UiIcon name="calendar" size={11.5} />
                                 <span>캘린더 등록</span>
                               </Badge>
                             )}
@@ -1180,7 +1180,7 @@ export function ArchiveAgendaView() {
                                 variant="outline"
                                 size="xs"
                                 onClick={(e) => toggleTaskExpansion(task.id, e)}
-                                className="h-6 px-2 text-[12px] whitespace-nowrap shrink-0 ct-tnum"
+                                className="h-6 px-2 text-ct-micro whitespace-nowrap shrink-0 ct-tnum"
                               >
                                 <UiIcon name="checkCircle" size={11} />
                                 <span>
@@ -1246,7 +1246,7 @@ export function ArchiveAgendaView() {
                                         setEditingSubtaskId(null)
                                       }
                                     }}
-                                    className="h-7 flex-1 text-[13px]"
+                                    className="h-7 flex-1 text-ct-control"
                                   />
                                   <Button
                                     type="button"
@@ -1268,7 +1268,7 @@ export function ArchiveAgendaView() {
                               ) : (
                                 <span
                                   className={cn(
-                                    'min-w-0 flex-1 text-[13px] font-medium truncate',
+                                    'min-w-0 flex-1 text-ct-control font-medium truncate',
                                     sub.is_completed
                                       ? 'line-through text-[var(--ct-text-muted)]'
                                       : 'text-[var(--ct-text-primary)]',
@@ -1322,7 +1322,7 @@ export function ArchiveAgendaView() {
                                 }))
                               }
                               placeholder="하위 작업 추가 후 엔터..."
-                              className="h-8 flex-1 text-[13px]"
+                              className="h-8 flex-1 text-ct-control"
                             />
                             {newSubtaskTitles[task.id]?.trim() && (
                               <Button
@@ -1391,14 +1391,14 @@ export function ArchiveAgendaView() {
       <div className="p-3.5 space-y-3">
         <div className="grid grid-cols-2 gap-2">
           <SurfaceWell className="px-3 py-2.5">
-            <p className="text-[12px] font-medium text-[var(--ct-text-muted)]">진행 중</p>
-            <p className="mt-0.5 font-display text-[18px] font-bold text-[var(--ct-text-primary)] ct-tnum">
+            <p className="text-ct-meta font-medium text-[var(--ct-text-muted)]">진행 중</p>
+            <p className="mt-0.5 font-display text-[20px] font-bold text-[var(--ct-text-primary)] ct-tnum">
               {tabCounts.inProgress}
             </p>
           </SurfaceWell>
           <SurfaceWell className="px-3 py-2.5">
-            <p className="text-[12px] font-medium text-[var(--ct-text-muted)]">중요 항목</p>
-            <p className="mt-0.5 font-display text-[18px] font-bold text-[var(--ct-warning)] ct-tnum">
+            <p className="text-ct-meta font-medium text-[var(--ct-text-muted)]">중요 항목</p>
+            <p className="mt-0.5 font-display text-[20px] font-bold text-[var(--ct-warning)] ct-tnum">
               {tabCounts.important}
             </p>
           </SurfaceWell>
@@ -1422,7 +1422,7 @@ export function ArchiveAgendaView() {
       {/* 상단 헤더 + 뷰 모드 세그먼트 */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2 min-w-0">
-          <h1 className="font-display text-[20px] font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] whitespace-nowrap">
+          <h1 className="font-display text-ct-page font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] whitespace-nowrap">
             할 일
           </h1>
           <Badge variant="neutral" className="whitespace-nowrap shrink-0 ct-tnum">
@@ -1487,7 +1487,7 @@ export function ArchiveAgendaView() {
                   return (
                     <TabsTrigger key={tab.id} value={tab.id} className="whitespace-nowrap shrink-0">
                       <span>{tab.label}</span>
-                      <span className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                      <span className="text-ct-micro text-[var(--ct-text-muted)] ct-tnum">
                         {count}
                       </span>
                     </TabsTrigger>
@@ -1551,7 +1551,7 @@ export function ArchiveAgendaView() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="할 일 검색..."
-            className="h-8 pl-7.5 text-[12.5px]"
+            className="h-8 pl-7.5 text-ct-control-sm"
           />
         </div>
       </SurfaceWell>

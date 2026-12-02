@@ -24,7 +24,7 @@ export default function ErrorBoundary({
         <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-[var(--ct-danger)]">
           {chunkFailed ? '화면을 불러오지 못했습니다' : '오류가 발생했습니다'}
         </h2>
-        <p className="text-[13.5px] leading-relaxed text-[var(--ct-text-secondary)]">
+        <p className="text-ct-body leading-relaxed text-[var(--ct-text-secondary)]">
           {chunkFailed ? '연결을 확인한 뒤 최신 화면을 다시 불러와 주세요.' : error.message || '데이터를 불러오는 중 문제가 발생했습니다.'}
         </p>
         <div className="flex justify-center gap-2.5">

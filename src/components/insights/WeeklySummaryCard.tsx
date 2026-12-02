@@ -46,7 +46,7 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
   const formattedHours = Number((data.hours ?? 0).toFixed(1))
 
   return (
-    <div className="min-w-[208px] rounded-[var(--ct-radius-card)] ct-elevated p-3.5 text-[12.5px] z-50">
+    <div className="min-w-[208px] rounded-[var(--ct-radius-card)] ct-elevated p-3.5 text-ct-meta z-50">
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <p className="font-semibold text-[var(--ct-text-primary)] whitespace-nowrap">
           {label}요일
@@ -71,10 +71,10 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
                   style={{ backgroundColor: dotColor }}
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-medium text-[var(--ct-text-primary)] truncate">
+                  <p className="text-ct-control font-medium text-[var(--ct-text-primary)] truncate">
                     {act.title}
                   </p>
-                  <p className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+                  <p className="text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
                     {isSameDay ? '하루 종일' : format(date, 'a h:mm', { locale: ko })}
                   </p>
                 </div>
@@ -82,7 +82,7 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
             )
           })}
           {hasMore && (
-            <p className="text-[12px] font-medium text-[var(--ct-text-muted)] text-center pt-0.5 ct-tnum">
+            <p className="text-ct-meta font-medium text-[var(--ct-text-muted)] text-center pt-0.5 ct-tnum">
               +{sortedActivities.length - 3}개 더보기
             </p>
           )}
@@ -90,7 +90,7 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
       ) : (
         <div className="py-2.5 flex flex-col items-center justify-center text-[var(--ct-text-muted)] mb-1.5">
           <UiIcon name="clock" size={14} className="mb-1 opacity-60" />
-          <p className="text-[12px]">활동 기록이 없습니다.</p>
+          <p className="text-ct-meta">활동 기록이 없습니다.</p>
         </div>
       )}
 
@@ -180,7 +180,7 @@ export default function WeeklySummaryCard({
           <span className="font-display text-[36px] leading-none font-bold tracking-[-0.03em] text-[var(--ct-text-primary)] ct-tnum">
             {totalHours}
           </span>
-          <span className="text-[15px] font-semibold text-[var(--ct-text-muted)]">시간</span>
+          <span className="text-ct-panel font-semibold text-[var(--ct-text-muted)]">시간</span>
         </div>
 
         <div className="h-[132px] w-full">
@@ -191,7 +191,7 @@ export default function WeeklySummaryCard({
                   dataKey="day"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 12.5, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
+                  tick={{ fontSize: 13, fill: 'var(--ct-text-muted)', fontWeight: 600 }}
                   dy={6}
                 />
                 <Tooltip

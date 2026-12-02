@@ -68,7 +68,7 @@ export const SemesterView = React.memo(function SemesterView({ events }: Semeste
               >
                 {/* 월 헤더 */}
                 <div className="px-4 py-3 border-b border-[var(--ct-border-hairline)] flex items-center justify-between bg-[var(--ct-bg-canvas)]">
-                  <h3 className="font-display text-[15.5px] font-bold text-[var(--ct-text-primary)] tracking-tight ct-tnum whitespace-nowrap">
+                  <h3 className="font-display text-ct-panel font-bold text-[var(--ct-text-primary)] tracking-tight ct-tnum whitespace-nowrap">
                     {format(monthDate, 'yyyy년 M월')}
                   </h3>
                   <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">

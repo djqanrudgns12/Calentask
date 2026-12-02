@@ -210,7 +210,7 @@ export function MasonryBoard() {
             >
               <SurfacePanel className="p-7 shadow-[var(--ct-shadow-modal)] flex flex-col items-center gap-2">
                 <Upload className="w-8 h-8 text-[var(--ct-accent)]" />
-                <h3 className="text-[15px] font-bold text-[var(--ct-text-primary)]">
+                <h3 className="text-ct-panel font-bold text-[var(--ct-text-primary)]">
                   이미지를 이곳에 드롭하세요
                 </h3>
               </SurfacePanel>
@@ -273,7 +273,7 @@ export function MasonryBoard() {
                       </button>
                     </div>
                     <div className="flex items-end justify-between gap-2">
-                      <h4 className="text-[var(--ct-accent-fg)] font-semibold truncate text-[12.5px]">
+                      <h4 className="text-[var(--ct-accent-fg)] font-semibold truncate text-ct-control">
                         {item.title}
                       </h4>
                       <button
@@ -349,7 +349,7 @@ export function MasonryBoard() {
                             activeTabId &&
                             void updateItem(activeTabId, activeImage.id, { title: e.target.value })
                           }
-                          className="font-display font-bold text-[17px] border-transparent bg-transparent px-0 focus-visible:px-2"
+                          className="font-display font-bold text-ct-toolbar border-transparent bg-transparent px-0 focus-visible:px-2"
                         />
                         <Button
                           type="button"
@@ -368,7 +368,7 @@ export function MasonryBoard() {
                       </div>
 
                       <div className="flex-1">
-                        <label className="text-[12px] font-semibold text-[var(--ct-text-secondary)] block mb-1.5">
+                        <label className="text-ct-control font-semibold text-[var(--ct-text-secondary)] block mb-1.5">
                           상세 설명
                         </label>
                         <Textarea
@@ -383,7 +383,7 @@ export function MasonryBoard() {
                       </div>
 
                       <div className="mt-5 flex items-center justify-between border-t border-[var(--ct-border-hairline)] pt-4">
-                        <div className="flex items-center gap-1.5 text-[var(--ct-text-secondary)] font-semibold text-[13px] ct-tnum">
+                        <div className="flex items-center gap-1.5 text-[var(--ct-text-secondary)] font-semibold text-ct-control ct-tnum">
                           <Heart className="w-4 h-4 text-[var(--ct-danger)] fill-current" />
                           <span>{Number(activeImage.data?.likes) || 0}</span>
                         </div>
