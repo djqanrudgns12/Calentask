@@ -249,8 +249,7 @@ export function CalendarClient({
 
 
   const isMyCalendarActive = ['monthly', 'weekly', 'list', 'semester'].includes(viewMode)
-  const isNoteFocusMode = viewMode === 'archive_notes'
-  const isSlimSidebar = !isSidebarCollapsed && isNoteFocusMode
+  const isNotesView = viewMode === 'archive_notes'
 
   const handleLogout = async () => {
     resetStore()
@@ -508,23 +507,17 @@ export function CalendarClient({
 
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-[var(--ct-bg-canvas)]">
-      {/* Sequoia Finder Style Left Sidebar (⌘\ 로 접기/펼치기, 노트 집중 시 84px 슬림 레일) */}
+      {/* Sequoia Finder Style Left Sidebar (⌘\ 로 접기/펼치기) */}
       <aside
         aria-hidden={isSidebarCollapsed}
         className={`hidden md:flex flex-col shrink-0 h-full bg-[var(--ct-bg-sidebar)] transition-[width,opacity] duration-200 ease-[var(--ct-ease)] overflow-hidden select-none ${
           isSidebarCollapsed
             ? 'w-0 border-r-0 opacity-0 pointer-events-none'
-            : isSlimSidebar
-              ? 'w-[var(--ct-sidebar-slim-width)] border-r border-[var(--ct-border-hairline)]'
-              : 'w-[var(--ct-sidebar-width)] border-r border-[var(--ct-border-hairline)]'
+            : 'w-[var(--ct-sidebar-width)] border-r border-[var(--ct-border-hairline)]'
         }`}
       >
         {/* 상단 브랜드 바 (52px 통합 툴바 높이 정렬) */}
-        <div
-          className={`flex h-[var(--ct-toolbar-height)] shrink-0 items-center border-b border-[var(--ct-border-hairline)] ${
-            isSlimSidebar ? 'justify-center px-2' : 'justify-between px-3.5'
-          }`}
-        >
+        <div className="flex h-[var(--ct-toolbar-height)] shrink-0 items-center justify-between border-b border-[var(--ct-border-hairline)] px-3.5">
           <button
             type="button"
             onClick={() => setViewMode('home')}
@@ -532,40 +525,34 @@ export function CalendarClient({
             title="홈으로 이동"
           >
             <MacIcon kind="app-icon" size={26} priority alt="Calentask 로고" />
-            {!isSlimSidebar && (
-              <span className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] truncate whitespace-nowrap">
-                Calentask
-              </span>
-            )}
+            <span className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] truncate whitespace-nowrap">
+              Calentask
+            </span>
           </button>
 
-          {!isSlimSidebar && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    onClick={toggleSidebar}
-                    aria-label="사이드바 접기"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors"
-                  />
-                }
-              >
-                <UiIcon name="panelLeft" size={16} />
-              </TooltipTrigger>
-              <TooltipContent side="right" shortcut="⌘\">
-                사이드바 접기
-              </TooltipContent>
-            </Tooltip>
-          )}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  aria-label="사이드바 접기"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--ct-radius-control)] text-[var(--ct-text-muted)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)] transition-colors"
+                />
+              }
+            >
+              <UiIcon name="panelLeft" size={16} />
+            </TooltipTrigger>
+            <TooltipContent side="right" shortcut="⌘\">
+              사이드바 접기
+            </TooltipContent>
+          </Tooltip>
         </div>
 
         {/* 4개 기능 그룹 × 16개 조용한 Finder 아코디언 내비게이션 */}
         <nav
           aria-label="주 메뉴"
-          className={`flex-1 overflow-y-auto overflow-x-hidden ${
-            isSlimSidebar ? 'px-1.5 py-2.5 space-y-2' : 'px-3 py-3 space-y-2.5'
-          }`}
+          className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-2.5"
         >
           {SEQUOIA_NAV_GROUPS.map((group, groupIndex) => {
             const visibleItems = group.items.filter((item) => {
@@ -576,76 +563,6 @@ export function CalendarClient({
             if (visibleItems.length === 0) return null
             const isExpanded = expandedNavGroups[group.id]
             const hasActiveInGroup = visibleItems.some((item) => isNavItemActive(item, viewMode))
-
-            if (isSlimSidebar) {
-              return (
-                <div key={group.id} className="space-y-0.5">
-                  <div className="flex flex-col gap-0.5">
-                    {visibleItems.map((item) => {
-                      const active = isNavItemActive(item, viewMode)
-                      const warmProps =
-                        item.id === 'tidy_stats'
-                          ? tidyStatsWarm.handlers
-                          : item.id === 'shookshok_stats'
-                            ? shookshokStatsWarm.handlers
-                            : item.id === 'monthly' ||
-                                item.id === 'insights' ||
-                                item.id === 'template_center'
-                              ? {
-                                  onMouseEnter: () => warmView(item.id),
-                                  onFocus: () => warmView(item.id),
-                                }
-                              : {}
-
-                      const handleClick = () => {
-                        if (item.id === 'tidy_stats') tidyStatsWarm.warm()
-                        if (item.id === 'shookshok_stats') shookshokStatsWarm.warm()
-                        setViewMode(item.id)
-                      }
-
-                      return (
-                        <Tooltip key={item.id}>
-                          <TooltipTrigger
-                            render={
-                              <button
-                                type="button"
-                                onClick={handleClick}
-                                {...warmProps}
-                                className={`relative flex flex-col items-center justify-center gap-1 rounded-[var(--ct-radius-control)] px-1 py-1.5 transition-colors duration-[120ms] ${
-                                  active
-                                    ? 'bg-[var(--ct-bg-active-row)] text-[var(--ct-text-primary)] font-semibold'
-                                    : 'text-[var(--ct-text-secondary)] hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]'
-                                }`}
-                              />
-                            }
-                          >
-                            <UiIcon
-                              name={item.iconKey}
-                              size={18}
-                              className={active ? 'text-[var(--ct-accent)]' : undefined}
-                            />
-                            <span className="max-w-[78px] truncate text-[11.5px] leading-tight whitespace-nowrap">
-                              {item.label}
-                            </span>
-                            {item.id === 'integrations' && syncStatusDot && (
-                              <span
-                                aria-label={syncStatusDot === 'critical' ? '연동 확인 필요' : '중복 점검 필요'}
-                                className={`absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full ${
-                                  syncStatusDot === 'critical'
-                                    ? 'bg-[var(--ct-danger)]'
-                                    : 'bg-[var(--ct-warning)]'
-                                }`}
-                              />
-                            )}
-                          </TooltipTrigger>
-                          <TooltipContent side="right">{item.label}</TooltipContent>
-                        </Tooltip>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            }
 
             return (
               <div
@@ -781,104 +698,57 @@ export function CalendarClient({
 
         {/* 하단 푸터: 슬림 기념일 위젯 + 설정/초기화/로그아웃 + 사용자·버전 */}
         <div className="shrink-0 border-t border-[var(--ct-border-hairline)] p-3 flex flex-col gap-2.5">
-          {!isSlimSidebar ? (
-            <>
-              <UpcomingAnniversaryWidget compact />
+          <UpcomingAnniversaryWidget compact />
 
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="default"
-                  onClick={() => {
-                    setSettingsTab('profile')
-                    setIsSettingsOpen(true)
-                  }}
-                  className="flex-1 justify-start gap-2 px-3 min-w-0"
-                >
-                  <UiIcon name="settings" size={15.5} className="text-[var(--ct-text-secondary)]" />
-                  <span className="truncate whitespace-nowrap">환경설정</span>
-                </Button>
-                <ClearAllDataDialog compact />
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={handleLogout}
-                        aria-label="로그아웃"
-                        className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] shrink-0"
-                      />
-                    }
-                  >
-                    <UiIcon name="logout" size={16} />
-                  </TooltipTrigger>
-                  <TooltipContent side="top">로그아웃</TooltipContent>
-                </Tooltip>
-              </div>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => {
+                setSettingsTab('profile')
+                setIsSettingsOpen(true)
+              }}
+              className="flex-1 justify-start gap-2 px-3 min-w-0"
+            >
+              <UiIcon name="settings" size={15.5} className="text-[var(--ct-text-secondary)]" />
+              <span className="truncate whitespace-nowrap">환경설정</span>
+            </Button>
+            <ClearAllDataDialog compact />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleLogout}
+                    aria-label="로그아웃"
+                    className="text-[var(--ct-text-muted)] hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)] shrink-0"
+                  />
+                }
+              >
+                <UiIcon name="logout" size={16} />
+              </TooltipTrigger>
+              <TooltipContent side="top">로그아웃</TooltipContent>
+            </Tooltip>
+          </div>
 
-              <div className="flex items-center justify-between gap-2 px-1 text-ct-meta text-[var(--ct-text-muted)] select-none">
-                <span className="min-w-0 truncate font-medium">
-                  {userProfile?.full_name || '사용자'}
-                </span>
-                <span className="shrink-0 font-mono ct-tnum whitespace-nowrap">
-                  {APP_VERSION_LABEL}
-                </span>
-              </div>
-            </>
-          ) : (
-            <div className="flex flex-col items-center gap-1.5">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={toggleSidebar}
-                      aria-label="사이드바 펼치기"
-                    />
-                  }
-                >
-                  <UiIcon name="panelLeft" size={16} />
-                </TooltipTrigger>
-                <TooltipContent side="right" shortcut="⌘\">
-                  사이드바 펼치기
-                </TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => {
-                        setSettingsTab('profile')
-                        setIsSettingsOpen(true)
-                      }}
-                      aria-label="환경설정"
-                    />
-                  }
-                >
-                  <UiIcon name="settings" size={16} />
-                </TooltipTrigger>
-                <TooltipContent side="right">환경설정</TooltipContent>
-              </Tooltip>
-              <span className="font-mono text-[11px] text-[var(--ct-text-muted)] ct-tnum whitespace-nowrap">
-                {APP_VERSION_LABEL}
-              </span>
-            </div>
-          )}
+          <div className="flex items-center justify-between gap-2 px-1 text-ct-meta text-[var(--ct-text-muted)] select-none">
+            <span className="min-w-0 truncate font-medium">
+              {userProfile?.full_name || '사용자'}
+            </span>
+            <span className="shrink-0 font-mono ct-tnum whitespace-nowrap">
+              {APP_VERSION_LABEL}
+            </span>
+          </div>
         </div>
       </aside>
 
       {/* Main Content */}
       <main
         className={`flex-1 flex flex-col min-w-0 relative pb-[calc(4rem+env(safe-area-inset-bottom)+0.5rem)] md:pb-0 ${
-          isMyCalendarActive || isNoteFocusMode
+          isMyCalendarActive || isNotesView
             ? 'bg-[var(--ct-bg-canvas)]'
             : 'bg-[var(--ct-bg-well)]'
         }`}
@@ -897,7 +767,7 @@ export function CalendarClient({
           className={`flex flex-1 flex-col min-h-0 ${
             isMyCalendarActive
               ? 'overflow-y-auto overflow-x-hidden px-1.5 pb-2 md:px-3.5 md:pb-3.5'
-              : isNoteFocusMode
+              : isNotesView
                 ? 'overflow-hidden p-0'
                 : 'overflow-y-auto overflow-x-hidden'
           }`}
