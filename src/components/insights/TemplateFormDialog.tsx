@@ -17,6 +17,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { TimeSelect } from '@/components/shared/TimeSelect'
+import { SessionUnitRow } from '@/components/shared/SessionUnitRow'
+import { getTemplateSessionUnitMinutes } from '@/lib/templateSessionUnits'
 import { ConfirmAlertDialog, SurfaceWell, UiIcon } from '@/components/system'
 import { SEQUOIA_CATEGORY_SWATCHES, DEFAULT_CATEGORY_HEX } from '@/config/palette'
 import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
@@ -124,6 +126,10 @@ function TemplateFormDialogInner({
   const [customUnitMinutes, setCustomUnitMinutes] = useState(
     () => editingTemplate?.custom_unit_minutes ?? 60,
   )
+  const sessionUnitMinutes = getTemplateSessionUnitMinutes({
+    custom_unit_enabled: customUnitEnabled,
+    custom_unit_minutes: customUnitMinutes,
+  })
 
   const [isAddingCategory, setIsAddingCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
@@ -314,32 +320,43 @@ function TemplateFormDialogInner({
               className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-4"
             >
               {mode === 'quick-add' && (
-                <SurfaceWell className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-ct-control font-semibold text-[var(--ct-accent)] flex items-center gap-1">
-                      <UiIcon name="calendar" size={12.5} />
-                      <span>진행 일자</span>
-                    </Label>
-                    <Input
-                      type="date"
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="h-9 text-ct-body font-semibold ct-tnum"
-                      required
-                    />
+                <SurfaceWell className="p-3 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-ct-control font-semibold text-[var(--ct-accent)] flex items-center gap-1">
+                        <UiIcon name="calendar" size={12.5} />
+                        <span>진행 일자</span>
+                      </Label>
+                      <Input
+                        type="date"
+                        value={startDate}
+                        onChange={(e) => setStartDate(e.target.value)}
+                        className="h-9 text-ct-body font-semibold ct-tnum"
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-ct-control font-semibold text-[var(--ct-accent)] flex items-center gap-1">
+                        <UiIcon name="clock" size={12.5} />
+                        <span>시작 시각</span>
+                      </Label>
+                      <TimeSelect
+                        value={quickAddStartTime}
+                        onChange={setQuickAddStartTime}
+                        required
+                        aria-label="시작 시각"
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-ct-control font-semibold text-[var(--ct-accent)] flex items-center gap-1">
-                      <UiIcon name="clock" size={12.5} />
-                      <span>시작 시각</span>
-                    </Label>
-                    <TimeSelect
-                      value={quickAddStartTime}
-                      onChange={setQuickAddStartTime}
-                      required
-                      aria-label="시작 시각"
-                    />
-                  </div>
+                  {sessionUnitMinutes !== null && (
+                    <div className="pt-2.5 border-t border-[var(--ct-border-hairline)]">
+                      <SessionUnitRow
+                        unitMinutes={sessionUnitMinutes}
+                        durationMinutes={durationMinutes}
+                        onSelectDuration={setDurationMinutes}
+                      />
+                    </div>
+                  )}
                 </SurfaceWell>
               )}
 
@@ -535,6 +552,15 @@ function TemplateFormDialogInner({
                     +15
                   </Button>
                 </div>
+                {mode !== 'quick-add' && sessionUnitMinutes !== null && (
+                  <div className="pt-2.5 border-t border-[var(--ct-border-hairline)]">
+                    <SessionUnitRow
+                      unitMinutes={sessionUnitMinutes}
+                      durationMinutes={durationMinutes}
+                      onSelectDuration={setDurationMinutes}
+                    />
+                  </div>
+                )}
               </SurfaceWell>
 
               {/* 고정 시간(차시) 단위 */}

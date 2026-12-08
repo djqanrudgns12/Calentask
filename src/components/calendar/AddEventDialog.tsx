@@ -47,6 +47,8 @@ import type { ActivityTemplate } from '@/app/actions/insights'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { useAgendaStore } from '@/store/useAgendaStore'
 import { TimeSelect } from '@/components/shared/TimeSelect'
+import { SessionUnitRow } from '@/components/shared/SessionUnitRow'
+import { resolveLinkedSessionUnitMinutes } from '@/lib/templateSessionUnits'
 import { SEQUOIA_CATEGORY_SWATCHES, DEFAULT_CATEGORY_HEX } from '@/config/palette'
 import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
 import { cn } from '@/lib/utils'
@@ -298,7 +300,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       setCustomColor(null)
       setMemo(prefillEventData?.memo || '')
       setLocation('')
-      setTemplateId(null)
+      setTemplateId(prefillEventData?.template_id || null)
       setAttachments([])
       setIsAddingCategory(false)
       setNewCategoryName('')
@@ -344,6 +346,8 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
       new Date(`${startDate}T${startTime}:00`).getTime()) /
       60000
   )
+
+  const linkedSessionUnitMinutes = resolveLinkedSessionUnitMinutes(templateId, templates)
 
   const toggleCategory = (id: string) => {
     setSelectedCategories((p) => {
@@ -905,6 +909,16 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                     })}
                   </div>
                 </div>
+              )}
+
+              {/* 진행 차시 (차시 기준이 설정된 루틴 템플릿 연동 시) */}
+              {!isAllDay && linkedSessionUnitMinutes !== null && (
+                <SessionUnitRow
+                  unitMinutes={linkedSessionUnitMinutes}
+                  durationMinutes={currentDurationMinutes}
+                  onSelectDuration={applyQuickDuration}
+                  className="py-2.5"
+                />
               )}
 
               {/* 알림 */}
