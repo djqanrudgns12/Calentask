@@ -8,6 +8,7 @@ import { useDeleteCategory } from '@/hooks/useCalendarQueries'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { DEFAULT_CATEGORY_HEX, SEQUOIA_CATEGORY_SWATCHES } from '@/config/palette'
 import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
+import { SYS_ANNIVERSARY_CATEGORY } from '@/lib/systemCategories'
 import { cn } from '@/lib/utils'
 import {
   ConfirmAlertDialog,
@@ -30,6 +31,10 @@ export function TagsView() {
     categories,
     isCategoriesLoading,
     allActivities,
+    thisMonthStats,
+    isOverviewLoading,
+    isOverviewError,
+    refetchOverview,
     newCatName,
     setNewCatName,
     newCatColor,
@@ -70,6 +75,14 @@ export function TagsView() {
   }, [allActivities, selectedCategory])
 
   const totalUsage = getTotalUsageCount()
+  const isOverviewUnavailable = isOverviewLoading || isOverviewError
+
+  const selectCategory = (catId: string) => {
+    setSelectedCategoryId(catId)
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+      setMobileInspectorOpen(true)
+    }
+  }
 
   const handleConfirmDelete = () => {
     if (!deleteTarget) return
@@ -97,7 +110,29 @@ export function TagsView() {
         getUsageCount={getUsageCount}
         activities={allActivities || []}
         totalUsageCount={totalUsage}
+        thisMonthStats={thisMonthStats}
+        isLoading={isOverviewLoading}
+        isError={isOverviewError}
+        onRetry={() => void refetchOverview()}
       />
+
+      {isOverviewError && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--ct-radius-panel)] border border-[color-mix(in_srgb,var(--ct-danger)_35%,transparent)] bg-[var(--ct-danger-soft)] px-4 py-2.5 text-ct-body text-[var(--ct-danger)]">
+          <div className="flex items-center gap-2">
+            <UiIcon name="alert" size={15} />
+            <span>카테고리 사용량 지표를 불러오지 못했습니다.</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void refetchOverview()}
+            className="whitespace-nowrap shrink-0"
+          >
+            다시 시도
+          </Button>
+        </div>
+      )}
 
       {/* 메인 좌우 스플릿 */}
       <InspectorSplit
@@ -186,8 +221,11 @@ export function TagsView() {
                     {categories.map((cat) => {
                       const usageCount = getUsageCount(cat.id)
                       const sharePercent =
-                        totalUsage > 0 ? Math.round((usageCount / totalUsage) * 100) : 0
+                        !isOverviewUnavailable && totalUsage > 0
+                          ? Math.round((usageCount / totalUsage) * 100)
+                          : 0
                       const isSelected = selectedCategoryId === cat.id
+                      const isSystemCategory = cat.id === SYS_ANNIVERSARY_CATEGORY.id
                       const safeHex = normalizeCategoryColor(cat.hex_color)
                       const tintVars = getCategoryTintVars(safeHex)
 
@@ -197,15 +235,11 @@ export function TagsView() {
                           role="button"
                           tabIndex={0}
                           style={tintVars}
-                          onClick={() => {
-                            setSelectedCategoryId(cat.id)
-                            setMobileInspectorOpen(true)
-                          }}
+                          onClick={() => selectCategory(cat.id)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault()
-                              setSelectedCategoryId(cat.id)
-                              setMobileInspectorOpen(true)
+                              selectCategory(cat.id)
                             }
                           }}
                           className={cn(
@@ -225,40 +259,42 @@ export function TagsView() {
                                 {cat.name}
                               </span>
                               <Badge variant={isSelected ? 'accent' : 'neutral'} className="ct-tnum">
-                                {usageCount}
+                                {isOverviewUnavailable ? '—' : usageCount}
                               </Badge>
                             </div>
 
-                            <div className="flex items-center gap-1 shrink-0">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={`${cat.name} 수정`}
-                                title="수정"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  openEditCategory(cat)
-                                }}
-                              >
-                                <UiIcon name="edit" size={13} />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={`${cat.name} 삭제`}
-                                title="삭제"
-                                disabled={deleteCategory.isPending}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setDeleteTarget({ id: cat.id, name: cat.name })
-                                }}
-                                className="hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)]"
-                              >
-                                <UiIcon name="trash" size={13} />
-                              </Button>
-                            </div>
+                            {!isSystemCategory && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  aria-label={`${cat.name} 수정`}
+                                  title="수정"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    openEditCategory(cat)
+                                  }}
+                                >
+                                  <UiIcon name="edit" size={13} />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  aria-label={`${cat.name} 삭제`}
+                                  title="삭제"
+                                  disabled={deleteCategory.isPending}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setDeleteTarget({ id: cat.id, name: cat.name })
+                                  }}
+                                  className="hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)]"
+                                >
+                                  <UiIcon name="trash" size={13} />
+                                </Button>
+                              </div>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-2">
@@ -269,7 +305,7 @@ export function TagsView() {
                               />
                             </div>
                             <span className="w-12 text-right text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum shrink-0">
-                              {sharePercent}%
+                              {isOverviewUnavailable ? '—' : `${sharePercent}%`}
                             </span>
                           </div>
                         </SurfaceWell>
@@ -292,7 +328,14 @@ export function TagsView() {
             category={selectedCategory}
             usageCount={selectedCategory ? getUsageCount(selectedCategory.id) : 0}
             activities={selectedActivities}
-            onEdit={(cat) => openEditCategory(cat)}
+            onEdit={
+              selectedCategory && selectedCategory.id !== SYS_ANNIVERSARY_CATEGORY.id
+                ? (cat) => openEditCategory(cat)
+                : undefined
+            }
+            isLoading={isOverviewLoading}
+            isError={isOverviewError}
+            onRetry={() => void refetchOverview()}
           />
         }
       />

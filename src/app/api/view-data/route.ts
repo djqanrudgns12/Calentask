@@ -1,5 +1,6 @@
 import { getCalendarMonthSnapshot } from '@/app/actions/calendarMonth'
 import { getActivities, getPendingActivities } from '@/app/actions/calendar'
+import { getCategoryOverview } from '@/app/actions/categoryOverview'
 import { getUserProfile } from '@/app/actions/profile'
 import { getIntegrationsHubStateAction } from '@/app/actions/syncIntegrations'
 import { getAllTemplatesSummary, getOverviewDashboardSnapshot, getInsightsData, getExecutionAnalytics } from '@/app/actions/insights'
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
     switch (parameters.kind) {
       case 'month': data = await getCalendarMonthSnapshot(parameters.monthKey); break
       case 'activities': data = await getActivities(new Date(parameters.startDate).toISOString(), new Date(parameters.endDate).toISOString()); break
+      case 'categoryOverview': data = await getCategoryOverview(); break
       case 'pending': data = await getPendingActivities(); break
       case 'profile': await requireUserId(); data = await getUserProfile(); break
       case 'syncConnections': await requireUserId(); data = await getIntegrationsHubStateAction(); break

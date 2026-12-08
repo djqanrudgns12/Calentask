@@ -1,6 +1,6 @@
 import { QueryClient, matchQuery, type QueryKey, type InvalidateQueryFilters, type InvalidateOptions } from '@tanstack/react-query'
 
-const ACTIVITY_DEPENDENTS = ['overviewDashboard', 'insights', 'subjectDetails', 'templatesSummary', 'templateFullAnalytics', 'templateLinkedActivities', 'categoryMonthlyTrend', 'annualGoalProgress', 'overviewKPI']
+const ACTIVITY_DEPENDENTS = ['overviewDashboard', 'insights', 'subjectDetails', 'templatesSummary', 'templateFullAnalytics', 'templateLinkedActivities', 'categoryMonthlyTrend', 'annualGoalProgress', 'overviewKPI', 'categoryOverview']
 
 /** 원본 데이터의 변경이 파생 집계 캐시에도 전달되도록 방향을 한쪽으로 제한한다. */
 export function dependentQueryRoots(root: unknown): readonly string[] {
@@ -8,6 +8,7 @@ export function dependentQueryRoots(root: unknown): readonly string[] {
     case 'activities': return [...ACTIVITY_DEPENDENTS, 'calendar-month', 'pendingActivities']
     case 'calendar-month': return ACTIVITY_DEPENDENTS
     case 'categories': return [...ACTIVITY_DEPENDENTS, 'activityTemplates']
+    case 'anniversaries': return ['categoryOverview']
     case 'activityTemplates': return ['overviewDashboard', 'templatesSummary', 'templateFullAnalytics']
     case 'templateLinkedActivities': return ['overviewDashboard', 'templatesSummary', 'templateFullAnalytics']
     case 'templatesSummary': return ['overviewDashboard', 'templateFullAnalytics']

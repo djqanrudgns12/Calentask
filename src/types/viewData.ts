@@ -1,5 +1,6 @@
 import type { getCalendarMonthSnapshot } from '@/app/actions/calendarMonth'
 import type { getActivities, getPendingActivities } from '@/app/actions/calendar'
+import type { getCategoryOverview } from '@/app/actions/categoryOverview'
 import type { getUserProfile } from '@/app/actions/profile'
 import type { getIntegrationsHubStateAction } from '@/app/actions/syncIntegrations'
 import type { getAllTemplatesSummary, getOverviewDashboardSnapshot, getInsightsData, getExecutionAnalytics } from '@/app/actions/insights'
@@ -11,6 +12,7 @@ interface ComparisonParameters extends PeriodParameters { prevStartDate: string;
 export interface ViewDataParameters {
   month: { monthKey: CalendarMonthKey }
   activities: PeriodParameters
+  categoryOverview: Record<string, never>
   pending: Record<string, never>
   profile: Record<string, never>
   syncConnections: Record<string, never>
@@ -22,6 +24,7 @@ export interface ViewDataParameters {
 export interface ViewDataResults {
   month: Awaited<ReturnType<typeof getCalendarMonthSnapshot>>
   activities: Awaited<ReturnType<typeof getActivities>>
+  categoryOverview: Awaited<ReturnType<typeof getCategoryOverview>>
   pending: Awaited<ReturnType<typeof getPendingActivities>>
   profile: Awaited<ReturnType<typeof getUserProfile>>
   syncConnections: Awaited<ReturnType<typeof getIntegrationsHubStateAction>>
@@ -41,7 +44,7 @@ export function isViewDataRequest(value: unknown): value is ViewDataRequest {
   if (!value || typeof value !== 'object') return false
   const data = value as Record<string, unknown>
   if (data.kind === 'month') return typeof data.monthKey === 'string' && /^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/.test(data.monthKey)
-  if (data.kind === 'pending' || data.kind === 'profile' || data.kind === 'syncConnections') return true
+  if (data.kind === 'categoryOverview' || data.kind === 'pending' || data.kind === 'profile' || data.kind === 'syncConnections') return true
   if (data.kind === 'activities') return validRange(data.startDate, data.endDate)
   if (!['templates', 'overview', 'time', 'execution'].includes(String(data.kind))) return false
   if (!validRange(data.startDate, data.endDate)) return false

@@ -13,15 +13,10 @@ import {
 } from '@/lib/calendarQueries'
 import { loadViewData } from '@/lib/loadViewData'
 import { parseMasterActivityId } from '@/lib/sync/rrule'
+import { SYS_ANNIVERSARY_CATEGORY } from '@/lib/systemCategories'
 import type { CalendarMonthSnapshot } from '@/types/calendarMonth'
 
-export const SYS_ANNIVERSARY_CATEGORY: Category = {
-  id: 'sys-anniversary',
-  name: '기념일',
-  hex_color: '#8B5CF6',
-  is_default: true,
-  user_id: 'system'
-}
+export { SYS_ANNIVERSARY_CATEGORY }
 
 export function useCategories() {
   return useQuery({
@@ -174,6 +169,15 @@ export function useActivities(startDate: string, endDate: string, enabled = true
     },
     enabled: enabled && !!startDate && !!endDate,
     placeholderData: keepPreviousData,
+  })
+}
+
+export function useCategoryOverview(enabled = true) {
+  return useQuery({
+    queryKey: ['categoryOverview'],
+    queryFn: ({ signal }) => loadViewData('categoryOverview', {}, signal),
+    staleTime: 1000 * 60 * 2,
+    enabled,
   })
 }
 

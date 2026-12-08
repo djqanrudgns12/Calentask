@@ -2,6 +2,7 @@
 
 import { format } from 'date-fns'
 import { ko } from 'date-fns/locale'
+import { Loader2 } from 'lucide-react'
 import type { Activity, Category } from '@/app/actions/calendar'
 import {
   EmptyState,
@@ -23,6 +24,22 @@ interface CategoryDetailPanelProps {
   usageCount: number
   activities?: Activity[]
   onEdit?: (category: Category) => void
+  isLoading?: boolean
+  isError?: boolean
+  onRetry?: () => void
+}
+
+function getActivityTypeBadge(activity: Activity): {
+  label: string
+  variant: 'neutral' | 'warning' | 'accent'
+} {
+  if (activity.id.startsWith('anniversary:') || activity.calendar_source === 'anniversary') {
+    return { label: '기념일', variant: 'neutral' }
+  }
+  if (activity.type === 'TASK') {
+    return { label: '할 일', variant: 'warning' }
+  }
+  return { label: '일정', variant: 'accent' }
 }
 
 export function CategoryDetailPanel({
@@ -30,6 +47,9 @@ export function CategoryDetailPanel({
   usageCount,
   activities = [],
   onEdit,
+  isLoading = false,
+  isError = false,
+  onRetry,
 }: CategoryDetailPanelProps) {
   if (!category) {
     return (
@@ -54,7 +74,7 @@ export function CategoryDetailPanel({
       <PanelHeader
         icon="tags"
         title={category.name}
-        meta={`${usageCount}건`}
+        meta={isLoading || isError ? '—' : `${usageCount}건`}
         actions={
           onEdit ? (
             <Button
@@ -87,7 +107,7 @@ export function CategoryDetailPanel({
             className="inline-flex items-center shrink-0 whitespace-nowrap rounded-[5px] border px-2 py-0.5 text-ct-micro font-semibold ct-tnum"
             style={badgeStyle}
           >
-            총 {usageCount}건 연결됨
+            {isLoading ? '불러오는 중…' : isError ? '집계 실패' : `총 ${usageCount}건 연결됨`}
           </span>
         </div>
       </div>
@@ -99,10 +119,37 @@ export function CategoryDetailPanel({
           <span>연결된 일정 및 할 일 목록</span>
         </div>
 
-        {sortedActivities.length > 0 ? (
+        {isLoading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-ct-body text-[var(--ct-text-muted)]">
+            <Loader2 className="size-4 animate-spin text-[var(--ct-accent)]" />
+            연결된 일정을 불러오는 중…
+          </div>
+        ) : isError ? (
+          <EmptyState
+            compact
+            icon="alert"
+            title="연결된 일정을 불러오지 못했습니다"
+            description="잠시 후 다시 시도해 주세요."
+            action={
+              onRetry ? (
+                <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+                  다시 시도
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : sortedActivities.length > 0 ? (
           <div className="space-y-2">
             {sortedActivities.map((activity) => {
               const stripStyle = getCategoryLeftStripStyle(activity.hex_color || safeColor)
+              const typeBadge = getActivityTypeBadge(activity)
+              const startDate = new Date(activity.start_time)
+              const formattedDate = Number.isNaN(startDate.getTime())
+                ? activity.start_time.slice(0, 10)
+                : format(startDate, activity.is_all_day ? 'yyyy.MM.dd' : 'yyyy.MM.dd HH:mm', {
+                    locale: ko,
+                  })
+
               return (
                 <SurfaceWell
                   key={activity.id}
@@ -113,11 +160,16 @@ export function CategoryDetailPanel({
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <Badge
-                          variant={activity.type === 'TASK' ? 'warning' : 'accent'}
+                          variant={typeBadge.variant}
                           className="whitespace-nowrap shrink-0"
                         >
-                          {activity.type === 'TASK' ? '할 일' : '일정'}
+                          {typeBadge.label}
                         </Badge>
+                        {activity.recurrence_rule && (
+                          <Badge variant="neutral" className="whitespace-nowrap shrink-0">
+                            반복
+                          </Badge>
+                        )}
                         <h5 className="min-w-0 flex-1 truncate text-ct-body font-semibold text-[var(--ct-text-primary)]">
                           {activity.title}
                         </h5>
@@ -131,9 +183,7 @@ export function CategoryDetailPanel({
 
                       <div className="flex items-center gap-1.5 text-ct-meta font-medium text-[var(--ct-text-muted)] ct-tnum">
                         <UiIcon name="clock" size={12.5} />
-                        <span>
-                          {format(new Date(activity.start_time), 'yyyy.MM.dd HH:mm', { locale: ko })}
-                        </span>
+                        <span>{formattedDate}</span>
                       </div>
                     </div>
                   </div>

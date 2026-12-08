@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useCategories, useCreateCategory, useDeleteCategory, useActivities } from '@/hooks/useCalendarQueries'
+import { useMemo, useState } from 'react'
+import { useCategories, useCategoryOverview, useCreateCategory, useDeleteCategory } from '@/hooks/useCalendarQueries'
 
 export const COLORS = [
   // Red & Pink & Rose
@@ -18,13 +18,33 @@ export const COLORS = [
 
 export function useTagsManagement() {
   const { data: categories, isLoading: isCategoriesLoading } = useCategories()
-  // 모든 일정을 불러와서 카테고리별 사용량 계산용
-  const { data: allActivities } = useActivities('2020-01-01', '2030-12-31') 
+  const {
+    data: overview,
+    isLoading: isOverviewLoading,
+    isError: isOverviewError,
+    refetch: refetchOverview,
+  } = useCategoryOverview()
   const createCategory = useCreateCategory()
   const deleteCategory = useDeleteCategory()
 
   const [newCatName, setNewCatName] = useState('')
   const [newCatColor, setNewCatColor] = useState(COLORS[0])
+
+  const allActivities = overview?.items
+  const thisMonthStats = overview?.thisMonth ?? null
+
+  const { usageCountByCategoryId, totalUsageCount } = useMemo(() => {
+    const counts = new Map<string, number>()
+    let total = 0
+    for (const act of allActivities ?? []) {
+      if (!act.categories || act.categories.length === 0) continue
+      total += 1
+      for (const cat of act.categories) {
+        counts.set(cat.id, (counts.get(cat.id) ?? 0) + 1)
+      }
+    }
+    return { usageCountByCategoryId: counts, totalUsageCount: total }
+  }, [allActivities])
 
   const handleCreate = () => {
     if (!newCatName.trim()) return
@@ -45,17 +65,21 @@ export function useTagsManagement() {
   }
 
   const getUsageCount = (categoryId: string) => {
-    return allActivities?.filter(a => a.categories?.some(c => c.id === categoryId)).length || 0
+    return usageCountByCategoryId.get(categoryId) ?? 0
   }
 
   const getTotalUsageCount = () => {
-    return allActivities?.filter(a => a.categories && a.categories.length > 0).length || 0
+    return totalUsageCount
   }
 
   return {
     categories,
     isCategoriesLoading,
     allActivities,
+    thisMonthStats,
+    isOverviewLoading,
+    isOverviewError,
+    refetchOverview,
     newCatName,
     setNewCatName,
     newCatColor,

@@ -78,7 +78,9 @@ export function ToolsTab({
                 className={`${styles.rank} ${styles.rankButton}`}
                 onClick={() => {
                   onSelectTool(t.key);
-                  setMobileOpen(true);
+                  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+                    setMobileOpen(true);
+                  }
                 }}
               >
                 <span className={styles.rankIndex}>{i + 1}</span>
