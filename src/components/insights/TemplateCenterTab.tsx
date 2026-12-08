@@ -44,8 +44,8 @@ const LazyTemplateFormDialog = dynamic(
   () => import('./TemplateFormDialog').then((m) => m.TemplateFormDialog),
   { ssr: false },
 )
-const LazyTemplateAnalyticsSheet = dynamic(
-  () => import('./TemplateAnalyticsSheet').then((m) => m.TemplateAnalyticsSheet),
+const LazyTemplateAnalyticsModal = dynamic(
+  () => import('./TemplateAnalyticsModal').then((m) => m.TemplateAnalyticsModal),
   { ssr: false },
 )
 
@@ -606,9 +606,10 @@ export default function TemplateCenterTab() {
         />
       )}
 
-      {/* 상세 통계 시트 (DEF-09: customUnitEnabled & customUnitMinutes 전달) */}
+      {/* 상세 통계 중앙 모달 (DEF-09: customUnitEnabled & customUnitMinutes 전달) */}
       {analyticsTemplateId && (
-        <LazyTemplateAnalyticsSheet
+        <LazyTemplateAnalyticsModal
+          key={analyticsTemplateId}
           templateId={analyticsTemplateId}
           templateTitle={analyticsTemplate?.title || ''}
           templateColor={analyticsTemplate?.hexColor || ''}
