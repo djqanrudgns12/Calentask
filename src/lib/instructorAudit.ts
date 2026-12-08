@@ -4,10 +4,22 @@ const YMD_RE = /^\d{4}-\d{2}-\d{2}$/
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const EARLY_LEAVE_TITLE_RE = /조퇴|연가|병가|공가/
 
+export type AuditYearBasis = 'academic' | 'calendar'
 export type AuditPeriodScope = 'year' | 'sem1' | 'sem2' | 'month' | 'custom'
 export type AuditNumberingMode = 'period' | 'cumulative'
 export type AuditSeverity = 'ok' | 'warning' | 'danger'
 export type AuditAdjustDirection = 'adjustEnd' | 'adjustStart'
+
+export interface AuditYearOption {
+  year: number
+  sessionCount: number
+  isCurrent: boolean
+}
+
+export interface AuditYearSessionCounts {
+  academic: Record<number, number>
+  calendar: Record<number, number>
+}
 
 export interface AuditTemplateInfo {
   id: string
@@ -104,6 +116,9 @@ export interface ResolvedAuditPeriod {
   countStart: string
   academicYearStart: string
   label: string
+  rangeDisplay: string
+  compactRangeDisplay: string
+  yearBasis: AuditYearBasis
 }
 
 export interface AdjustedTimeResult {
@@ -176,30 +191,148 @@ export function getKstDayBoundsMs(dateStr: string): { dayStartMs: number; dayEnd
   return { dayStartMs, dayEndMs: dayStartMs + DAY_MS }
 }
 
-export function getDefaultAcademicYear(now: Date = new Date()): number {
+export function getDefaultYearForBasis(
+  basis: AuditYearBasis,
+  now: Date = new Date(),
+): number {
   const kstDate = toKstDateKey(now.getTime())
   const [y, m] = kstDate.split('-').map(Number)
+  if (basis === 'calendar') return y
   return m < 3 ? y - 1 : y
 }
 
-export function getAcademicYearMonths(academicYear: number): string[] {
+export function getDefaultAcademicYear(now: Date = new Date()): number {
+  return getDefaultYearForBasis('academic', now)
+}
+
+export function getYearBasisMonths(year: number, basis: AuditYearBasis): string[] {
   const months: string[] = []
+  if (basis === 'calendar') {
+    for (let m = 1; m <= 12; m++) {
+      months.push(`${year}-${pad2(m)}`)
+    }
+    return months
+  }
   for (let m = 3; m <= 12; m++) {
-    months.push(`${academicYear}-${pad2(m)}`)
+    months.push(`${year}-${pad2(m)}`)
   }
   for (let m = 1; m <= 2; m++) {
-    months.push(`${academicYear + 1}-${pad2(m)}`)
+    months.push(`${year + 1}-${pad2(m)}`)
   }
   return months
+}
+
+export function getAcademicYearMonths(academicYear: number): string[] {
+  return getYearBasisMonths(academicYear, 'academic')
 }
 
 function getDaysInMonthUtc(year: number, month1To12: number): number {
   return new Date(Date.UTC(year, month1To12, 0)).getUTCDate()
 }
 
-/** 학년도·범위·차시 기준점에 따른 조회 기간을 결정론적으로 산출한다. */
+export function formatAuditRangeDisplay(
+  rangeStart: string,
+  rangeEnd: string,
+  compact = false,
+): string {
+  const formatPart = (ymd: string) => {
+    const dotted = ymd.replace(/-/g, '.')
+    return compact && dotted.length === 10 ? dotted.slice(2) : dotted
+  }
+  return `${formatPart(rangeStart)} – ${formatPart(rangeEnd)}`
+}
+
+export function getYearBasisBounds(
+  year: number,
+  basis: AuditYearBasis,
+): {
+  start: string
+  end: string
+  label: string
+  compactRange: string
+  fullRange: string
+} {
+  if (basis === 'calendar') {
+    const start = `${year}-01-01`
+    const end = `${year}-12-31`
+    const yy = String(year).slice(-2)
+    return {
+      start,
+      end,
+      label: `${year}년`,
+      compactRange: `${yy}.01 – ${yy}.12`,
+      fullRange: formatAuditRangeDisplay(start, end, false),
+    }
+  }
+  const febLast = pad2(getDaysInMonthUtc(year + 1, 2))
+  const start = `${year}-03-01`
+  const end = `${year + 1}-02-${febLast}`
+  const yy1 = String(year).slice(-2)
+  const yy2 = String(year + 1).slice(-2)
+  return {
+    start,
+    end,
+    label: `${year}학년도`,
+    compactRange: `${yy1}.03 – ${yy2}.02`,
+    fullRange: formatAuditRangeDisplay(start, end, false),
+  }
+}
+
+/** 강사 활동 시작 시각 목록을 KST 기준 학년도(3~2월)와 연도(1~12월)별 건수로 집계한다. */
+export function countSessionsByYearBasis(
+  sessionStartTimes: readonly string[],
+): AuditYearSessionCounts {
+  const academic: Record<number, number> = {}
+  const calendar: Record<number, number> = {}
+
+  for (const iso of sessionStartTimes) {
+    const ymd = toKstDateKey(iso)
+    if (!ymd) continue
+    const [y, m] = ymd.split('-').map(Number)
+    if (!Number.isFinite(y) || !Number.isFinite(m)) continue
+    const ay = m < 3 ? y - 1 : y
+    academic[ay] = (academic[ay] ?? 0) + 1
+    calendar[y] = (calendar[y] ?? 0) + 1
+  }
+
+  return { academic, calendar }
+}
+
+/** 조회 기준별 연도 선택 옵션을 생성한다 (강사 활동이 있는 연도 + 현재 전후 연도 + 선택 연도). */
+export function buildAuditYearOptions(params: {
+  yearCounts: Readonly<Record<number, number>>
+  basis: AuditYearBasis
+  selectedYear?: number
+  now?: Date
+}): AuditYearOption[] {
+  const { yearCounts, basis, selectedYear, now } = params
+  const currentYear = getDefaultYearForBasis(basis, now)
+  const yearSet = new Set<number>([currentYear - 1, currentYear, currentYear + 1])
+
+  if (typeof selectedYear === 'number' && Number.isInteger(selectedYear)) {
+    yearSet.add(selectedYear)
+  }
+
+  for (const [rawYear, count] of Object.entries(yearCounts)) {
+    const y = Number(rawYear)
+    if (Number.isInteger(y) && count > 0) {
+      yearSet.add(y)
+    }
+  }
+
+  return Array.from(yearSet)
+    .sort((a, b) => b - a)
+    .map((year) => ({
+      year,
+      sessionCount: yearCounts[year] ?? 0,
+      isCurrent: year === currentYear,
+    }))
+}
+
+/** 기준(학년도/연도)·범위·차시 기준점에 따른 조회 기간을 결정론적으로 산출한다. */
 export function resolveAuditPeriodRange(params: {
   academicYear: number
+  yearBasis?: AuditYearBasis
   scope: AuditPeriodScope
   selectedMonth: string
   customStart: string
@@ -207,37 +340,59 @@ export function resolveAuditPeriodRange(params: {
   numberingMode: AuditNumberingMode
   fallbackMonth?: string
 }): ResolvedAuditPeriod {
-  const { academicYear, scope, selectedMonth, customStart, customEnd, numberingMode } = params
-  const febLast = pad2(getDaysInMonthUtc(academicYear + 1, 2))
-  const academicYearStart = `${academicYear}-03-01`
-  const academicYearEnd = `${academicYear + 1}-02-${febLast}`
+  const {
+    academicYear,
+    yearBasis = 'academic',
+    scope,
+    selectedMonth,
+    customStart,
+    customEnd,
+    numberingMode,
+  } = params
 
-  let rangeStart = academicYearStart
-  let rangeEnd = academicYearEnd
-  let label = `${academicYear}학년도`
+  const bounds = getYearBasisBounds(academicYear, yearBasis)
+  const yearStart = bounds.start
+  const yearEnd = bounds.end
+
+  let rangeStart = yearStart
+  let rangeEnd = yearEnd
+  let label = bounds.label
 
   if (scope === 'sem1') {
-    rangeStart = `${academicYear}-03-01`
-    rangeEnd = `${academicYear}-08-31`
-    label = `${academicYear}학년도 1학기`
+    if (yearBasis === 'calendar') {
+      rangeStart = `${academicYear}-01-01`
+      rangeEnd = `${academicYear}-06-30`
+      label = `${academicYear}년 상반기`
+    } else {
+      rangeStart = `${academicYear}-03-01`
+      rangeEnd = `${academicYear}-08-31`
+      label = `${academicYear}학년도 1학기`
+    }
   } else if (scope === 'sem2') {
-    rangeStart = `${academicYear}-09-01`
-    rangeEnd = academicYearEnd
-    label = `${academicYear}학년도 2학기`
+    if (yearBasis === 'calendar') {
+      rangeStart = `${academicYear}-07-01`
+      rangeEnd = `${academicYear}-12-31`
+      label = `${academicYear}년 하반기`
+    } else {
+      rangeStart = `${academicYear}-09-01`
+      rangeEnd = yearEnd
+      label = `${academicYear}학년도 2학기`
+    }
   } else if (scope === 'month') {
+    const defaultStartYm = yearBasis === 'calendar' ? `${academicYear}-01` : `${academicYear}-03`
     const validYm = /^\d{4}-\d{2}$/.test(selectedMonth)
       ? selectedMonth
       : params.fallbackMonth && /^\d{4}-\d{2}$/.test(params.fallbackMonth)
         ? params.fallbackMonth
-        : `${academicYear}-03`
+        : defaultStartYm
     const [y, m] = validYm.split('-').map(Number)
     const lastDay = pad2(getDaysInMonthUtc(y, m))
     rangeStart = `${validYm}-01`
     rangeEnd = `${validYm}-${lastDay}`
     label = `${y}년 ${m}월`
   } else if (scope === 'custom') {
-    const validStart = isValidYmd(customStart) ? customStart : academicYearStart
-    const validEnd = isValidYmd(customEnd) ? customEnd : academicYearEnd
+    const validStart = isValidYmd(customStart) ? customStart : yearStart
+    const validEnd = isValidYmd(customEnd) ? customEnd : yearEnd
     if (validStart <= validEnd) {
       rangeStart = validStart
       rangeEnd = validEnd
@@ -248,15 +403,17 @@ export function resolveAuditPeriodRange(params: {
     label = `${rangeStart.replace(/-/g, '.')} – ${rangeEnd.replace(/-/g, '.')}`
   }
 
-  const effectiveAyStart =
+  const effectiveYearStart =
     scope === 'custom'
-      ? `${Number(rangeStart.slice(5, 7)) < 3 ? Number(rangeStart.slice(0, 4)) - 1 : Number(rangeStart.slice(0, 4))}-03-01`
-      : academicYearStart
+      ? yearBasis === 'calendar'
+        ? `${rangeStart.slice(0, 4)}-01-01`
+        : `${Number(rangeStart.slice(5, 7)) < 3 ? Number(rangeStart.slice(0, 4)) - 1 : Number(rangeStart.slice(0, 4))}-03-01`
+      : yearStart
 
   const countStart =
     numberingMode === 'cumulative'
-      ? effectiveAyStart < rangeStart
-        ? effectiveAyStart
+      ? effectiveYearStart < rangeStart
+        ? effectiveYearStart
         : rangeStart
       : rangeStart
 
@@ -264,8 +421,11 @@ export function resolveAuditPeriodRange(params: {
     rangeStart,
     rangeEnd,
     countStart,
-    academicYearStart: effectiveAyStart,
+    academicYearStart: effectiveYearStart,
     label,
+    rangeDisplay: formatAuditRangeDisplay(rangeStart, rangeEnd, false),
+    compactRangeDisplay: formatAuditRangeDisplay(rangeStart, rangeEnd, true),
+    yearBasis,
   }
 }
 

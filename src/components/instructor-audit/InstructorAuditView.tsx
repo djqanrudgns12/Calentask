@@ -31,14 +31,17 @@ import {
 } from '@/hooks/useInstructorAudit'
 import { normalizeCategoryColor } from '@/lib/colorTokens'
 import {
+  buildAuditYearOptions,
   evaluateInstructorAudit,
-  getAcademicYearMonths,
-  getDefaultAcademicYear,
+  getDefaultYearForBasis,
+  getYearBasisBounds,
+  getYearBasisMonths,
   kstDateTimeToIso,
   resolveAuditPeriodRange,
   toKstDateKey,
   type AuditNumberingMode,
   type AuditPeriodScope,
+  type AuditYearBasis,
   type EvaluatedInstructorSession,
 } from '@/lib/instructorAudit'
 import { cn } from '@/lib/utils'
@@ -69,6 +72,7 @@ interface StoredPrefs {
   strictEarlyLeave: boolean
   dutyCategoryNames: string[]
   numberingMode: AuditNumberingMode
+  yearBasis: AuditYearBasis
 }
 
 const DEFAULT_PREFS: StoredPrefs = {
@@ -76,6 +80,7 @@ const DEFAULT_PREFS: StoredPrefs = {
   strictEarlyLeave: false,
   dutyCategoryNames: DEFAULT_DUTY_CATEGORIES,
   numberingMode: 'period',
+  yearBasis: 'academic',
 }
 const DEFAULT_PREFS_JSON = JSON.stringify(DEFAULT_PREFS)
 const prefsListeners = new Set<() => void>()
@@ -122,6 +127,10 @@ function parseStoredPrefs(raw: string): StoredPrefs {
         parsed.numberingMode === 'period' || parsed.numberingMode === 'cumulative'
           ? parsed.numberingMode
           : DEFAULT_PREFS.numberingMode,
+      yearBasis:
+        parsed.yearBasis === 'academic' || parsed.yearBasis === 'calendar'
+          ? parsed.yearBasis
+          : DEFAULT_PREFS.yearBasis,
     }
   } catch {
     return DEFAULT_PREFS
@@ -146,7 +155,6 @@ function getCurrentMonthKst(): string {
 }
 
 export default function InstructorAuditView() {
-  const defaultAy = useMemo(() => getDefaultAcademicYear(), [])
   const currentMonth = useMemo(() => getCurrentMonthKst(), [])
 
   const rawPrefs = useSyncExternalStore(
@@ -155,16 +163,21 @@ export default function InstructorAuditView() {
     getPrefsServerSnapshot,
   )
   const prefs = useMemo(() => parseStoredPrefs(rawPrefs), [rawPrefs])
-  const { bufferMinutes, strictEarlyLeave, dutyCategoryNames, numberingMode } = prefs
+  const { bufferMinutes, strictEarlyLeave, dutyCategoryNames, numberingMode, yearBasis } = prefs
 
   const updatePrefs = (patch: Partial<StoredPrefs>) => {
     writeStoredPrefs({ ...prefs, ...patch })
   }
 
-  const [academicYear, setAcademicYear] = useState<number>(defaultAy)
+  const currentDefaultYear = useMemo(() => getDefaultYearForBasis(yearBasis), [yearBasis])
+  const [selectedYearOverride, setSelectedYearOverride] = useState<number | null>(null)
+  const academicYear = selectedYearOverride ?? currentDefaultYear
+
   const [scope, setScope] = useState<AuditPeriodScope>('month')
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth)
-  const [customStart, setCustomStart] = useState<string>(() => `${defaultAy}-03-01`)
+  const [customStart, setCustomStart] = useState<string>(
+    () => getYearBasisBounds(getDefaultYearForBasis('academic'), 'academic').start,
+  )
   const [customEnd, setCustomEnd] = useState<string>(() => getTodayKstDateKey())
 
   const [activeView, setActiveView] = useState<AuditViewTab>('checklist')
@@ -184,6 +197,7 @@ export default function InstructorAuditView() {
     () =>
       resolveAuditPeriodRange({
         academicYear,
+        yearBasis,
         scope,
         selectedMonth,
         customStart,
@@ -191,7 +205,7 @@ export default function InstructorAuditView() {
         numberingMode,
         fallbackMonth: currentMonth,
       }),
-    [academicYear, scope, selectedMonth, customStart, customEnd, numberingMode, currentMonth],
+    [academicYear, yearBasis, scope, selectedMonth, customStart, customEnd, numberingMode, currentMonth],
   )
 
   const { data, isLoading, error, isFetching } = useInstructorAuditData(
@@ -206,9 +220,14 @@ export default function InstructorAuditView() {
 
   const templates = useMemo(() => data?.templates ?? [], [data?.templates])
   const categories = useMemo(() => data?.categories ?? [], [data?.categories])
-  const availableYears = useMemo(
-    () => data?.availableAcademicYears ?? [defaultAy + 1, defaultAy, defaultAy - 1],
-    [data?.availableAcademicYears, defaultAy],
+  const yearOptions = useMemo(
+    () =>
+      buildAuditYearOptions({
+        yearCounts: data?.yearSessionCounts?.[yearBasis] ?? {},
+        basis: yearBasis,
+        selectedYear: academicYear,
+      }),
+    [data?.yearSessionCounts, yearBasis, academicYear],
   )
 
   const evaluatedAll = useMemo(() => {
@@ -353,29 +372,66 @@ export default function InstructorAuditView() {
     updatePrefs({ dutyCategoryNames: next })
   }
 
-  const handleAcademicYearChange = (nextAy: number) => {
-    setAcademicYear(nextAy)
-    const ayMonths = getAcademicYearMonths(nextAy)
-    if (!ayMonths.includes(selectedMonth)) {
-      const nextMonth = ayMonths[0]
+  const handleYearBasisChange = (nextBasis: AuditYearBasis) => {
+    if (nextBasis === yearBasis) return
+    updatePrefs({ yearBasis: nextBasis })
+    setSelectedYearOverride(academicYear)
+
+    const nextMonths = getYearBasisMonths(academicYear, nextBasis)
+    if (!nextMonths.includes(selectedMonth)) {
+      const nextMonth = nextMonths.includes(currentMonth) ? currentMonth : nextMonths[0]
       setSelectedMonth(nextMonth)
       setCalendarMonth(nextMonth)
+    } else if (scope === 'sem2') {
+      setCalendarMonth(nextBasis === 'calendar' ? `${academicYear}-07` : `${academicYear}-09`)
+    } else if (scope === 'sem1') {
+      setCalendarMonth(nextBasis === 'calendar' ? `${academicYear}-01` : `${academicYear}-03`)
+    }
+
+    if (scope !== 'custom') {
+      const nextBounds = getYearBasisBounds(academicYear, nextBasis)
+      setCustomStart(nextBounds.start)
+      setCustomEnd(nextBounds.end)
+    }
+  }
+
+  const handleAcademicYearChange = (nextYear: number) => {
+    setSelectedYearOverride(nextYear)
+    const nextMonths = getYearBasisMonths(nextYear, yearBasis)
+    if (!nextMonths.includes(selectedMonth)) {
+      const nextMonth = nextMonths.includes(currentMonth) ? currentMonth : nextMonths[0]
+      setSelectedMonth(nextMonth)
+      setCalendarMonth(nextMonth)
+    }
+    if (scope !== 'custom') {
+      const nextBounds = getYearBasisBounds(nextYear, yearBasis)
+      setCustomStart(nextBounds.start)
+      setCustomEnd(nextBounds.end)
     }
   }
 
   const handleScopeChange = (nextScope: AuditPeriodScope) => {
     setScope(nextScope)
+    const basisMonths = getYearBasisMonths(academicYear, yearBasis)
     if (nextScope === 'month') {
-      const ayMonths = getAcademicYearMonths(academicYear)
-      const targetMonth = ayMonths.includes(selectedMonth) ? selectedMonth : ayMonths[0]
+      const targetMonth = basisMonths.includes(selectedMonth)
+        ? selectedMonth
+        : basisMonths.includes(currentMonth)
+          ? currentMonth
+          : basisMonths[0]
       setSelectedMonth(targetMonth)
       setCalendarMonth(targetMonth)
     } else if (nextScope === 'sem2') {
-      setCalendarMonth(`${academicYear}-09`)
+      setCalendarMonth(yearBasis === 'calendar' ? `${academicYear}-07` : `${academicYear}-09`)
     } else if (nextScope === 'sem1' || nextScope === 'year') {
       setCalendarMonth(
-        currentMonth.startsWith(String(academicYear)) ? currentMonth : `${academicYear}-03`,
+        basisMonths.includes(currentMonth) ? currentMonth : basisMonths[0],
       )
+    } else if (nextScope === 'custom') {
+      const bounds = getYearBasisBounds(academicYear, yearBasis)
+      setCustomStart(bounds.start)
+      setCustomEnd(bounds.end)
+      setCalendarMonth(bounds.start.slice(0, 7))
     }
   }
 
@@ -413,17 +469,44 @@ export default function InstructorAuditView() {
     >
       <div aria-busy={isFetching} className="flex flex-col gap-4">
         <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               <h1 className="font-display text-ct-page leading-[1.2] font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] truncate">
                 강사 복무 관리
               </h1>
-              <span className="text-ct-meta text-[var(--ct-text-muted)] ct-tnum">
-                {period.label}
-              </span>
+              <div
+                title={`${period.label} (${period.rangeDisplay})`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-2.5 py-0.5 text-ct-micro ct-tnum"
+              >
+                <UiIcon
+                  name={yearBasis === 'academic' ? 'school' : 'calendar'}
+                  size={12}
+                  className="text-[var(--ct-accent)]"
+                />
+                <span className="font-semibold text-[var(--ct-text-primary)]">{period.label}</span>
+                {scope !== 'custom' && (
+                  <>
+                    <span aria-hidden="true" className="text-[var(--ct-border-strong)]">
+                      ·
+                    </span>
+                    <span className="text-[var(--ct-text-muted)]">
+                      {period.compactRangeDisplay}
+                    </span>
+                  </>
+                )}
+              </div>
+              {isFetching && (
+                <span
+                  aria-label="데이터 갱신 중"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ct-text-muted)]"
+                >
+                  <span className="size-1.5 rounded-full bg-[var(--ct-accent)] animate-pulse" />
+                  <span>갱신 중</span>
+                </span>
+              )}
             </div>
             <p className="text-ct-meta text-[var(--ct-text-muted)] truncate">
-              복무와 강사 일정을 비교하고 바로 조정합니다.
+              복무와 강사 일정을 대조하고 차시와 시간을 바로 조정합니다.
             </p>
           </div>
 
@@ -472,15 +555,18 @@ export default function InstructorAuditView() {
           </div>
         </header>
 
-        <SurfacePanel className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <SurfacePanel className="px-3.5 py-2.5 shadow-[var(--ct-shadow-xs)] flex flex-wrap items-center justify-between gap-2.5">
           <AuditPeriodControl
+            yearBasis={yearBasis}
             academicYear={academicYear}
-            availableYears={availableYears}
+            yearOptions={yearOptions}
+            currentDefaultYear={currentDefaultYear}
             scope={scope}
             selectedMonth={selectedMonth}
             customStart={customStart}
             customEnd={customEnd}
             numberingMode={numberingMode}
+            onYearBasisChange={handleYearBasisChange}
             onAcademicYearChange={handleAcademicYearChange}
             onScopeChange={handleScopeChange}
             onSelectedMonthChange={(ym) => {
@@ -600,8 +686,41 @@ export default function InstructorAuditView() {
                 <UiIcon name="sliders" size={13.5} />
                 <span>설정</span>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 space-y-3.5 p-3.5">
+              <PopoverContent align="end" className="w-80 space-y-3.5 p-3.5">
                 <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ct-micro font-semibold text-[var(--ct-text-primary)]">
+                      조회 연도 기준
+                    </span>
+                    <span className="text-[11px] text-[var(--ct-text-muted)] ct-tnum">
+                      {yearBasis === 'academic' ? '3월 ~ 익년 2월' : '1월 ~ 12월'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 rounded-[7px] bg-[var(--ct-bg-subtle)] p-[2px]">
+                    {(
+                      [
+                        { id: 'academic', label: '학년도 (3~2월)' },
+                        { id: 'calendar', label: '연도 (1~12월)' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleYearBasisChange(opt.id)}
+                        className={cn(
+                          'h-7 rounded-[5.5px] text-ct-micro transition-all',
+                          yearBasis === opt.id
+                            ? 'bg-[var(--ct-bg-elevated)] font-semibold text-[var(--ct-text-primary)] shadow-[var(--ct-shadow-xs)]'
+                            : 'font-medium text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]',
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2.5 border-t border-[var(--ct-border-hairline)]">
                   <div className="text-ct-micro font-semibold text-[var(--ct-text-primary)]">
                     복무 앞뒤 여유
                   </div>
@@ -666,7 +785,7 @@ export default function InstructorAuditView() {
           </div>
         </SurfacePanel>
 
-        <SurfacePanel className="overflow-hidden">
+        <SurfacePanel className="overflow-hidden shadow-[var(--ct-shadow-xs)]">
           <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[var(--ct-border-hairline)]">
             {(
               [
@@ -676,6 +795,10 @@ export default function InstructorAuditView() {
                   value: `${totalUnits}차시`,
                   sub: `${templateScoped.length}회`,
                   dot: null,
+                  accent: 'var(--ct-text-primary)',
+                  valueColor: 'text-[var(--ct-text-primary)]',
+                  subPillClass:
+                    'bg-[var(--ct-bg-subtle)] text-[var(--ct-text-secondary)]',
                 },
                 {
                   id: 'danger',
@@ -683,6 +806,15 @@ export default function InstructorAuditView() {
                   value: `${dangerCount}건`,
                   sub: dangerCount > 0 ? '조정 필요' : '없음',
                   dot: 'var(--ct-danger)',
+                  accent: 'var(--ct-danger)',
+                  valueColor:
+                    dangerCount > 0
+                      ? 'text-[var(--ct-danger)]'
+                      : 'text-[var(--ct-text-primary)]',
+                  subPillClass:
+                    dangerCount > 0
+                      ? 'bg-[var(--ct-danger-soft)] text-[var(--ct-danger)] font-semibold'
+                      : 'bg-[var(--ct-bg-well)] text-[var(--ct-text-muted)]',
                 },
                 {
                   id: 'warning',
@@ -690,6 +822,15 @@ export default function InstructorAuditView() {
                   value: `${warningCount}건`,
                   sub: '당일 복무·여유',
                   dot: 'var(--ct-warning)',
+                  accent: 'var(--ct-warning)',
+                  valueColor:
+                    warningCount > 0
+                      ? 'text-[var(--ct-warning)]'
+                      : 'text-[var(--ct-text-primary)]',
+                  subPillClass:
+                    warningCount > 0
+                      ? 'bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]'
+                      : 'bg-[var(--ct-bg-well)] text-[var(--ct-text-muted)]',
                 },
                 {
                   id: 'ok',
@@ -697,41 +838,85 @@ export default function InstructorAuditView() {
                   value: `${okCount}건`,
                   sub: '충돌 없음',
                   dot: 'var(--ct-success)',
+                  accent: 'var(--ct-success)',
+                  valueColor: 'text-[var(--ct-text-primary)]',
+                  subPillClass:
+                    'bg-[var(--ct-success-soft)] text-[var(--ct-success)]',
                 },
               ] as const
             ).map((item) => {
               const active = statusFilter === item.id
+              const totalSessionsCount = templateScoped.length
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setStatusFilter(item.id)}
                   className={cn(
-                    'relative text-left px-4 py-3 transition-colors hover:bg-[var(--ct-bg-hover)]',
+                    'group relative text-left px-4 py-3.5 transition-colors hover:bg-[var(--ct-bg-hover)]',
                     active && 'bg-[var(--ct-bg-well)]',
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-ct-micro font-medium text-[var(--ct-text-muted)]">
+                    <span className="inline-flex items-center gap-1.5 text-ct-micro font-medium text-[var(--ct-text-secondary)]">
                       {item.dot && (
                         <span
-                          className="size-1.5 rounded-full"
+                          className="size-2 rounded-full"
                           style={{ backgroundColor: item.dot }}
                         />
                       )}
                       <span>{item.label}</span>
                     </span>
-                    <span className="text-ct-micro text-[var(--ct-text-muted)] ct-tnum">
+                    <span
+                      className={cn(
+                        'rounded-full px-2 py-[1px] text-[11px] font-medium ct-tnum',
+                        item.subPillClass,
+                      )}
+                    >
                       {item.sub}
                     </span>
                   </div>
-                  <div className="mt-1 font-display text-[22px] leading-tight font-bold tracking-[-0.025em] text-[var(--ct-text-primary)] ct-tnum">
+
+                  <div
+                    className={cn(
+                      'mt-1.5 font-display text-[24px] leading-tight font-bold tracking-[-0.03em] ct-tnum',
+                      item.valueColor,
+                    )}
+                  >
                     {item.value}
                   </div>
+
+                  {item.id === 'ALL' && totalSessionsCount > 0 && (
+                    <div
+                      aria-hidden="true"
+                      className="mt-2 flex h-[3px] w-full overflow-hidden rounded-full bg-[var(--ct-bg-subtle)] gap-[1px]"
+                    >
+                      {okCount > 0 && (
+                        <span
+                          className="h-full bg-[var(--ct-success)] transition-all"
+                          style={{ width: `${(okCount / totalSessionsCount) * 100}%` }}
+                        />
+                      )}
+                      {warningCount > 0 && (
+                        <span
+                          className="h-full bg-[var(--ct-warning)] transition-all"
+                          style={{ width: `${(warningCount / totalSessionsCount) * 100}%` }}
+                        />
+                      )}
+                      {dangerCount > 0 && (
+                        <span
+                          className="h-full bg-[var(--ct-danger)] transition-all"
+                          style={{ width: `${(dangerCount / totalSessionsCount) * 100}%` }}
+                        />
+                      )}
+                    </div>
+                  )}
+
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--ct-text-primary)]"
+                      className="absolute inset-x-0 bottom-0 h-[2.5px]"
+                      style={{ backgroundColor: item.accent }}
                     />
                   )}
                 </button>
@@ -741,14 +926,25 @@ export default function InstructorAuditView() {
         </SurfacePanel>
 
         <InspectorSplit
-          inspectorWidthClass="lg:grid-cols-[minmax(0,1fr)_356px]"
-          inspectorTitle="일정 조정"
+          inspectorWidthClass="lg:grid-cols-[minmax(0,1fr)_364px]"
+          inspectorTitle="선택 일정"
           inspectorOpenMobile={mobileInspectorOpen}
           onInspectorOpenMobileChange={setMobileInspectorOpen}
           main={
-            <SurfacePanel className="overflow-hidden">
+            <SurfacePanel className="overflow-hidden shadow-[var(--ct-shadow-xs)]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-4 py-2.5">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <UiIcon
+                    name={
+                      activeView === 'checklist'
+                        ? 'listChecks'
+                        : activeView === 'calendar'
+                          ? 'calendarDays'
+                          : 'gantt'
+                    }
+                    size={14}
+                    className="text-[var(--ct-text-muted)]"
+                  />
                   <span className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
                     {activeView === 'checklist'
                       ? '차시 점검표'
@@ -756,16 +952,29 @@ export default function InstructorAuditView() {
                         ? '월간 달력'
                         : '시간 비교'}
                   </span>
-                  <span className="text-ct-micro text-[var(--ct-text-muted)] ct-tnum">
-                    {activeView === 'checklist'
-                      ? `${visibleItems.length}건 · 차시 누르면 바로 조정`
-                      : activeView === 'calendar'
-                        ? `${templateScoped.length}건`
-                        : '08:00–20:00'}
+                  <span className="rounded-full bg-[var(--ct-bg-subtle)] px-2 py-[1px] text-[11px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
+                    {activeView === 'calendar'
+                      ? `${templateScoped.length}건`
+                      : `${visibleItems.length}건`}
                   </span>
+                  {statusFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter('ALL')}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 py-[1px] text-[11px] font-medium text-[var(--ct-text-secondary)] transition-colors hover:bg-[var(--ct-bg-hover)] hover:text-[var(--ct-text-primary)]"
+                    >
+                      <span>필터 해제</span>
+                      <UiIcon name="close" size={10.5} />
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-3 text-ct-micro text-[var(--ct-text-muted)]">
+                  {activeView === 'checklist' && (
+                    <span className="hidden sm:inline text-[11.5px] text-[var(--ct-text-muted)]">
+                      차시 클릭으로 빠른 조정
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1.5">
                     <span className="size-1.5 rounded-full bg-[var(--ct-danger)]" />
                     <span>겹침</span>

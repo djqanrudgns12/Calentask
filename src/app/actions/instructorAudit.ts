@@ -3,13 +3,14 @@
 import { requireUserId } from '@/lib/supabase/auth'
 import { readAllQueryRows } from '@/lib/readAllQueryRows'
 import {
-  getDefaultAcademicYear,
+  buildAuditYearOptions,
+  countSessionsByYearBasis,
   isValidYmd,
-  toKstDateKey,
   type AuditCalendarEventInput,
   type AuditCategoryInfo,
   type AuditLinkedSessionInput,
   type AuditTemplateInfo,
+  type AuditYearSessionCounts,
 } from '@/lib/instructorAudit'
 
 export interface InstructorAuditDataResponse {
@@ -18,6 +19,7 @@ export interface InstructorAuditDataResponse {
   linkedSessions: AuditLinkedSessionInput[]
   calendarEvents: AuditCalendarEventInput[]
   availableAcademicYears: number[]
+  yearSessionCounts: AuditYearSessionCounts
 }
 
 interface RawTemplateRow {
@@ -77,6 +79,27 @@ interface RawLinkRow {
     | null
 }
 
+interface RawSessionDateRow {
+  id: string
+  template_id: string | null
+  start_time: string
+}
+
+interface RawLinkDateRow {
+  template_id: string
+  activity_id: string
+  activities:
+    | {
+        id: string
+        start_time: string
+      }
+    | Array<{
+        id: string
+        start_time: string
+      }>
+    | null
+}
+
 export async function getInstructorAuditData(params: {
   rangeStart: string
   rangeEnd: string
@@ -103,8 +126,8 @@ export async function getInstructorAuditData(params: {
     { data: rawCategories, error: catError },
     rawActivities,
     rawLinks,
-    { data: earliestRow },
-    { data: latestRow },
+    rawDirectSessionDates,
+    rawManualSessionDates,
   ] = await Promise.all([
     supabase
       .from('activity_templates')
@@ -170,24 +193,35 @@ export async function getInstructorAuditData(params: {
         .order('id')
         .range(from, to),
     ),
-    supabase
-      .from('activities')
-      .select('start_time')
-      .eq('user_id', userId)
-      .eq('type', 'EVENT')
-      .is('deleted_at', null)
-      .order('start_time', { ascending: true })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from('activities')
-      .select('start_time')
-      .eq('user_id', userId)
-      .eq('type', 'EVENT')
-      .is('deleted_at', null)
-      .order('start_time', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    // 연도 목록은 전체 캘린더 일정이 아니라 실제 강사 활동(템플릿 연결 일정) 기준으로만 집계한다.
+    readAllQueryRows<RawSessionDateRow>((from, to) =>
+      supabase
+        .from('activities')
+        .select('id, template_id, start_time')
+        .eq('user_id', userId)
+        .eq('type', 'EVENT')
+        .is('deleted_at', null)
+        .not('template_id', 'is', null)
+        .order('id')
+        .range(from, to),
+    ),
+    readAllQueryRows<RawLinkDateRow>((from, to) =>
+      supabase
+        .from('template_activity_links')
+        .select(
+          `
+          template_id,
+          activity_id,
+          activity_templates!inner(user_id),
+          activities!inner(id, user_id, start_time, deleted_at)
+        `,
+        )
+        .eq('activity_templates.user_id', userId)
+        .eq('activities.user_id', userId)
+        .is('activities.deleted_at', null)
+        .order('id')
+        .range(from, to),
+    ),
   ])
 
   if (tplError) throw new Error(tplError.message)
@@ -278,18 +312,31 @@ export async function getInstructorAuditData(params: {
     })
   }
 
-  const currentAy = getDefaultAcademicYear()
-  const yearSet = new Set<number>([currentAy - 1, currentAy, currentAy + 1])
-  for (const row of [earliestRow, latestRow]) {
-    if (!row?.start_time) continue
-    const ymd = toKstDateKey(row.start_time)
-    if (!ymd) continue
-    const [y, m] = ymd.split('-').map(Number)
-    const ay = m < 3 ? y - 1 : y
-    yearSet.add(ay)
+  const validTemplateIds = new Set(templates.map((t) => t.id))
+  const uniqueSessionStartByActivity = new Map<string, string>()
+
+  for (const row of rawDirectSessionDates) {
+    if (!row.template_id || !validTemplateIds.has(row.template_id)) continue
+    if (!uniqueSessionStartByActivity.has(row.id)) {
+      uniqueSessionStartByActivity.set(row.id, row.start_time)
+    }
+  }
+  for (const link of rawManualSessionDates) {
+    if (!validTemplateIds.has(link.template_id)) continue
+    const act = Array.isArray(link.activities) ? link.activities[0] : link.activities
+    if (!act?.id || !act.start_time) continue
+    if (!uniqueSessionStartByActivity.has(act.id)) {
+      uniqueSessionStartByActivity.set(act.id, act.start_time)
+    }
   }
 
-  const availableAcademicYears = Array.from(yearSet).sort((a, b) => b - a)
+  const yearSessionCounts = countSessionsByYearBasis(
+    Array.from(uniqueSessionStartByActivity.values()),
+  )
+  const availableAcademicYears = buildAuditYearOptions({
+    yearCounts: yearSessionCounts.academic,
+    basis: 'academic',
+  }).map((opt) => opt.year)
 
   return {
     templates,
@@ -297,5 +344,6 @@ export async function getInstructorAuditData(params: {
     linkedSessions,
     calendarEvents,
     availableAcademicYears,
+    yearSessionCounts,
   }
 }

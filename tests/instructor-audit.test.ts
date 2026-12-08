@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  buildAuditYearOptions,
   clipEventsToKstDate,
   computeAdjustedTimeRange,
+  countSessionsByYearBasis,
   evaluateInstructorAudit,
+  getDefaultYearForBasis,
+  getYearBasisBounds,
+  getYearBasisMonths,
   resolveAuditPeriodRange,
   suggestSafeAlternatives,
   type AuditCalendarEventInput,
@@ -466,4 +471,138 @@ test('10. 안전 추천 날짜는 조회 범위(rangeStart~rangeEnd) 밖을 오�
   for (const d of alt.safeDates) {
     assert.ok(d >= '2026-05-01' && d <= '2026-05-31', `out of range: ${d}`)
   }
+})
+
+test('11. 연도(1~12월) 기준과 학년도(3~2월) 기준의 기간·상하반기·누적 시작점이 정확히 분기된다', () => {
+  const calFull = resolveAuditPeriodRange({
+    academicYear: 2026,
+    yearBasis: 'calendar',
+    scope: 'year',
+    selectedMonth: '2026-05',
+    customStart: '',
+    customEnd: '',
+    numberingMode: 'period',
+  })
+  assert.equal(calFull.rangeStart, '2026-01-01')
+  assert.equal(calFull.rangeEnd, '2026-12-31')
+  assert.equal(calFull.label, '2026년')
+  assert.equal(calFull.rangeDisplay, '2026.01.01 – 2026.12.31')
+  assert.equal(calFull.compactRangeDisplay, '26.01.01 – 26.12.31')
+
+  const calFirstHalf = resolveAuditPeriodRange({
+    academicYear: 2026,
+    yearBasis: 'calendar',
+    scope: 'sem1',
+    selectedMonth: '2026-05',
+    customStart: '',
+    customEnd: '',
+    numberingMode: 'period',
+  })
+  assert.equal(calFirstHalf.rangeStart, '2026-01-01')
+  assert.equal(calFirstHalf.rangeEnd, '2026-06-30')
+  assert.equal(calFirstHalf.label, '2026년 상반기')
+
+  const calSecondHalfCumulative = resolveAuditPeriodRange({
+    academicYear: 2026,
+    yearBasis: 'calendar',
+    scope: 'sem2',
+    selectedMonth: '2026-09',
+    customStart: '',
+    customEnd: '',
+    numberingMode: 'cumulative',
+  })
+  assert.equal(calSecondHalfCumulative.rangeStart, '2026-07-01')
+  assert.equal(calSecondHalfCumulative.rangeEnd, '2026-12-31')
+  assert.equal(calSecondHalfCumulative.countStart, '2026-01-01')
+  assert.equal(calSecondHalfCumulative.label, '2026년 하반기')
+
+  const customCalCumulative = resolveAuditPeriodRange({
+    academicYear: 2026,
+    yearBasis: 'calendar',
+    scope: 'custom',
+    selectedMonth: '2026-02',
+    customStart: '2026-02-01',
+    customEnd: '2026-05-31',
+    numberingMode: 'cumulative',
+  })
+  assert.equal(customCalCumulative.countStart, '2026-01-01')
+
+  const customAcademicCumulative = resolveAuditPeriodRange({
+    academicYear: 2026,
+    yearBasis: 'academic',
+    scope: 'custom',
+    selectedMonth: '2026-02',
+    customStart: '2026-02-01',
+    customEnd: '2026-05-31',
+    numberingMode: 'cumulative',
+  })
+  assert.equal(customAcademicCumulative.countStart, '2025-03-01')
+})
+
+test('12. 1~2월 기준 기본 연도와 월 목록·경계 포맷이 학년도/연도 기준에 맞게 산출된다', () => {
+  const febDate = new Date('2027-02-15T10:00:00+09:00')
+  assert.equal(getDefaultYearForBasis('academic', febDate), 2026)
+  assert.equal(getDefaultYearForBasis('calendar', febDate), 2027)
+
+  const ayMonths = getYearBasisMonths(2026, 'academic')
+  assert.equal(ayMonths.length, 12)
+  assert.equal(ayMonths[0], '2026-03')
+  assert.equal(ayMonths[11], '2027-02')
+
+  const calMonths = getYearBasisMonths(2026, 'calendar')
+  assert.equal(calMonths.length, 12)
+  assert.equal(calMonths[0], '2026-01')
+  assert.equal(calMonths[11], '2026-12')
+
+  const ayBounds = getYearBasisBounds(2023, 'academic')
+  assert.equal(ayBounds.fullRange, '2023.03.01 – 2024.02.29')
+  assert.equal(ayBounds.label, '2023학년도')
+
+  const calBounds = getYearBasisBounds(2026, 'calendar')
+  assert.equal(calBounds.fullRange, '2026.01.01 – 2026.12.31')
+  assert.equal(calBounds.label, '2026년')
+})
+
+test('13. 강사 활동 시작 시각만 기준으로 학년도/연도별 건수와 선택 목록을 정확히 집계한다', () => {
+  const counts = countSessionsByYearBasis([
+    kst('2026-05-08', '14:40'),
+    kst('2026-11-20', '15:00'),
+    kst('2027-01-12', '14:00'), // 2026학년도이면서 2027년(역년)
+    kst('2024-04-02', '15:00'),
+  ])
+
+  assert.equal(counts.academic[2026], 3)
+  assert.equal(counts.academic[2027], undefined)
+  assert.equal(counts.academic[2024], 1)
+
+  assert.equal(counts.calendar[2026], 2)
+  assert.equal(counts.calendar[2027], 1)
+  assert.equal(counts.calendar[2024], 1)
+
+  const refNow = new Date('2026-06-01T09:00:00+09:00')
+  const ayOptions = buildAuditYearOptions({
+    yearCounts: counts.academic,
+    basis: 'academic',
+    selectedYear: 2026,
+    now: refNow,
+  })
+  assert.deepEqual(
+    ayOptions.map((o) => o.year),
+    [2027, 2026, 2025, 2024],
+  )
+  assert.equal(ayOptions.find((o) => o.year === 2026)?.sessionCount, 3)
+  assert.equal(ayOptions.find((o) => o.year === 2026)?.isCurrent, true)
+  assert.equal(ayOptions.find((o) => o.year === 2025)?.sessionCount, 0)
+
+  const calOptions = buildAuditYearOptions({
+    yearCounts: counts.calendar,
+    basis: 'calendar',
+    selectedYear: 2022,
+    now: refNow,
+  })
+  assert.deepEqual(
+    calOptions.map((o) => o.year),
+    [2027, 2026, 2025, 2024, 2022],
+  )
+  assert.equal(calOptions.find((o) => o.year === 2027)?.sessionCount, 1)
 })

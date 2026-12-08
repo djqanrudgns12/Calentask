@@ -147,17 +147,25 @@ function InspectorBody({
     setDraftEnd(adjusted.end)
   }
 
+  const initialEndHHMM = session.endHHMM === '24:00' ? '23:50' : session.endHHMM
   const isDirty =
     draftDate !== session.dateKey ||
     draftStart !== session.startHHMM ||
-    draftEnd !== (session.endHHMM === '24:00' ? '23:50' : session.endHHMM)
+    draftEnd !== initialEndHHMM
+
+  const resetDraft = () => {
+    setDraftDate(session.dateKey)
+    setDraftStart(session.startHHMM)
+    setDraftEnd(initialEndHHMM)
+  }
 
   return (
     <>
       <div className="p-4 space-y-4">
-        <div className="space-y-1">
+        {/* 선택 일정 요약 히어로 카드 */}
+        <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-3 space-y-2">
           <div className="flex items-center justify-between gap-2 text-ct-micro">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ct-text-muted)] min-w-0">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ct-text-secondary)] min-w-0">
               <span
                 className="size-2 rounded-full shrink-0"
                 style={{ backgroundColor: safeColor }}
@@ -167,22 +175,50 @@ function InspectorBody({
             <button
               type="button"
               onClick={() => onEditTemplate(session.templateId)}
-              className="shrink-0 text-ct-micro font-medium text-[var(--ct-text-muted)] hover:text-[var(--ct-accent)] ct-tnum transition-colors"
+              className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ct-text-secondary)] ct-tnum transition-colors hover:border-[var(--ct-border-strong)] hover:text-[var(--ct-accent)]"
             >
-              {unitMin}분/차시{!session.isUnitConfigured ? ' (기본)' : ''} · 편집
+              <span>
+                {unitMin}분/차시{!session.isUnitConfigured ? ' (기본)' : ''}
+              </span>
+              <span aria-hidden="true" className="opacity-50">
+                ·
+              </span>
+              <span>편집</span>
             </button>
           </div>
-          <h3 className="text-ct-panel font-bold text-[var(--ct-text-primary)] leading-snug">
+
+          <h3 className="text-ct-body font-bold text-[var(--ct-text-primary)] leading-snug">
             {session.title}
           </h3>
-          <p className="text-ct-micro text-[var(--ct-text-muted)] ct-tnum">
-            {formatDateFull(session.dateKey)} · {session.startHHMM}–{session.endHHMM} (
-            {session.chasiLabel})
-          </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+            <p className="text-[12px] text-[var(--ct-text-muted)] ct-tnum">
+              {formatDateFull(session.dateKey)} · {session.startHHMM}–{session.endHHMM}
+            </p>
+            <span
+              style={{
+                borderColor: `color-mix(in srgb, ${safeColor} 30%, transparent)`,
+                backgroundColor: `color-mix(in srgb, ${safeColor} 10%, transparent)`,
+                color: safeColor,
+              }}
+              className="rounded-[5px] border px-1.5 py-0.5 text-[11px] font-semibold ct-tnum"
+            >
+              {session.chasiLabel}
+            </span>
+          </div>
         </div>
 
         <div className="space-y-2">
-          <div className="text-ct-micro font-semibold text-[var(--ct-text-muted)]">복무 대조</div>
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
+              복무 대조
+            </span>
+            {session.sameDayEvents.length > 0 && (
+              <span className="text-[11px] text-[var(--ct-text-muted)] ct-tnum">
+                당일 일정 {session.sameDayEvents.length}건
+              </span>
+            )}
+          </div>
           {session.reasons.length === 0 ? (
             <div className="flex items-center gap-2 rounded-[var(--ct-radius-card)] border border-[color-mix(in_srgb,var(--ct-success)_26%,transparent)] bg-[var(--ct-success-soft)] px-3 py-2 text-ct-micro font-medium text-[var(--ct-success)]">
               <UiIcon name="checkCircle" size={14} />
@@ -224,7 +260,7 @@ function InspectorBody({
 
         {(alternatives.afterDutyTime || alternatives.safeDates.length > 0) && (
           <div className="space-y-1.5">
-            <div className="text-ct-micro font-semibold text-[var(--ct-text-muted)]">빠른 이동</div>
+            <div className="text-[11.5px] font-semibold text-[var(--ct-text-muted)]">빠른 이동</div>
             <div className="flex flex-wrap gap-1.5">
               {alternatives.afterDutyTime && (
                 <Button
@@ -263,11 +299,11 @@ function InspectorBody({
             if (!isTimeValid || isSaving) return
             onSave(session, draftDate, draftStart, draftEnd)
           }}
-          className="pt-3 border-t border-[var(--ct-border-hairline)] space-y-3"
+          className="pt-3.5 border-t border-[var(--ct-border-hairline)] space-y-3"
         >
           <div className="flex items-center justify-between text-ct-micro">
-            <span className="font-semibold text-[var(--ct-text-primary)]">일정 조정</span>
-            <span className="text-[var(--ct-text-muted)] ct-tnum">
+            <span className="font-semibold text-[var(--ct-text-primary)]">시간·차시 변경</span>
+            <span className="rounded-full bg-[var(--ct-bg-subtle)] px-2 py-[1px] text-[11px] font-medium text-[var(--ct-text-secondary)] ct-tnum">
               {isTimeValid
                 ? isDraftExactMultiple
                   ? `${draftUnits}차시 · ${draftDuration}분`
@@ -278,10 +314,7 @@ function InspectorBody({
 
           <div className="rounded-[var(--ct-radius-card)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-ct-micro font-medium text-[var(--ct-text-secondary)]">
-                차시 수
-              </span>
-              <div className="inline-flex items-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-0.5">
+              <div className="inline-flex items-center rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] p-0.5 shadow-[var(--ct-shadow-xs)]">
                 <button
                   type="button"
                   aria-label="차시 줄이기"
@@ -301,6 +334,24 @@ function InspectorBody({
                 >
                   <UiIcon name="plus" size={12} />
                 </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => applyUnits(n)}
+                    className={cn(
+                      'size-7 rounded-[var(--ct-radius-control)] border text-[11.5px] ct-tnum transition-colors',
+                      draftUnits === n && isDraftExactMultiple
+                        ? 'border-[var(--ct-cta-bg)] bg-[var(--ct-cta-bg)] text-[var(--ct-cta-fg)] font-semibold'
+                        : 'border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]',
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -403,26 +454,44 @@ function InspectorBody({
             </div>
           </div>
 
-          <div
-            className={cn(
-              'rounded-[var(--ct-radius-control)] border px-3 py-2 text-ct-micro font-medium',
-              !isTimeValid || liveConflict.severity === 'danger'
-                ? 'border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] text-[var(--ct-danger)]'
-                : liveConflict.severity === 'warning'
-                  ? 'border-[color-mix(in_srgb,var(--ct-warning)_28%,transparent)] bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]'
-                  : 'border-[color-mix(in_srgb,var(--ct-success)_26%,transparent)] bg-[var(--ct-success-soft)] text-[var(--ct-success)]',
-            )}
-          >
-            {!isTimeValid
-              ? '종료 시간은 시작 시간보다 늦어야 합니다.'
-              : liveConflict.severity === 'danger'
-                ? `${liveConflict.reasons[0]?.tag} · ${liveConflict.reasons[0]?.detail}`
-                : liveConflict.severity === 'warning'
-                  ? `${liveConflict.reasons[0]?.tag} · ${liveConflict.reasons[0]?.detail}`
-                  : '겹치는 복무가 없습니다.'}
-          </div>
+          {(isDirty || !isTimeValid) && (
+            <div
+              className={cn(
+                'rounded-[var(--ct-radius-control)] border px-3 py-2 space-y-0.5 text-ct-micro',
+                !isTimeValid || liveConflict.severity === 'danger'
+                  ? 'border-[color-mix(in_srgb,var(--ct-danger)_28%,transparent)] bg-[var(--ct-danger-soft)] text-[var(--ct-danger)]'
+                  : liveConflict.severity === 'warning'
+                    ? 'border-[color-mix(in_srgb,var(--ct-warning)_28%,transparent)] bg-[var(--ct-warning-soft)] text-[var(--ct-warning)]'
+                    : 'border-[color-mix(in_srgb,var(--ct-success)_26%,transparent)] bg-[var(--ct-success-soft)] text-[var(--ct-success)]',
+              )}
+            >
+              <div className="text-[11px] font-semibold opacity-80">변경 후 복무 대조</div>
+              <div className="font-medium">
+                {!isTimeValid
+                  ? '종료 시간은 시작 시간보다 늦어야 합니다.'
+                  : liveConflict.severity === 'danger'
+                    ? `${liveConflict.reasons[0]?.tag} · ${liveConflict.reasons[0]?.detail}`
+                    : liveConflict.severity === 'warning'
+                      ? `${liveConflict.reasons[0]?.tag} · ${liveConflict.reasons[0]?.detail}`
+                      : '변경 후 겹치는 복무가 없습니다.'}
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center gap-2 pt-1">
+            {isDirty && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                title="변경 내용 되돌리기"
+                aria-label="변경 내용 되돌리기"
+                onClick={resetDraft}
+                className="shrink-0"
+              >
+                <UiIcon name="restore" size={14} />
+              </Button>
+            )}
             <Button
               type="submit"
               variant="default"
@@ -430,14 +499,15 @@ function InspectorBody({
               disabled={!isTimeValid || !isDirty || isSaving}
               className="flex-1"
             >
-              {isSaving ? '저장 중...' : '저장'}
+              {isSaving ? '저장 중...' : isDirty ? '변경 저장' : '저장'}
             </Button>
             <Button
               type="button"
-              variant="destructive"
+              variant="outline"
               size="default"
               disabled={isDeleting}
               onClick={() => setConfirmDeleteOpen(true)}
+              className="border-[var(--ct-border-hairline)] text-[var(--ct-text-secondary)] hover:border-[color-mix(in_srgb,var(--ct-danger)_38%,transparent)] hover:bg-[var(--ct-danger-soft)] hover:text-[var(--ct-danger)]"
             >
               삭제
             </Button>
@@ -465,20 +535,21 @@ export function AuditInspectorPanel(props: AuditInspectorPanelProps) {
   const { session } = props
 
   return (
-    <SurfacePanel className="overflow-hidden lg:sticky lg:top-4">
+    <SurfacePanel className="overflow-hidden shadow-[var(--ct-shadow-xs)] lg:sticky lg:top-4">
       <div className="flex items-center justify-between border-b border-[var(--ct-border-hairline)] bg-[var(--ct-bg-well)] px-4 py-2.5">
-        <span className="text-ct-control font-semibold text-[var(--ct-text-primary)]">
-          일정 조정
+        <span className="inline-flex items-center gap-1.5 text-ct-control font-semibold text-[var(--ct-text-primary)]">
+          <UiIcon name="sliders" size={13.5} className="text-[var(--ct-text-muted)]" />
+          <span>선택 일정</span>
         </span>
         {session && (
           <span
             className={cn(
-              'inline-flex items-center gap-1 text-ct-micro font-semibold',
+              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-semibold ring-1 ring-inset',
               session.severity === 'danger'
-                ? 'text-[var(--ct-danger)]'
+                ? 'bg-[var(--ct-danger-soft)] text-[var(--ct-danger)] ring-[color-mix(in_srgb,var(--ct-danger)_24%,transparent)]'
                 : session.severity === 'warning'
-                  ? 'text-[var(--ct-warning)]'
-                  : 'text-[var(--ct-success)]',
+                  ? 'bg-[var(--ct-warning-soft)] text-[var(--ct-warning)] ring-[color-mix(in_srgb,var(--ct-warning)_24%,transparent)]'
+                  : 'bg-[var(--ct-success-soft)] text-[var(--ct-success)] ring-[color-mix(in_srgb,var(--ct-success)_22%,transparent)]',
             )}
           >
             <UiIcon
@@ -489,7 +560,7 @@ export function AuditInspectorPanel(props: AuditInspectorPanelProps) {
                     ? 'alert'
                     : 'checkCircle'
               }
-              size={13}
+              size={12}
             />
             <span>
               {session.severity === 'danger'
@@ -503,8 +574,13 @@ export function AuditInspectorPanel(props: AuditInspectorPanelProps) {
       </div>
 
       {!session ? (
-        <div className="px-4 py-12 text-center text-ct-meta text-[var(--ct-text-muted)]">
-          일정을 선택하면 복무 비교와 시간 조정을 할 수 있습니다.
+        <div className="px-4 py-12 text-center space-y-2">
+          <div className="mx-auto inline-flex size-9 items-center justify-center rounded-full bg-[var(--ct-bg-well)] text-[var(--ct-text-muted)]">
+            <UiIcon name="calendarDays" size={16} />
+          </div>
+          <p className="text-ct-meta text-[var(--ct-text-muted)]">
+            일정을 선택하면 복무 대조와 시간 조정을 할 수 있습니다.
+          </p>
         </div>
       ) : (
         <InspectorBody

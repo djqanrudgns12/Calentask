@@ -33,11 +33,14 @@ interface AuditChecklistViewProps {
   ) => void
 }
 
-function formatDateShort(dateKey: string): string {
+function formatDateShort(dateKey: string, includeYear = false): string {
   const days = ['일', '월', '화', '수', '목', '금', '토']
   const [y, m, d] = dateKey.split('-').map(Number)
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
-  return `${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')} (${days[dow]})`
+  const md = `${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}`
+  return includeYear
+    ? `${String(y).slice(-2)}.${md} (${days[dow]})`
+    : `${md} (${days[dow]})`
 }
 
 interface InlineChasiPopoverProps {
@@ -101,13 +104,14 @@ function InlineChasiPopover({
     >
       <PopoverTrigger
         type="button"
+        title="클릭해 차시 빠르게 조정"
         onClick={(e) => e.stopPropagation()}
         style={{
           borderColor: `color-mix(in srgb, ${safeColor} 32%, transparent)`,
-          backgroundColor: `color-mix(in srgb, ${safeColor} 8%, transparent)`,
+          backgroundColor: `color-mix(in srgb, ${safeColor} 9%, transparent)`,
           color: safeColor,
         }}
-        className="inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-ct-micro font-semibold ct-tnum transition-colors hover:border-[var(--ct-text-primary)]"
+        className="inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-ct-micro font-semibold ct-tnum transition-all hover:border-[var(--ct-text-primary)] hover:shadow-[var(--ct-shadow-xs)]"
       >
         <span>{session.chasiLabel}</span>
         {!session.isExactMultiple && <span className="opacity-70">*</span>}
@@ -274,9 +278,11 @@ export function AuditChecklistView({
     )
   }
 
+  const spansMultipleYears = new Set(items.map((item) => item.dateKey.slice(0, 4))).size > 1
+
   return (
     <div className="divide-y divide-[var(--ct-border-hairline)]">
-      <div className="hidden md:grid md:grid-cols-[88px_100px_112px_minmax(0,1fr)_172px_104px] items-center gap-3 bg-[var(--ct-bg-well)] px-4 py-2 text-ct-micro font-medium text-[var(--ct-text-muted)]">
+      <div className="hidden md:grid md:grid-cols-[90px_112px_108px_minmax(0,1fr)_184px_116px] items-center gap-3 bg-[var(--ct-bg-well)] px-4 py-2 text-[11.5px] font-semibold text-[var(--ct-text-muted)]">
         <div>차시</div>
         <div>날짜</div>
         <div>시간</div>
@@ -293,22 +299,24 @@ export function AuditChecklistView({
             ? 'var(--ct-danger)'
             : session.severity === 'warning'
               ? 'var(--ct-warning)'
-              : 'transparent'
+              : isSelected
+                ? 'var(--ct-accent)'
+                : 'transparent'
 
         const verdictNode =
           session.severity === 'danger' ? (
-            <span className="inline-flex items-center justify-end gap-1 text-ct-micro font-semibold text-[var(--ct-danger)]">
-              <UiIcon name="alertCircle" size={13} />
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--ct-danger-soft)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ct-danger)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--ct-danger)_24%,transparent)]">
+              <UiIcon name="alertCircle" size={12} />
               <span className="truncate">{session.reasons[0]?.tag}</span>
             </span>
           ) : session.severity === 'warning' ? (
-            <span className="inline-flex items-center justify-end gap-1 text-ct-micro font-semibold text-[var(--ct-warning)]">
-              <UiIcon name="alert" size={13} />
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--ct-warning-soft)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ct-warning)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--ct-warning)_24%,transparent)]">
+              <UiIcon name="alert" size={12} />
               <span className="truncate">{session.reasons[0]?.tag}</span>
             </span>
           ) : (
-            <span className="inline-flex items-center justify-end gap-1 text-ct-micro font-medium text-[var(--ct-success)]">
-              <UiIcon name="checkCircle" size={13} />
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ct-success-soft)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ct-success)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--ct-success)_22%,transparent)]">
+              <UiIcon name="checkCircle" size={12} />
               <span>정상</span>
             </span>
           )
@@ -325,9 +333,9 @@ export function AuditChecklistView({
                 onSelectSession(session.activityId)
               }
             }}
-            style={{ boxShadow: `inset 2.5px 0 0 ${leftBar}` }}
+            style={{ boxShadow: `inset 3px 0 0 ${leftBar}` }}
             className={cn(
-              'relative flex flex-col gap-2 px-4 py-3 text-left transition-colors cursor-pointer hover:bg-[var(--ct-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] md:grid md:grid-cols-[88px_100px_112px_minmax(0,1fr)_172px_104px] md:items-center md:gap-3',
+              'relative flex flex-col gap-2 px-4 py-3 text-left transition-colors cursor-pointer hover:bg-[var(--ct-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ct-accent)] md:grid md:grid-cols-[90px_112px_108px_minmax(0,1fr)_184px_116px] md:items-center md:gap-3',
               isSelected
                 ? 'bg-[var(--ct-bg-active-row)]'
                 : session.severity === 'danger'
@@ -352,7 +360,7 @@ export function AuditChecklistView({
             </div>
 
             <div className="text-ct-micro font-medium text-[var(--ct-text-primary)] ct-tnum">
-              {formatDateShort(session.dateKey)}
+              {formatDateShort(session.dateKey, spansMultipleYears)}
             </div>
 
             <div className="text-ct-micro text-[var(--ct-text-muted)] ct-tnum">
@@ -369,27 +377,35 @@ export function AuditChecklistView({
               </span>
             </div>
 
-            <div className="min-w-0 space-y-0.5">
+            <div className="min-w-0 space-y-1">
               {session.sameDayEvents.length === 0 ? (
-                <span className="text-ct-micro text-[var(--ct-text-muted)]">—</span>
+                <span className="text-ct-micro text-[var(--ct-text-muted)] opacity-60">—</span>
               ) : (
-                session.sameDayEvents.slice(0, 2).map((ev) => (
-                  <div
-                    key={ev.id}
-                    className={cn(
-                      'flex items-center gap-1 min-w-0 text-ct-micro',
-                      ev.isDuty
-                        ? 'font-medium text-[var(--ct-cat-violet)]'
-                        : 'text-[var(--ct-text-muted)]',
-                    )}
-                  >
-                    <UiIcon name={ev.isDuty ? 'lock' : 'calendar'} size={11.5} />
-                    <span className="truncate">{ev.kind}</span>
-                    <span className="shrink-0 ct-tnum opacity-85">
-                      {ev.startLabel}–{ev.endLabel}
+                <>
+                  {session.sameDayEvents.slice(0, 2).map((ev) => (
+                    <div
+                      key={ev.id}
+                      title={`${ev.kind} · ${ev.title} (${ev.startLabel}–${ev.endLabel})`}
+                      className={cn(
+                        'flex items-center gap-1 min-w-0 text-[11.5px]',
+                        ev.isDuty
+                          ? 'font-medium text-[var(--ct-cat-violet)]'
+                          : 'text-[var(--ct-text-muted)]',
+                      )}
+                    >
+                      <UiIcon name={ev.isDuty ? 'lock' : 'calendar'} size={11} />
+                      <span className="truncate">{ev.kind}</span>
+                      <span className="shrink-0 ct-tnum opacity-85">
+                        {ev.startLabel}–{ev.endLabel}
+                      </span>
+                    </div>
+                  ))}
+                  {session.sameDayEvents.length > 2 && (
+                    <span className="inline-block text-[11px] font-medium text-[var(--ct-text-muted)]">
+                      +{session.sameDayEvents.length - 2}건 더
                     </span>
-                  </div>
-                ))
+                  )}
+                </>
               )}
             </div>
 
