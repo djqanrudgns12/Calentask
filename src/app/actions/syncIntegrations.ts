@@ -226,9 +226,12 @@ export async function getIntegrationsHubStateAction(): Promise<IntegrationsHubSt
           .order('display_name', { ascending: true }),
         admin
           .from('calendar_event_links')
-          .select('connection_id')
+          .select('connection_id, activities!inner(id)')
           .in('connection_id', connIds)
-          .in('sync_state', ['error', 'conflict']),
+          .eq('read_only', false)
+          .in('sync_state', ['error', 'conflict'])
+          .is('activities.deleted_at', null)
+          .is('activities.parent_activity_id', null),
         admin
           .from('calendar_sync_outbox')
           .select('connection_id')
@@ -463,6 +466,28 @@ export async function forceSyncActivityV2Action(
 
     if (!conn) return { ok: false, error: '연결 정보를 찾을 수 없습니다.' }
     if (conn.engine_version === 2) {
+      const { data: linkRow } = await admin
+        .from('calendar_event_links')
+        .select('read_only, remote_calendar_key')
+        .eq('connection_id', connectionId)
+        .eq('activity_id', masterId)
+        .maybeSingle()
+
+      let isCalendarReadOnly = false
+      if (linkRow?.remote_calendar_key) {
+        const { data: calRow } = await admin
+          .from('calendar_calendars')
+          .select('is_writable, sync_role')
+          .eq('connection_id', connectionId)
+          .eq('remote_key', linkRow.remote_calendar_key)
+          .maybeSingle()
+        isCalendarReadOnly = Boolean(calRow && (!calRow.is_writable || calRow.sync_role === 'import'))
+      }
+
+      if (linkRow?.read_only || isCalendarReadOnly) {
+        return { ok: false, error: '읽기 전용 일정은 외부 캘린더로 다시 보낼 수 없습니다.' }
+      }
+
       const { error: enqErr } = await admin.rpc('sync_enqueue_outbox_items', {
         p_conn: connectionId,
         p_activity_ids: [masterId],
@@ -732,6 +757,45 @@ export async function updateConnectionSettingsV2Action(
           ...(nextRole !== cal.sync_role && nextRole !== 'ignore' ? { full_resync_required: true } : {}),
         })
         .eq('id', cal.id)
+      if (nextRole !== cal.sync_role) {
+        const nowIso = new Date().toISOString()
+        if (nextRole === 'import') {
+          await admin
+            .from('calendar_event_links')
+            .update({ read_only: true, updated_at: nowIso })
+            .eq('connection_id', connectionId)
+            .eq('remote_calendar_key', cal.remote_key)
+          await admin
+            .from('calendar_event_links')
+            .update({ sync_state: 'synced', last_error: null, last_error_at: null, updated_at: nowIso })
+            .eq('connection_id', connectionId)
+            .eq('remote_calendar_key', cal.remote_key)
+            .eq('sync_state', 'error')
+
+          const { data: importLinks } = await admin
+            .from('calendar_event_links')
+            .select('activity_id')
+            .eq('connection_id', connectionId)
+            .eq('remote_calendar_key', cal.remote_key)
+          const actIds = (importLinks || []).map((l) => l.activity_id)
+          if (actIds.length > 0) {
+            await admin
+              .from('calendar_sync_outbox')
+              .update({ status: 'CANCELLED', locked_by: null, locked_at: null, updated_at: nowIso })
+              .eq('connection_id', connectionId)
+              .eq('status', 'PENDING')
+              .in('activity_id', actIds)
+          }
+        } else if (nextRole === 'write' && cal.is_writable) {
+          await admin
+            .from('calendar_event_links')
+            .update({ read_only: false, updated_at: nowIso })
+            .eq('connection_id', connectionId)
+            .eq('remote_calendar_key', cal.remote_key)
+            .eq('read_only', true)
+            .is('component_hashes->__immutable_remote', null)
+        }
+      }
       if (nextRole !== cal.sync_role && nextRole !== 'ignore') activatedCalendarKeys.add(cal.remote_key)
     }
   }
@@ -1534,7 +1598,12 @@ export async function getSyncHistoryV2Action(filters?: {
 
         const state = row.sync_state as LinkSyncState
         if (filters?.linkState === 'synced' && state !== 'synced') continue
-        if (filters?.linkState === 'attention' && state !== 'error' && state !== 'conflict' && state !== 'remote_deleted') continue
+        if (
+          filters?.linkState === 'attention' &&
+          (row.read_only || (state !== 'error' && state !== 'conflict' && state !== 'remote_deleted'))
+        ) {
+          continue
+        }
         if (filters?.linkState === 'pending' && state !== 'pending') continue
         if (filters?.linkState === 'detached' && state !== 'detached') continue
 
@@ -1599,8 +1668,15 @@ export async function bulkLinkActionV2(
 
   if (action === 'resend') {
     for (const item of items) {
-      await forceSyncActivityV2Action(item.activityId, item.connectionId === 'legacy-google' ? undefined : item.connectionId)
-      processed++
+      const res = await forceSyncActivityV2Action(
+        item.activityId,
+        item.connectionId === 'legacy-google' ? undefined : item.connectionId
+      )
+      if (!res.ok && res.error?.includes('읽기 전용')) {
+        skippedReadOnly++
+      } else if (res.ok) {
+        processed++
+      }
     }
     return { ok: true, processed, skippedReadOnly }
   }

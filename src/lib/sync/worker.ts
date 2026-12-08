@@ -225,7 +225,7 @@ function nextRetryIso(attempts: number, retryAfterMs?: number): string {
   return new Date(Date.now() + delay).toISOString()
 }
 
-function isPermanentError(err: PushError): boolean {
+function isPermanentError(err: PushError): err is Extract<PushError, { type: 'permanent' }> {
   return err.type === 'permanent'
 }
 
@@ -639,6 +639,9 @@ export async function runConnectionSync(
           fullResyncRequired: c.full_resync_required,
         }))
         ctx.calendarCtags = Object.fromEntries(calendars.map((c) => [c.remoteKey, c.ctag]))
+        const normCalKey = (key: string) =>
+          ctx.connection.provider === 'naver_caldav' ? canonicalizeCalDavHref(key) : key
+        const calMap = new Map(calendars.map((c) => [normCalKey(c.remoteKey), c]))
 
         if (!pendingCleanupSwept) {
           pendingCleanupSwept = true
@@ -819,6 +822,38 @@ export async function runConnectionSync(
                       job_id: jobId,
                       outcome: 'skipped',
                       reason: '단건 연동이 해제(detached)된 일정입니다.',
+                    },
+                    history: null,
+                  }
+                }
+
+                // I-9: 읽기 전용 링크 또는 읽기 전용/import 캘린더 소속 링크는 오류를 내지 않고 정상 스킵 + 기존 error 자가 치유
+                const linkCal = link?.remoteCalendarKey ? calMap.get(normCalKey(link.remoteCalendarKey)) : undefined
+                const isReadOnlyLink = Boolean(
+                  link?.readOnly || (linkCal && (!linkCal.isWritable || linkCal.syncRole === 'import'))
+                )
+                if (isReadOnlyLink) {
+                  if (link && (link.syncState === 'error' || !link.readOnly)) {
+                    await admin
+                      .from('calendar_event_links')
+                      .update({
+                        read_only: true,
+                        ...(link.syncState === 'error'
+                          ? { sync_state: 'synced', last_error: null, last_error_at: null }
+                          : {}),
+                        updated_at: new Date().toISOString(),
+                      })
+                      .eq('connection_id', connId)
+                      .eq('activity_id', activityId)
+                  }
+                  return {
+                    result: {
+                      outbox_id: outboxId,
+                      activity_id: activityId,
+                      job_id: jobId,
+                      outcome: 'skipped',
+                      title: series.master.title,
+                      reason: '읽기 전용 일정입니다.',
                     },
                     history: null,
                   }
@@ -1013,6 +1048,73 @@ export async function runConnectionSync(
                 }
 
                 if (isPermanentError(pushRes.error)) {
+                  const quarantineReasons = new Set([
+                    'read_only',
+                    'event_type',
+                    'immutable_remote',
+                    'calendar_read_only',
+                  ])
+                  if (quarantineReasons.has(pushRes.error.reason)) {
+                    const nowIso = new Date().toISOString()
+                    if (pushRes.error.reason === 'calendar_read_only' && pushRes.error.calendarKey) {
+                      await admin
+                        .from('calendar_calendars')
+                        .update({ is_writable: false, sync_role: 'import', updated_at: nowIso })
+                        .eq('connection_id', connId)
+                        .eq('remote_key', pushRes.error.calendarKey)
+                      await admin
+                        .from('calendar_event_links')
+                        .update({ read_only: true, updated_at: nowIso })
+                        .eq('connection_id', connId)
+                        .eq('remote_calendar_key', pushRes.error.calendarKey)
+                      await admin
+                        .from('calendar_event_links')
+                        .update({ sync_state: 'synced', last_error: null, last_error_at: null, updated_at: nowIso })
+                        .eq('connection_id', connId)
+                        .eq('remote_calendar_key', pushRes.error.calendarKey)
+                        .eq('sync_state', 'error')
+                    }
+                    if (link) {
+                      await admin
+                        .from('calendar_event_links')
+                        .update({
+                          read_only: true,
+                          sync_state: 'synced',
+                          last_error: pushRes.error.message,
+                          last_error_at: nowIso,
+                          component_hashes: {
+                            ...(link.componentHashes ?? {}),
+                            __immutable_remote: { hash: pushRes.error.reason },
+                          },
+                          updated_at: nowIso,
+                        })
+                        .eq('connection_id', connId)
+                        .eq('activity_id', activityId)
+                    }
+                    return {
+                      result: {
+                        outbox_id: outboxId,
+                        activity_id: activityId,
+                        job_id: jobId,
+                        outcome: 'skipped',
+                        title: series.master.title,
+                        reason: pushRes.error.message,
+                      },
+                      history: {
+                        action: 'CONFLICT',
+                        status: 'SKIPPED',
+                        activityId,
+                        activityTitle: series.master.title,
+                        calendarId: dest.calendarKey,
+                        errorMessage: pushRes.error.message,
+                        metadata: {
+                          kind: 'auto_quarantined_readonly',
+                          reason: pushRes.error.reason,
+                        },
+                      },
+                    }
+                  }
+
                   return {
                     result: {
                       outbox_id: outboxId,

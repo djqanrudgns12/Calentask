@@ -222,7 +222,12 @@ export interface LinkState {
 export type PushError =
   | { type: 'transient'; retryAfterMs?: number; message: string }
   | { type: 'stale'; message: string }
-  | { type: 'permanent'; reason: 'read_only' | 'event_type' | 'invalid'; message: string }
+  | {
+      type: 'permanent'
+      reason: 'read_only' | 'event_type' | 'immutable_remote' | 'calendar_read_only' | 'invalid'
+      message: string
+      calendarKey?: string
+    }
   | { type: 'auth'; message: string }
 
 export type PushResult =

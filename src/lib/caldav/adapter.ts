@@ -29,6 +29,7 @@ import { fingerprintKey } from '@/lib/google/correlation'
 import { CalDavClient } from './client'
 import { classifyCalDavHttpError } from './clientErrors'
 import { discoverNaverCalendars } from './discovery'
+import { buildCalDavEventFilename, resolveCalDavPutLocationHref } from './hrefPolicy'
 import { extractIcsCalentaskTag, extractIcsUid, parseIcsBundle, patchOrBuildIcsBundle } from './ics'
 import { parseMultistatusXml } from './xml'
 
@@ -479,8 +480,12 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
       if (outcome === 'retry') carryCleanupHref = pendingCleanupHref
     }
 
+    const isNeedsRecreate = Boolean(
+      link && (link.syncState === 'remote_deleted' || link.componentHashes?.__needs_recreate)
+    )
     const isMovingCalendar = Boolean(
-      link?.remoteCalendarKey &&
+      !isNeedsRecreate &&
+        link?.remoteCalendarKey &&
         canonicalizeCalDavHref(link.remoteCalendarKey) !== canonicalizeCalDavHref(targetCollection)
     )
 
@@ -494,14 +499,14 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
 
     const uid = link?.icalUid || series.siblingIcalUid || `calentask-${series.activityId}@calentask`
     let targetHref =
-      link && !isMovingCalendar && link.remoteEventId
+      link && !isMovingCalendar && !isNeedsRecreate && link.remoteEventId
         ? canonicalizeCalDavHref(link.remoteEventId)
-        : canonicalizeCalDavHref(`${targetCollection}${series.activityId}.ics`)
+        : canonicalizeCalDavHref(`${targetCollection}${buildCalDavEventFilename(uid, series.activityId)}`)
 
     // C6 / BUG-03: 컬렉션 ctag 대신 대상 리소스(href) 경량 GET 해시 대조로 동시 수정 보호 + 처리량 붕괴 제거
     const existingBase = (link?.baseSnapshot as ProjectedSeries | null | undefined) ?? null
-    let effectiveExistingRaw = link?.rawPayload ?? null
-    if (link && !isMovingCalendar && link.remoteEventId) {
+    let effectiveExistingRaw = isNeedsRecreate ? null : (link?.rawPayload ?? null)
+    if (link && !isMovingCalendar && !isNeedsRecreate && link.remoteEventId) {
       const preGet = await client.request('GET', targetHref)
       if (preGet.status === 401) {
         return { ok: false, error: classifyCalDavHttpError(401) }
@@ -596,7 +601,7 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
     const headers: Record<string, string> = {
       'Content-Type': 'text/calendar; charset=utf-8',
     }
-    const isCreate = !link || (isMovingCalendar && !movedByServer)
+    const isCreate = !link || isNeedsRecreate || (isMovingCalendar && !movedByServer)
     if (isCreate) {
       headers['If-None-Match'] = '*'
     }
@@ -692,10 +697,16 @@ export class NaverCalDavAdapter implements CalendarSyncAdapter {
       componentHashes[PENDING_CLEANUP_KEY] = { hash: canonicalizeCalDavHref(carryCleanupHref) }
     }
 
+    const finalRemoteEventId = resolveCalDavPutLocationHref(
+      putRes.location,
+      targetCollection,
+      targetHref
+    )
+
     return {
       ok: true,
       remoteCalendarKey: canonicalizeCalDavHref(targetCollection),
-      remoteEventId: targetHref,
+      remoteEventId: finalRemoteEventId,
       icalUid: uid,
       etag: putRes.etag ?? link?.etag ?? null,
       remoteUpdatedAt: new Date().toISOString(),

@@ -583,6 +583,7 @@ export function buildSyncApplyPlan(params: {
       provider,
       movedRemoteIdsWithTombstone,
       deletedRemoteIds,
+      alreadyMatchedActivityIds: upsertedActivityIds,
     })
     if (match.kind === 'unmatched' && deleteFpIndex.size > 0 && !series.readOnly) {
       const fp = fingerprintKey(series.master.title, series.master.startTime)
@@ -969,6 +970,9 @@ export function buildSyncApplyPlan(params: {
     if (existingLink?.componentHashes?.__move_blocked) {
       compHashes.__move_blocked = { ...existingLink.componentHashes.__move_blocked }
     }
+    if (existingLink?.componentHashes?.__immutable_remote) {
+      compHashes.__immutable_remote = { ...existingLink.componentHashes.__immutable_remote }
+    }
     // R5: 이동 뒤 남은 원래 위치 정리 표식은 pull로 지우지 않는다(그 자리가 지금 위치가 됐으면 버린다)
     const pendingCleanup = existingLink?.componentHashes?.__pending_cleanup
     if (
@@ -1022,7 +1026,7 @@ export function buildSyncApplyPlan(params: {
         raw_payload: series.rawPayload ?? null,
         preserved_recurrence: series.preservedRecurrence,
         is_origin: existingLink?.isOrigin ?? false,
-        read_only: series.readOnly,
+        read_only: series.readOnly || Boolean(existingLink?.componentHashes?.__immutable_remote),
         sync_state: 'synced',
         last_error: null,
         remote_apply_count: hasLocalWrite ? breaker.nextCount : prevCount,
@@ -1241,7 +1245,10 @@ export function buildSyncApplyPlan(params: {
                 remote_updated_at: existingLink.remoteUpdatedAt,
                 base_snapshot: existingLink.baseSnapshot,
                 base_hash: existingLink.baseHash ?? (existingLink.baseSnapshot ? hashProjection(existingLink.baseSnapshot) : null),
-                component_hashes: existingLink.componentHashes,
+                component_hashes: {
+                  ...existingLink.componentHashes,
+                  __needs_recreate: { hash: existingLink.remoteCalendarKey || del.calendarKey },
+                },
                 raw_payload: existingLink.rawPayload,
                 preserved_recurrence: existingLink.preservedRecurrence,
                 is_origin: existingLink.isOrigin,

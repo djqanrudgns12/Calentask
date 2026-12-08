@@ -98,6 +98,8 @@ export function matchRemoteSeries(
     movedRemoteIdsWithTombstone?: Set<string>
     /** R4: 이번 pull에서 삭제 증거(404 등)가 나온 이 연결의 원격 ID. 같은 UID가 새 위치에 보이면 이동이다. */
     deletedRemoteIds?: Set<string>
+    /** I-14: 이번 배치에서 이미 매칭된 활동 ID 집합 (동일 컬렉션 정준 href 자가 치유 시 진짜 중복과 구분) */
+    alreadyMatchedActivityIds?: Set<string>
   }
 ): SeriesMatchResult {
   const remoteId =
@@ -141,6 +143,23 @@ export function matchRemoteSeries(
             ? canonicalizeCalDavHref(alreadyOnCurrent.remoteEventId)
             : alreadyOnCurrent.remoteEventId
         if (prevRemoteId !== remoteId && ctx.deletedRemoteIds?.has(prevRemoteId)) {
+          return {
+            kind: 'matched',
+            activityId: candidate.activityId,
+            via: 'ical_uid',
+            link: alreadyOnCurrent,
+          }
+        }
+        // I-14: 동일 CalDAV 컬렉션 내 동일 UID는 유일하므로(RFC 4791 §4.1),
+        // 서버 정준 href가 달라진 경우 중복 수입으로 막지 않고 기존 링크를 새 href로 자가 치유한다.
+        if (
+          ctx.provider === 'naver_caldav' &&
+          !ctx.alreadyMatchedActivityIds?.has(candidate.activityId) &&
+          alreadyOnCurrent.remoteCalendarKey &&
+          series.remoteCalendarKey &&
+          canonicalizeCalDavHref(alreadyOnCurrent.remoteCalendarKey) ===
+            canonicalizeCalDavHref(series.remoteCalendarKey)
+        ) {
           return {
             kind: 'matched',
             activityId: candidate.activityId,

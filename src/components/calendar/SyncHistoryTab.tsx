@@ -139,16 +139,24 @@ function rawLogToTimeline(log: Record<string, unknown>): TimelineLog {
   }
 }
 
-export function SyncHistoryTab() {
+export interface SyncHistoryTabProps {
+  initialProvider?: 'ALL' | ProviderId
+  initialLinkFilter?: 'all' | 'synced' | 'attention' | 'pending' | 'detached'
+}
+
+export function SyncHistoryTab({
+  initialProvider = 'ALL',
+  initialLinkFilter = 'all',
+}: SyncHistoryTabProps = {}) {
   const [tree, setTree] = useState<Record<string, CalendarGroupNode>>({})
   const [timeline, setTimeline] = useState<TimelineLog[]>([])
   const [refreshing, setRefreshing] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
-  const [providerFilter, setProviderFilter] = useState<'ALL' | ProviderId>('ALL')
+  const [providerFilter, setProviderFilter] = useState<'ALL' | ProviderId>(initialProvider)
   const [linkFilter, setLinkFilter] = useState<
     'all' | 'synced' | 'attention' | 'pending' | 'detached'
-  >('all')
+  >(initialLinkFilter)
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileTab, setMobileTab] = useState<'tree' | 'timeline'>('tree')
 
@@ -335,8 +343,12 @@ export function SyncHistoryTab() {
     setIsProcessing(true)
     try {
       const res = await bulkLinkActionV2(selectedItems, action)
-      if (action === 'delete_remote' && res.skippedReadOnly > 0) {
-        toast.info(`읽기 전용 일정 ${res.skippedReadOnly}건은 원격 삭제에서 제외되었습니다.`)
+      if ((action === 'delete_remote' || action === 'resend') && res.skippedReadOnly > 0) {
+        toast.info(
+          action === 'resend'
+            ? `읽기 전용 일정 ${res.skippedReadOnly}건은 재전송에서 제외되었습니다.`
+            : `읽기 전용 일정 ${res.skippedReadOnly}건은 원격 삭제에서 제외되었습니다.`,
+        )
       }
       toast.success(
         action === 'resend'
@@ -960,7 +972,14 @@ export function SyncHistoryTab() {
                       </span>
                     </div>
                     {selectedItem.activity.lastError && (
-                      <p className="text-ct-meta text-[var(--ct-danger)] bg-[var(--ct-danger-soft)] p-2.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)]">
+                      <p
+                        className={cn(
+                          'text-ct-meta p-2.5 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)]',
+                          selectedItem.activity.readOnly
+                            ? 'text-[var(--ct-text-secondary)] bg-[var(--ct-bg-well)]'
+                            : 'text-[var(--ct-danger)] bg-[var(--ct-danger-soft)]',
+                        )}
+                      >
                         {selectedItem.activity.lastError}
                       </p>
                     )}
@@ -995,7 +1014,12 @@ export function SyncHistoryTab() {
                     <Button
                       type="button"
                       className="w-full whitespace-nowrap shrink-0"
-                      disabled={isProcessing}
+                      disabled={isProcessing || selectedItem.activity.readOnly}
+                      title={
+                        selectedItem.activity.readOnly
+                          ? '읽기 전용 일정은 외부 캘린더로 보낼 수 없습니다.'
+                          : undefined
+                      }
                       onClick={async () => {
                         setIsProcessing(true)
                         try {

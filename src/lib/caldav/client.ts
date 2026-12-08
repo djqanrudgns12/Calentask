@@ -13,6 +13,7 @@ export interface CalDavCredentials {
 export interface CalDavHttpResponse {
   status: number
   etag: string | null
+  location?: string | null
   retryAfter: string | null
   body: string
 }
@@ -71,6 +72,7 @@ export class CalDavClient {
         return {
           status: res.status,
           etag: res.headers.get('etag'),
+          location: res.headers.get('location'),
           retryAfter: res.headers.get('retry-after'),
           body: text,
         }

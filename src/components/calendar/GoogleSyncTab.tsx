@@ -322,6 +322,12 @@ export function GoogleSyncTab() {
   const [guideModalType, setGuideModalType] = useState<'desktop' | 'ios' | 'android' | null>(null)
   const [isAdvancedModalOpen, setIsAdvancedModalOpen] = useState(false)
   const [advancedInitialProvider, setAdvancedInitialProvider] = useState<ProviderId>('google')
+  const [advancedInitialTab, setAdvancedInitialTab] = useState<
+    'core' | 'group' | 'history' | 'danger'
+  >('core')
+  const [advancedInitialHistoryFilter, setAdvancedInitialHistoryFilter] = useState<
+    'all' | 'synced' | 'attention' | 'pending' | 'detached'
+  >('all')
 
   const [isNaverWizardOpen, setIsNaverWizardOpen] = useState(false)
   const [isNaverResetOpen, setIsNaverResetOpen] = useState(false)
@@ -558,8 +564,16 @@ export function GoogleSyncTab() {
     }
   }
 
-  const handleOpenAdvanced = async (provider: ProviderId) => {
+  const handleOpenAdvanced = async (
+    provider: ProviderId,
+    opts?: {
+      tab?: 'core' | 'group' | 'history' | 'danger'
+      historyFilter?: 'all' | 'synced' | 'attention' | 'pending' | 'detached'
+    },
+  ) => {
     setAdvancedInitialProvider(provider)
+    setAdvancedInitialTab(opts?.tab ?? 'core')
+    setAdvancedInitialHistoryFilter(opts?.historyFilter ?? 'all')
     setIsAdvancedModalOpen(true)
     if (provider === 'google' && calendarList.length === 0) {
       try {
@@ -846,23 +860,42 @@ export function GoogleSyncTab() {
                                 {formatRelativeOrKst(googleConn.lastPullAt)}
                               </strong>
                             </span>
-                            <span
-                              title={
-                                hubState?.mirrorGatePending && googleConn.pendingOutboxCount > 0
-                                  ? '미러 게이트 확인 전까지 전송이 보류된 일정입니다.'
-                                  : '백그라운드 동기화 큐에서 순차 처리 중이거나 재시도 대기 중인 항목입니다.'
-                              }
-                              className={
-                                googleConn.errorCount > 0 || googleConn.pendingOutboxCount > 0
-                                  ? 'font-semibold text-[var(--ct-warning)] cursor-help'
-                                  : 'text-[var(--ct-text-muted)]'
-                              }
-                            >
-                              {hubState?.mirrorGatePending && googleConn.pendingOutboxCount > 0
-                                ? `확인 대기 ${googleConn.pendingOutboxCount}`
-                                : `대기 ${googleConn.pendingOutboxCount}`}{' '}
-                              · 실패 {googleConn.errorCount}
-                            </span>
+                            {googleConn.errorCount > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleOpenAdvanced('google', {
+                                    tab: 'history',
+                                    historyFilter: 'attention',
+                                  })
+                                }
+                                title="클릭해 오류·충돌 내역을 확인하고 조치하세요."
+                                className="font-semibold text-[var(--ct-warning)] hover:underline cursor-pointer"
+                              >
+                                {hubState?.mirrorGatePending && googleConn.pendingOutboxCount > 0
+                                  ? `확인 대기 ${googleConn.pendingOutboxCount}`
+                                  : `대기 ${googleConn.pendingOutboxCount}`}{' '}
+                                · 실패 {googleConn.errorCount}
+                              </button>
+                            ) : (
+                              <span
+                                title={
+                                  hubState?.mirrorGatePending && googleConn.pendingOutboxCount > 0
+                                    ? '미러 게이트 확인 전까지 전송이 보류된 일정입니다.'
+                                    : '백그라운드 동기화 큐에서 순차 처리 중이거나 재시도 대기 중인 항목입니다.'
+                                }
+                                className={
+                                  googleConn.pendingOutboxCount > 0
+                                    ? 'font-semibold text-[var(--ct-warning)] cursor-help'
+                                    : 'text-[var(--ct-text-muted)]'
+                                }
+                              >
+                                {hubState?.mirrorGatePending && googleConn.pendingOutboxCount > 0
+                                  ? `확인 대기 ${googleConn.pendingOutboxCount}`
+                                  : `대기 ${googleConn.pendingOutboxCount}`}{' '}
+                                · 실패 {googleConn.errorCount}
+                              </span>
+                            )}
                           </>
                         )}
                       </div>
@@ -1132,23 +1165,42 @@ export function GoogleSyncTab() {
                         {formatRelativeOrKst(naverConn.lastPullAt)}
                       </strong>
                     </span>
-                    <span
-                      title={
-                        hubState?.mirrorGatePending && naverConn.pendingOutboxCount > 0
-                          ? '미러 게이트 확인 전까지 전송이 보류된 일정입니다.'
-                          : '백그라운드 동기화 큐에서 순차 처리 중이거나 재시도 대기 중인 항목입니다.'
-                      }
-                      className={
-                        naverConn.errorCount > 0 || naverConn.pendingOutboxCount > 0
-                          ? 'font-semibold text-[var(--ct-warning)] cursor-help'
-                          : 'text-[var(--ct-text-muted)]'
-                      }
-                    >
-                      {hubState?.mirrorGatePending && naverConn.pendingOutboxCount > 0
-                        ? `확인 대기 ${naverConn.pendingOutboxCount}`
-                        : `대기 ${naverConn.pendingOutboxCount}`}{' '}
-                      · 실패 {naverConn.errorCount}
-                    </span>
+                    {naverConn.errorCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleOpenAdvanced('naver_caldav', {
+                            tab: 'history',
+                            historyFilter: 'attention',
+                          })
+                        }
+                        title="클릭해 오류·충돌 내역을 확인하고 조치하세요."
+                        className="font-semibold text-[var(--ct-warning)] hover:underline cursor-pointer"
+                      >
+                        {hubState?.mirrorGatePending && naverConn.pendingOutboxCount > 0
+                          ? `확인 대기 ${naverConn.pendingOutboxCount}`
+                          : `대기 ${naverConn.pendingOutboxCount}`}{' '}
+                        · 실패 {naverConn.errorCount}
+                      </button>
+                    ) : (
+                      <span
+                        title={
+                          hubState?.mirrorGatePending && naverConn.pendingOutboxCount > 0
+                            ? '미러 게이트 확인 전까지 전송이 보류된 일정입니다.'
+                            : '백그라운드 동기화 큐에서 순차 처리 중이거나 재시도 대기 중인 항목입니다.'
+                        }
+                        className={
+                          naverConn.pendingOutboxCount > 0
+                            ? 'font-semibold text-[var(--ct-warning)] cursor-help'
+                            : 'text-[var(--ct-text-muted)]'
+                        }
+                      >
+                        {hubState?.mirrorGatePending && naverConn.pendingOutboxCount > 0
+                          ? `확인 대기 ${naverConn.pendingOutboxCount}`
+                          : `대기 ${naverConn.pendingOutboxCount}`}{' '}
+                        · 실패 {naverConn.errorCount}
+                      </span>
+                    )}
                   </div>
                 </SurfaceWell>
 
@@ -1565,6 +1617,8 @@ export function GoogleSyncTab() {
         calendarList={calendarList}
         categories={categories}
         initialProvider={advancedInitialProvider}
+        initialTab={advancedInitialTab}
+        initialHistoryLinkFilter={advancedInitialHistoryFilter}
         onRequestConnect={(provider) => {
           setIsAdvancedModalOpen(false)
           if (provider === 'naver_caldav') {

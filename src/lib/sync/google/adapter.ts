@@ -5,7 +5,6 @@ import pLimit from 'p-limit'
 import {
   fromGoogleEventId,
   readCalentaskTag,
-  toGoogleEventId,
 } from '@/lib/google/correlation'
 import {
   eventTimesToUtc,
@@ -37,7 +36,6 @@ import {
   type LocalSeries,
   type OccKey,
   type PullBatch,
-  type PushError,
   type PushResult,
   type PushTarget,
   type RemoteCalendar,
@@ -46,9 +44,17 @@ import {
   type SyncContext,
 } from '@/lib/sync/types'
 
+import {
+  classifyGoogleError,
+  executeGoogleMasterPush,
+  isImmutableGoogleEvent,
+  patchGoogleEventWithColorFallback,
+  type GoogleCalendarPushApi,
+} from './pushPolicy'
 /** 웹훅 채널 조기 갱신 임계: 36시간 (N1) */
-export const GOOGLE_WATCH_RENEW_THRESHOLD_MS = 36 * 60 * 60 * 1000
 const SEED_PAST_MS = 365 * 24 * 60 * 60 * 1000
+
+export const GOOGLE_WATCH_RENEW_THRESHOLD_MS = 36 * 60 * 60 * 1000
 
 export function buildGoogleOAuthClient(refreshToken: string) {
   const oauth2Client = new google.auth.OAuth2(
@@ -58,51 +64,6 @@ export function buildGoogleOAuthClient(refreshToken: string) {
   )
   oauth2Client.setCredentials({ refresh_token: refreshToken })
   return oauth2Client
-}
-
-function classifyGoogleError(err: unknown): PushError {
-  const e = err as {
-    code?: number
-    status?: number
-    message?: string
-    response?: { status?: number; headers?: Record<string, string>; data?: { error?: { message?: string; errors?: Array<{ reason?: string }> } } }
-  }
-  const status = e?.response?.status ?? e?.status ?? e?.code
-  const msg = e?.response?.data?.error?.message || e?.message || 'Google Calendar 오류'
-  const reason = e?.response?.data?.error?.errors?.[0]?.reason || ''
-
-  if (
-    status === 401 ||
-    msg.includes('invalid_grant') ||
-    msg.includes('invalid_credentials') ||
-    reason === 'authError'
-  ) {
-    return { type: 'auth', message: msg }
-  }
-  if (status === 412 || reason === 'conditionNotMet') {
-    return { type: 'stale', message: msg }
-  }
-  if (
-    status === 403 &&
-    (reason === 'forbidden' || reason === 'insufficientPermissions' || msg.includes('writer') || msg.includes('read-only'))
-  ) {
-    return { type: 'permanent', reason: 'read_only', message: msg }
-  }
-  if (msg.includes('Event type cannot be changed')) {
-    return { type: 'permanent', reason: 'event_type', message: msg }
-  }
-  if (status === 400 && !msg.includes('syncToken')) {
-    return { type: 'permanent', reason: 'invalid', message: msg }
-  }
-  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded') {
-    const retryAfter = Number(e?.response?.headers?.['retry-after'])
-    return {
-      type: 'transient',
-      retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined,
-      message: msg,
-    }
-  }
-  return { type: 'transient', message: msg }
 }
 
 function parseGoogleEventComponent(ev: calendar_v3.Schema$Event): {
@@ -383,13 +344,15 @@ export class GoogleAdapter implements CalendarSyncAdapter {
                 }
               }
 
+              const evReadOnly = readOnly || isImmutableGoogleEvent(ev) !== null
+
               const series: CanonicalSeries = {
                 uid: ev.iCalUID || masterId,
                 remoteEventId: masterId,
                 remoteCalendarKey: cal.remoteKey,
                 etag: ev.etag || null,
                 remoteUpdatedAt: ev.updated || null,
-                readOnly,
+                readOnly: evReadOnly,
                 calentaskTagId: readCalentaskTag(ev),
                 master: parsedMaster.comp,
                 overrides,
@@ -411,8 +374,10 @@ export class GoogleAdapter implements CalendarSyncAdapter {
                 })
                 const masterEv = masterRes.data
                 if (!masterEv || masterEv.status === 'cancelled') continue
+                if (masterEv.eventType && masterEv.eventType !== 'default') continue
                 const parsedMaster = parseGoogleEventComponent(masterEv)
                 if (!parsedMaster) continue
+                const masterReadOnly = readOnly || isImmutableGoogleEvent(masterEv) !== null
 
                 const exSet = new Set<OccKey>(parsedMaster.exdates)
                 const overrides: Record<OccKey, CanonicalComponent | 'cancelled'> = {}
@@ -445,7 +410,7 @@ export class GoogleAdapter implements CalendarSyncAdapter {
                     remoteCalendarKey: cal.remoteKey,
                     etag: masterEv.etag || null,
                     remoteUpdatedAt: masterEv.updated || null,
-                    readOnly,
+                    readOnly: masterReadOnly,
                     calentaskTagId: readCalentaskTag(masterEv),
                     master: parsedMaster.comp,
                     overrides,
@@ -597,169 +562,31 @@ export class GoogleAdapter implements CalendarSyncAdapter {
       currentCalKey = primaryCal?.remoteKey || target.calendarKey
     }
 
-    let remoteEventId = link?.remoteEventId || toGoogleEventId(series.activityId)
-    let activeCalKey = currentCalKey || target.calendarKey
-    let currentEtag = link?.etag || null
-    let remoteUpdatedAt = link?.remoteUpdatedAt || null
-    let icalUid = link?.icalUid || null
-    let instanceCacheInvalidated = false
-    let moveBlockedSignature: string | null = null
-
     const prevUpdatedAt = link?.remoteUpdatedAt || null
+    const masterPush = await executeGoogleMasterPush({
+      calendar: calendar as unknown as GoogleCalendarPushApi,
+      activityId: series.activityId,
+      requestBody,
+      targetCalendarKey: target.calendarKey,
+      currentCalKey,
+      link,
+      force: opts.force,
+      log: ctx.log,
+    })
 
-    const patchMasterWithColorFallback = async (
-      calId: string,
-      evId: string,
-      body: calendar_v3.Schema$Event,
-      headers?: Record<string, string>
-    ) => {
-      try {
-        return await calendar.events.patch(
-          { calendarId: calId, eventId: evId, requestBody: body },
-          headers ? { headers } : undefined
-        )
-      } catch (err) {
-        const status = (err as { response?: { status?: number } })?.response?.status
-        if (status === 400 && 'colorId' in body) {
-          const withoutColor = { ...body }
-          delete withoutColor.colorId
-          return await calendar.events.patch(
-            { calendarId: calId, eventId: evId, requestBody: withoutColor },
-            headers ? { headers } : undefined
-          )
-        }
-        throw err
-      }
+    if (!masterPush.ok) {
+      return { ok: false, error: masterPush.error }
     }
 
-    try {
-      if (!link) {
-        // 신규 insert (409 tombstone 시 patch status=confirmed 부활)
-        const insertBody: calendar_v3.Schema$Event = {
-          ...requestBody,
-          id: remoteEventId,
-          status: 'confirmed',
-          ...(requestBody.colorId === null ? { colorId: undefined } : {}),
-        }
-        try {
-          const insRes = await calendar.events.insert({
-            calendarId: target.calendarKey,
-            requestBody: insertBody,
-          })
-          remoteEventId = insRes.data.id || remoteEventId
-          activeCalKey = target.calendarKey
-          currentEtag = insRes.data.etag || null
-          remoteUpdatedAt = insRes.data.updated || new Date().toISOString()
-          icalUid = insRes.data.iCalUID || icalUid
-        } catch (insErr) {
-          const code =
-            (insErr as { code?: number; status?: number; response?: { status?: number } })?.response
-              ?.status ?? (insErr as { code?: number })?.code
-          if (code === 409) {
-            const patchRes = await patchMasterWithColorFallback(target.calendarKey, remoteEventId, {
-              ...requestBody,
-              status: 'confirmed',
-            })
-            currentEtag = patchRes.data.etag || null
-            remoteUpdatedAt = patchRes.data.updated || new Date().toISOString()
-            icalUid = patchRes.data.iCalUID || icalUid
-            activeCalKey = target.calendarKey
-          } else {
-            throw insErr
-          }
-        }
-      } else {
-        // 위치 이동 필요 시 events.move (400/403 공유/권한 실패 시 제자리 patch + 반복 move 차단 BUG-09)
-        if (currentCalKey && currentCalKey !== target.calendarKey) {
-          const movePair = `${currentCalKey}=>${target.calendarKey}`
-          const alreadyBlocked = !opts.force && link.componentHashes?.__move_blocked?.hash === movePair
-          if (alreadyBlocked) {
-            moveBlockedSignature = movePair
-          } else {
-            try {
-              const moveRes = await calendar.events.move({
-                calendarId: currentCalKey,
-                eventId: remoteEventId,
-                destination: target.calendarKey,
-              })
-              activeCalKey = target.calendarKey
-              currentEtag = moveRes.data.etag || null
-              instanceCacheInvalidated = true
-            } catch (moveErr) {
-              const moveStatus = (moveErr as { response?: { status?: number } })?.response?.status
-              if (moveStatus === 400 || moveStatus === 403) {
-                ctx.log.warn('Google events.move blocked; falling back to in-place patch', {
-                  from: currentCalKey,
-                  to: target.calendarKey,
-                  status: moveStatus,
-                })
-                activeCalKey = currentCalKey
-                moveBlockedSignature = movePair
-              } else {
-                throw moveErr
-              }
-            }
-          }
-        }
-
-        const headers = currentEtag ? { 'If-Match': currentEtag } : undefined
-        try {
-          const patchRes = await patchMasterWithColorFallback(
-            activeCalKey,
-            remoteEventId,
-            {
-              ...requestBody,
-              status: link.syncState === 'remote_deleted' ? 'confirmed' : undefined,
-            },
-            headers
-          )
-          currentEtag = patchRes.data.etag || currentEtag
-          remoteUpdatedAt = patchRes.data.updated || remoteUpdatedAt
-          icalUid = patchRes.data.iCalUID || icalUid
-        } catch (patchErr) {
-          const status = (patchErr as { response?: { status?: number } })?.response?.status
-          if (status === 404 || status === 410) {
-            // 원격이 완전히 없어진 경우 복구 (insert 409 시 patch status=confirmed 재부활 BUG-09)
-            try {
-              const insRes = await calendar.events.insert({
-                calendarId: activeCalKey,
-                requestBody: {
-                  ...requestBody,
-                  id: toGoogleEventId(series.activityId),
-                  status: 'confirmed',
-                  ...(requestBody.colorId === null ? { colorId: undefined } : {}),
-                },
-              })
-              remoteEventId = insRes.data.id || remoteEventId
-              currentEtag = insRes.data.etag || null
-              remoteUpdatedAt = insRes.data.updated || new Date().toISOString()
-              icalUid = insRes.data.iCalUID || icalUid
-              instanceCacheInvalidated = true
-            } catch (reviveInsErr) {
-              const reviveStatus = (reviveInsErr as { response?: { status?: number } })?.response?.status
-              if (reviveStatus === 409) {
-                const patchRevived = await patchMasterWithColorFallback(
-                  activeCalKey,
-                  toGoogleEventId(series.activityId),
-                  { ...requestBody, status: 'confirmed' }
-                )
-                remoteEventId = patchRevived.data.id || toGoogleEventId(series.activityId)
-                currentEtag = patchRevived.data.etag || null
-                remoteUpdatedAt = patchRevived.data.updated || new Date().toISOString()
-                icalUid = patchRevived.data.iCalUID || icalUid
-                instanceCacheInvalidated = true
-              } else {
-                throw reviveInsErr
-              }
-            }
-          } else {
-            throw patchErr
-          }
-        }
-      }
-    } catch (err) {
-      return { ok: false, error: classifyGoogleError(err) }
-    }
+    const {
+      remoteEventId,
+      activeCalKey,
+      currentEtag,
+      remoteUpdatedAt,
+      icalUid,
+      instanceCacheInvalidated,
+      moveBlockedSignature,
+    } = masterPush
 
     const notBumped = Boolean(
       opts.force && prevUpdatedAt && remoteUpdatedAt && prevUpdatedAt === remoteUpdatedAt
@@ -864,7 +691,7 @@ export class GoogleAdapter implements CalendarSyncAdapter {
               : {}
           : {}
 
-        const patched = await patchMasterWithColorFallback(activeCalKey, inst.id, {
+        const patched = await patchGoogleEventWithColorFallback(calendar, activeCalKey, inst.id, {
           status: 'confirmed',
           summary: target.isPrivate ? '바쁨' : ov.component.title || '제목 없음',
           description: target.isPrivate ? '' : ov.component.description || '',

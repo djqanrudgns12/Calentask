@@ -197,6 +197,8 @@ interface AdvancedSyncSettingsModalProps {
   calendarList: RawGoogleCalendarItem[]
   categories: CategoryItem[]
   initialProvider?: ProviderId
+  initialTab?: 'core' | 'group' | 'history' | 'danger'
+  initialHistoryLinkFilter?: 'all' | 'synced' | 'attention' | 'pending' | 'detached'
   onRequestConnect?: (provider: ProviderId) => void
 }
 
@@ -204,7 +206,7 @@ export function AdvancedSyncSettingsModal(props: AdvancedSyncSettingsModalProps)
   if (!props.isOpen) return null
   return (
     <AdvancedSyncSettingsModalInner
-      key={props.initialProvider ?? 'google'}
+      key={`${props.initialProvider ?? 'google'}:${props.initialTab ?? 'core'}:${props.initialHistoryLinkFilter ?? 'all'}`}
       {...props}
     />
   )
@@ -217,11 +219,13 @@ function AdvancedSyncSettingsModalInner({
   calendarList,
   categories,
   initialProvider = 'google',
+  initialTab = 'core',
+  initialHistoryLinkFilter = 'all',
   onRequestConnect,
 }: AdvancedSyncSettingsModalProps) {
   const queryClient = useQueryClient()
   const [activeProvider, setActiveProvider] = useState<ProviderId>(initialProvider)
-  const [activeTab, setActiveTab] = useState<'core' | 'group' | 'history' | 'danger'>('core')
+  const [activeTab, setActiveTab] = useState<'core' | 'group' | 'history' | 'danger'>(initialTab)
   const { forceResend } = useSyncJobControls()
   const openSyncPanel = useSyncJobStore((s) => s.openPanel)
 
@@ -1739,7 +1743,10 @@ function AdvancedSyncSettingsModalInner({
               )}
             >
               {activeTab === 'history' ? (
-                <SyncHistoryTab />
+                <SyncHistoryTab
+                  initialProvider={initialTab === 'history' ? initialProvider : 'ALL'}
+                  initialLinkFilter={initialHistoryLinkFilter}
+                />
               ) : activeProvider === 'naver_caldav' && !hubKnown ? (
                 isHubError ? (
                   <EmptyState
