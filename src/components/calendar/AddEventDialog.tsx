@@ -49,6 +49,7 @@ import { useAgendaStore } from '@/store/useAgendaStore'
 import { TimeSelect } from '@/components/shared/TimeSelect'
 import { SEQUOIA_CATEGORY_SWATCHES, DEFAULT_CATEGORY_HEX } from '@/config/palette'
 import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
+import { cn } from '@/lib/utils'
 
 function useKeyboardAwareDialog(isOpen: boolean) {
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -729,23 +730,29 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
               </div>
 
               {/* 시작 */}
-              <div className="flex items-center justify-between gap-2 py-2.5">
+              <div className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                 <span className={`${FIELD_LABEL} min-w-[44px]`}>시작</span>
-                <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
+                <div
+                  className={cn(
+                    'grid gap-2 w-full sm:w-auto sm:flex sm:items-center sm:gap-1.5 sm:flex-nowrap sm:shrink-0',
+                    isAllDay ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_116px]',
+                  )}
+                >
                   <input
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
                     required
-                    className="h-8 w-[132px] sm:w-[144px] shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-ct-control-sm font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
+                    className="h-9 sm:h-8 w-full sm:w-[144px] min-w-0 sm:shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-ct-control-sm font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
                   />
                   {!isAllDay && (
-                    <div className="w-[104px] sm:w-[114px] shrink-0">
+                    <div className="w-full sm:w-[116px] shrink-0">
                       <TimeSelect
                         value={startTime}
                         onChange={handleStartTimeChange}
                         required
-                        className="!h-8 !text-ct-control-sm"
+                        aria-label="시작 시간"
+                        className="h-9 sm:h-8"
                       />
                     </div>
                   )}
@@ -753,23 +760,29 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
               </div>
 
               {/* 종료 */}
-              <div className="flex items-center justify-between gap-2 py-2.5">
+              <div className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                 <span className={`${FIELD_LABEL} min-w-[44px]`}>종료</span>
-                <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
+                <div
+                  className={cn(
+                    'grid gap-2 w-full sm:w-auto sm:flex sm:items-center sm:gap-1.5 sm:flex-nowrap sm:shrink-0',
+                    isAllDay ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_116px]',
+                  )}
+                >
                   <input
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
                     required
-                    className="h-8 w-[132px] sm:w-[144px] shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-ct-control-sm font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
+                    className="h-9 sm:h-8 w-full sm:w-[144px] min-w-0 sm:shrink-0 rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-2 text-ct-control-sm font-medium text-[var(--ct-text-primary)] ct-tnum [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-[var(--ct-accent)] focus:ring-2 focus:ring-[var(--ct-accent-soft)] transition-colors [&::-webkit-calendar-picker-indicator]:scale-[0.85] [&::-webkit-calendar-picker-indicator]:-ml-1"
                   />
                   {!isAllDay && (
-                    <div className="w-[104px] sm:w-[114px] shrink-0">
+                    <div className="w-full sm:w-[116px] shrink-0">
                       <TimeSelect
                         value={endTime}
                         onChange={setEndTime}
                         required
-                        className="!h-8 !text-ct-control-sm"
+                        aria-label="종료 시간"
+                        className="h-9 sm:h-8"
                       />
                     </div>
                   )}
@@ -870,7 +883,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
 
               {/* 소요시간 */}
               {!isAllDay && (
-                <div className="flex items-center justify-between gap-2 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <span className={FIELD_LABEL}>소요시간</span>
                   <div className="inline-flex rounded-[var(--ct-radius-control)] border border-[var(--ct-border-hairline)] bg-[var(--ct-bg-subtle)] p-0.5">
                     {[30, 60, 90, 120].map((m) => {
@@ -880,7 +893,7 @@ export function AddEventDialog({ children }: { children?: React.ReactNode }) {
                           key={m}
                           type="button"
                           onClick={() => applyQuickDuration(m)}
-                          className={`rounded-[5px] px-2.5 py-1 text-ct-micro font-semibold ct-tnum whitespace-nowrap shrink-0 transition-colors ${
+                          className={`rounded-[5px] px-2 sm:px-2.5 py-1 text-ct-micro font-semibold ct-tnum whitespace-nowrap shrink-0 transition-colors ${
                             active
                               ? 'bg-[var(--ct-bg-canvas)] text-[var(--ct-accent)] shadow-[var(--ct-shadow-xs)]'
                               : 'text-[var(--ct-text-muted)] hover:text-[var(--ct-text-primary)]'

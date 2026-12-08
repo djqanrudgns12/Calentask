@@ -314,7 +314,7 @@ function TemplateFormDialogInner({
               className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-4"
             >
               {mode === 'quick-add' && (
-                <SurfaceWell className="p-3 grid grid-cols-2 gap-3">
+                <SurfaceWell className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label className="text-ct-control font-semibold text-[var(--ct-accent)] flex items-center gap-1">
                       <UiIcon name="calendar" size={12.5} />
@@ -337,6 +337,7 @@ function TemplateFormDialogInner({
                       value={quickAddStartTime}
                       onChange={setQuickAddStartTime}
                       required
+                      aria-label="시작 시각"
                     />
                   </div>
                 </SurfaceWell>
@@ -592,6 +593,7 @@ function TemplateFormDialogInner({
                     <TimeSelect
                       value={defaultStartTime}
                       onChange={setDefaultStartTime}
+                      aria-label="기본 시작 시각"
                       className="flex-1"
                     />
                     {defaultStartTime && (
