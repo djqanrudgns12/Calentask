@@ -1,11 +1,15 @@
+import { SHOOKSHOK_SITE_EVENTS } from './catalog';
 import { hogqlBool, hogqlNum, hogqlSortedArrayCsv, hogqlStr } from './hogql';
 import {
   BREAKDOWN_LIMIT,
   DETAIL_LIMIT,
+  SITE_LIMIT,
   UX_RELEASE_LIMIT,
   periodBounds,
   type ShookshokStatsInput,
 } from './model';
+
+const SITE_EVENT_LIST = SHOOKSHOK_SITE_EVENTS.map(e => `'${e}'`).join(', ');
 
 const WORKFLOW_EVENTS = [
   'capture_completed',
@@ -40,7 +44,10 @@ export function buildShookshokQueries(
   const queryNow = 'toDateTime(now())';
   const prodNoiseGuard =
     input.environment === 'production' ? ` AND ${hogqlStr('channel', 'unknown')} != 'win_exe'` : '';
-  const base = `${hogqlStr('environment', 'unknown')} = '${input.environment}'${prodNoiseGuard} AND timestamp < ${date(bounds.until)} AND timestamp <= ${queryNow}`;
+  const timeBound = `timestamp < ${date(bounds.until)} AND timestamp <= ${queryNow}`;
+  const envClause = `${hogqlStr('environment', 'unknown')} = '${input.environment}'`;
+  // 앱 지표: 안내 사이트(shookshok.link) 방문 이벤트는 전체 이벤트 수·최근 이벤트·커버리지에 섞이지 않도록 뺀다.
+  const base = `${envClause}${prodNoiseGuard} AND event NOT IN (${SITE_EVENT_LIST}) AND ${timeBound}`;
 
   const versionClause = input.version === 'all' ? '' : ` AND ${hogqlStr('app_version', '')} = '${input.version}'`;
   const channelClause =
@@ -380,6 +387,68 @@ export function buildShookshokQueries(
     )
   ) LIMIT ${UX_RELEASE_LIMIT}`;
 
+  // 안내 사이트(shookshok.link) 방문 — 앱 필터(버전·채널·OS·Arch)는 의미가 없어 적용하지 않고 환경·기간·KST만 맞춘다.
+  // 방문(visits)은 브라우저 탭마다 새로 만드는 임시 ID(distinct_id)의 고유 수다.
+  const siteBase = `event IN (${SITE_EVENT_LIST}) AND ${envClause} AND ${timeBound}`;
+  const siteWhere = `${siteBase} AND ${current}`;
+  const isView = `event = 'site_pageview'`;
+  const isClick = `event = 'site_download_click'`;
+  const siteRows = (kind: string, keyExpr: string, filter: string, limit: number, extraExpr = `''`) => `
+    SELECT kind, item_key, cnt, visits, extra FROM (
+      SELECT '${kind}' AS kind,
+        ${keyExpr} AS item_key,
+        count() AS cnt,
+        uniqExact(distinct_id) AS visits,
+        ${extraExpr} AS extra
+        FROM events
+        WHERE ${siteWhere} AND ${filter}
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT ${limit}
+    )`;
+
+  const site = `SELECT kind, item_key, cnt, visits, extra FROM (
+    SELECT kind, item_key, cnt, visits, extra FROM (
+      SELECT 'sum' AS kind,
+        '' AS item_key,
+        countIf(${isView} AND ${current}) AS cnt,
+        uniqExactIf(distinct_id, ${isView} AND ${current}) AS visits,
+        concat(
+          toString(countIf(${isClick} AND ${current})), ',',
+          toString(uniqExactIf(distinct_id, ${isClick} AND ${current})), ',',
+          toString(countIf(${isView} AND ${previous})), ',',
+          toString(uniqExactIf(distinct_id, ${isView} AND ${previous}))
+        ) AS extra
+        FROM events
+        WHERE ${siteBase} AND timestamp >= ${date(bounds.previousFrom)}
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, visits, extra FROM (
+      SELECT 'day' AS kind,
+        ${kstDay} AS item_key,
+        countIf(${isView}) AS cnt,
+        uniqExactIf(distinct_id, ${isView}) AS visits,
+        concat(toString(countIf(${isClick})), ',', toString(uniqExactIf(distinct_id, ${isClick}))) AS extra
+        FROM events
+        WHERE ${siteWhere}
+        GROUP BY 2
+        ORDER BY 2
+        LIMIT 90
+    )
+    UNION ALL${siteRows('page', hogqlStr('path', '/'), isView, 60)}
+    UNION ALL${siteRows('ref', hogqlStr('referrer_host', 'direct'), isView, 40)}
+    UNION ALL${siteRows(
+      'utm',
+      hogqlStr('utm_source', ''),
+      `${isView} AND ${hogqlStr('utm_source', '')} != ''`,
+      40,
+      `concat(${hogqlStr('utm_medium', '')}, '|', ${hogqlStr('utm_campaign', '')})`,
+    )}
+    UNION ALL${siteRows('dev', hogqlStr('device', 'unknown'), isView, 10)}
+    UNION ALL${siteRows('dl', hogqlStr('target', 'unknown'), isClick, 20)}
+    UNION ALL${siteRows('dlp', hogqlStr('placement', 'other'), isClick, 20)}
+  ) LIMIT ${SITE_LIMIT}`;
+
   return {
     bounds,
     queries: {
@@ -389,6 +458,7 @@ export function buildShookshokQueries(
       hourly,
       workflowDetails,
       uxAndRelease,
+      site,
     },
   };
 }

@@ -221,7 +221,7 @@ export function shookshokStatsWarmup(client: QueryClient, loadView: () => Promis
 const subscribeFocus = (cb: () => void) => focusManager.subscribe(cb);
 const subscribeOnline = (cb: () => void) => onlineManager.subscribe(cb);
 const signature = (d: ShookshokStatsData) =>
-  JSON.stringify([d.summary, d.daily, d.hourly, d.tools, d.versions, d.channels, d.errors, d.toolDetails, d.sections, d.degraded]);
+  JSON.stringify([d.summary, d.daily, d.hourly, d.tools, d.versions, d.channels, d.errors, d.toolDetails, d.sections, d.degraded, d.site]);
 
 export function useShookshokStats() {
   const client = useQueryClient();

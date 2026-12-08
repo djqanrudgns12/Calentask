@@ -1,4 +1,4 @@
-/** 실제 서버 환경변수로 슉쇽 PostHog 6개 쿼리·5대 불변식·부분 격리·필터 조합을 검증한다. */
+/** 실제 서버 환경변수로 슉쇽 PostHog 7개 쿼리(앱 6 + 안내 사이트 1)·불변식·부분 격리·필터 조합을 검증한다. */
 import { loadEnvConfig } from '@next/env';
 import { createPosthogStatsEngine } from '../src/lib/posthog-stats/engine';
 import { runQuery } from '../src/lib/posthog-stats/transport';
@@ -66,6 +66,7 @@ async function main() {
       hourly: results.hourly,
       workflowDetails: results.workflowDetails,
       uxAndRelease: results.uxAndRelease,
+      site: results.site,
     },
     { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false },
   );
@@ -88,6 +89,21 @@ async function main() {
     channels: data.channels.length,
     details: data.toolDetails.length,
     observedEvents: data.eventCoverage.filter(e => e.observed).length,
+  });
+
+  check(data.site !== null, '사이트 섹션 조립 성공');
+  const site = data.site!;
+  check(sum(site.daily.map(d => d.pageviews)) === site.pageviews, '사이트 일별 조회 합계 = 종합 조회');
+  check(sum(site.daily.map(d => d.downloadClicks)) === site.downloadClicks, '사이트 일별 내려받기 클릭 합계 = 종합 클릭');
+  check(sum(site.pages.map(p => p.count)) === site.pageviews || site.pages.length >= 60, '페이지별 조회 합계 = 종합 조회');
+  check(sum(site.downloadTargets.map(t => t.count)) === site.downloadClicks || site.downloadTargets.length >= 20, '설치본별 클릭 합계 = 종합 클릭');
+  check(!data.eventCoverage.some(e => e.event.startsWith('site_')), '앱 커버리지에 사이트 이벤트 미포함');
+  console.log('사이트 불변식 정상:', {
+    pageviews: site.pageviews,
+    visits: site.visits,
+    downloadClicks: site.downloadClicks,
+    observedDays: site.observedDays,
+    firstObservedDay: site.firstObservedDay,
   });
 
   const topVer = data.versions.find(v => /^\d+\.\d+\.\d+/.test(v.key));
@@ -132,7 +148,7 @@ async function main() {
     check(!snap.degraded, `${days}일 조회 부분 실패 0건`);
     console.log(`실행기 ${days}일: 정상 (${ms(started)})`);
   }
-  console.log('슉쇽 PostHog 6쿼리 · 5불변식 · 부분 격리 · 필터 검증 완료');
+  console.log('슉쇽 PostHog 7쿼리 · 앱 5불변식 · 사이트 불변식 · 부분 격리 · 필터 검증 완료');
 }
 
 main().catch(error => {

@@ -42,13 +42,14 @@ export type EnvFilter = typeof ENV_FILTERS[number];
 export const isValidShookshokVersion = (version: string) =>
   /^\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[a-zA-Z0-9.-]{1,20})?$/.test(version);
 
-export const OPTIONAL_SECTIONS = ['hourly', 'workflowDetails', 'uxAndRelease'] as const;
+export const OPTIONAL_SECTIONS = ['hourly', 'workflowDetails', 'uxAndRelease', 'site'] as const;
 export type OptionalSectionId = typeof OPTIONAL_SECTIONS[number];
 export type SectionId = 'core' | OptionalSectionId;
 
 export const BREAKDOWN_LIMIT = 500;
 export const DETAIL_LIMIT = 600;
 export const UX_RELEASE_LIMIT = 800;
+export const SITE_LIMIT = 400;
 
 export type ShookshokStatsInput = {
   days: Period;
@@ -185,6 +186,53 @@ export type ShookshokEventCoverageRow = {
   observed: boolean;
 };
 
+export type ShookshokSiteDaily = {
+  date: string;
+  /** 그날 사이트 이벤트가 하나도 없으면 null(미관측). */
+  pageviews: number | null;
+  visits: number | null;
+  downloadClicks: number | null;
+  downloadVisits: number | null;
+};
+
+export type ShookshokSiteRow = {
+  key: string;
+  count: number;
+  visits: number;
+};
+
+export type ShookshokSiteCampaignRow = {
+  source: string;
+  medium: string;
+  campaign: string;
+  count: number;
+  visits: number;
+};
+
+export type ShookshokSiteStats = {
+  /** 페이지 조회 수(site_pageview 횟수) */
+  pageviews: number;
+  /** 방문 수(브라우저 탭마다 새로 만드는 임시 ID의 고유 수) */
+  visits: number;
+  /** 내려받기 단추 클릭 수 */
+  downloadClicks: number;
+  /** 내려받기 단추를 한 번 이상 누른 방문 수 */
+  downloadVisits: number;
+  /** 이전 동일 기간(같은 경과 시점까지)의 조회·방문 수 */
+  prevPageviews: number;
+  prevVisits: number;
+  observedDays: number;
+  firstObservedDay: string | null;
+  daily: ShookshokSiteDaily[];
+  pages: ShookshokSiteRow[];
+  referrers: ShookshokSiteRow[];
+  campaigns: ShookshokSiteCampaignRow[];
+  devices: ShookshokSiteRow[];
+  downloadTargets: ShookshokSiteRow[];
+  downloadPlacements: ShookshokSiteRow[];
+  truncated: boolean;
+};
+
 export type ShookshokStatsData = SnapshotMeta & {
   days: Period;
   version: string;
@@ -199,11 +247,13 @@ export type ShookshokStatsData = SnapshotMeta & {
     breakdown?: boolean;
     workflowDetails?: boolean;
     uxAndRelease?: boolean;
+    site?: boolean;
   };
   sections: {
     hourly: 'ok' | 'stale' | 'error';
     workflowDetails: 'ok' | 'stale' | 'error';
     uxAndRelease: 'ok' | 'stale' | 'error';
+    site: 'ok' | 'stale' | 'error';
   };
   summary: {
     todayDau: number;
@@ -238,6 +288,8 @@ export type ShookshokStatsData = SnapshotMeta & {
   versionUpgrades: ShookshokUpgradeRow[];
   featureAdoptions: ShookshokFeatureAdoptions | null;
   eventCoverage: ShookshokEventCoverageRow[];
+  /** shookshok.link 방문 지표. 섹션 조회에 실패하면 null(0으로 바꾸지 않는다). 앱 필터는 적용하지 않는다. */
+  site: ShookshokSiteStats | null;
 };
 
 const ALLOWED_KEYS = new Set(['days', 'version', 'channel', 'os', 'arch', 'environment', 'mode', 'retrySections']);
@@ -574,6 +626,92 @@ export function splitUxAndRelease(rows: unknown[][] | null) {
   };
 }
 
+const bySiteCount = <T extends { count: number; visits: number }>(a: T, b: T) => b.count - a.count || b.visits - a.visits;
+
+/**
+ * `site` 섹션 행(kind, item_key, cnt, visits, extra)을 조립한다.
+ * 섹션 조회 실패(null)나 종합 행 누락은 null로 돌려 섹션 오류로 표시한다(0으로 채우지 않는다).
+ */
+export function splitShookshokSite(from: string, days: Period, rows: unknown[][] | null): ShookshokSiteStats | null {
+  if (!rows) return null;
+  let sum: { pageviews: number; visits: number; extra: string } | null = null;
+  const dayMap = new Map<string, { pageviews: number; visits: number; clicks: number; clickVisits: number }>();
+  const pages: ShookshokSiteRow[] = [];
+  const referrers: ShookshokSiteRow[] = [];
+  const campaigns: ShookshokSiteCampaignRow[] = [];
+  const devices: ShookshokSiteRow[] = [];
+  const downloadTargets: ShookshokSiteRow[] = [];
+  const downloadPlacements: ShookshokSiteRow[] = [];
+
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 5) {
+      throw new Error('사이트 집계 행 형식이 올바르지 않습니다.');
+    }
+    const kind = String(row[0]);
+    const key = String(row[1]);
+    const count = numeric(row[2]);
+    const visits = numeric(row[3]);
+    const extra = String(row[4] ?? '');
+    if (kind === 'sum') {
+      sum = { pageviews: count, visits, extra };
+    } else if (kind === 'day') {
+      const [clicks = 0, clickVisits = 0] = extra.split(',').map(v => numeric(v));
+      dayMap.set(key, { pageviews: count, visits, clicks, clickVisits });
+    } else if (kind === 'page') {
+      pages.push({ key, count, visits });
+    } else if (kind === 'ref') {
+      referrers.push({ key, count, visits });
+    } else if (kind === 'utm') {
+      // 프록시가 utm 값을 [문자·숫자·/_.:+-]로만 받으므로 '|'는 값 안에 나오지 않는다.
+      const [medium = '', campaign = ''] = extra.split('|');
+      campaigns.push({ source: key, medium, campaign, count, visits });
+    } else if (kind === 'dev') {
+      devices.push({ key, count, visits });
+    } else if (kind === 'dl') {
+      downloadTargets.push({ key, count, visits });
+    } else if (kind === 'dlp') {
+      downloadPlacements.push({ key, count, visits });
+    }
+  }
+
+  if (!sum) return null;
+  const [downloadClicks = 0, downloadVisits = 0, prevPageviews = 0, prevVisits = 0] = sum.extra
+    .split(',')
+    .map(v => numeric(v));
+
+  const daily: ShookshokSiteDaily[] = Array.from({ length: days }, (_, i) => {
+    const date = new Date(new Date(from).getTime() + i * 86400_000 + 9 * 3600_000).toISOString().slice(0, 10);
+    const d = dayMap.get(date);
+    return {
+      date,
+      pageviews: d ? d.pageviews : null,
+      visits: d ? d.visits : null,
+      downloadClicks: d ? d.clicks : null,
+      downloadVisits: d ? d.clickVisits : null,
+    };
+  });
+  const observed = daily.filter(d => d.pageviews !== null);
+
+  return {
+    pageviews: sum.pageviews,
+    visits: sum.visits,
+    downloadClicks,
+    downloadVisits,
+    prevPageviews,
+    prevVisits,
+    observedDays: observed.length,
+    firstObservedDay: observed[0]?.date ?? null,
+    daily,
+    pages: pages.sort(bySiteCount),
+    referrers: referrers.sort(bySiteCount),
+    campaigns: campaigns.sort(bySiteCount),
+    devices: devices.sort(bySiteCount),
+    downloadTargets: downloadTargets.sort(bySiteCount),
+    downloadPlacements: downloadPlacements.sort(bySiteCount),
+    truncated: rows.length >= SITE_LIMIT,
+  };
+}
+
 export function assembleShookshokStats(
   input: Pick<ShookshokStatsInput, 'days' | 'version' | 'channel' | 'os' | 'arch' | 'environment'>,
   bounds: ReturnType<typeof periodBounds>,
@@ -584,6 +722,7 @@ export function assembleShookshokStats(
     hourly: unknown[][] | null;
     workflowDetails: unknown[][] | null;
     uxAndRelease: unknown[][] | null;
+    site: unknown[][] | null;
   },
   meta: SnapshotMeta,
 ): ShookshokStatsData {
@@ -615,6 +754,13 @@ export function assembleShookshokStats(
   const bd = splitShookshokBreakdown(results.breakdown);
   const wf = splitShookshokToolDetails(results.workflowDetails);
   const ux = splitUxAndRelease(results.uxAndRelease);
+  let site: ShookshokSiteStats | null = null;
+  try {
+    site = splitShookshokSite(bounds.from, input.days, results.site);
+  } catch {
+    // 보조 섹션의 응답 형식 오류는 핵심 지표를 막지 않고 사이트 섹션 오류로만 표시한다.
+    site = null;
+  }
 
   const errMap = meta.sectionErrors ?? {};
   const sectionStatus = (name: OptionalSectionId, hasData: boolean): 'ok' | 'stale' | 'error' => {
@@ -625,11 +771,12 @@ export function assembleShookshokStats(
   };
 
   const truncated =
-    bd.truncated || wf.truncated || ux.truncated
+    bd.truncated || wf.truncated || ux.truncated || site?.truncated
       ? {
           ...(bd.truncated ? { breakdown: true } : {}),
           ...(wf.truncated ? { workflowDetails: true } : {}),
           ...(ux.truncated ? { uxAndRelease: true } : {}),
+          ...(site?.truncated ? { site: true } : {}),
         }
       : undefined;
 
@@ -648,6 +795,7 @@ export function assembleShookshokStats(
       hourly: sectionStatus('hourly', results.hourly !== null),
       workflowDetails: sectionStatus('workflowDetails', results.workflowDetails !== null),
       uxAndRelease: sectionStatus('uxAndRelease', results.uxAndRelease !== null),
+      site: sectionStatus('site', site !== null),
     },
     summary: {
       todayDau,
@@ -682,5 +830,6 @@ export function assembleShookshokStats(
     versionUpgrades: ux.versionUpgrades,
     featureAdoptions: ux.featureAdoptions,
     eventCoverage: ux.eventCoverage,
+    site,
   };
 }

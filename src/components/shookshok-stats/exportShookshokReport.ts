@@ -3,6 +3,11 @@ import {
   formatChannelLabel,
   formatSettingKeyLabel,
   formatShookshokDetailLabel,
+  formatSiteDevice,
+  formatSiteDownloadTarget,
+  formatSitePath,
+  formatSitePlacement,
+  formatSiteReferrer,
   formatSurfaceLabel,
   SHOOKSHOK_TOOL_NAMES,
 } from '@/lib/shookshok-stats/catalog';
@@ -110,6 +115,30 @@ export async function exportShookshokXlsx(data: ShookshokStatsData) {
     ]),
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(covRows), '36종커버리지');
+
+  // 안내 사이트(shookshok.link) 유입 — 섹션 조회 실패 시 시트에 실패를 적고 0으로 채우지 않는다.
+  const site = data.site;
+  const siteRows: (string | number)[][] = site
+    ? [
+        ['구분', '항목', '횟수', '방문', '비고'],
+        ['요약', '페이지 조회', site.pageviews, site.visits, `이전 기간 조회 ${site.prevPageviews} · 방문 ${site.prevVisits}`],
+        ['요약', '내려받기 클릭', site.downloadClicks, site.downloadVisits, '방문 = 클릭한 방문'],
+        ...site.daily.map(d => [
+          '일별(KST)',
+          d.date,
+          d.pageviews ?? '기록 없음',
+          d.visits ?? '',
+          d.downloadClicks === null ? '' : `내려받기 클릭 ${d.downloadClicks}`,
+        ]),
+        ...site.pages.map(r => ['페이지', `${formatSitePath(r.key)} (${r.key})`, r.count, r.visits, '']),
+        ...site.referrers.map(r => ['유입 경로', `${formatSiteReferrer(r.key)} (${r.key})`, r.count, r.visits, '']),
+        ...site.campaigns.map(c => ['캠페인(utm)', c.source, c.count, c.visits, `${c.medium} / ${c.campaign}`]),
+        ...site.devices.map(r => ['기기', formatSiteDevice(r.key), r.count, r.visits, '']),
+        ...site.downloadTargets.map(r => ['내려받기 설치본', formatSiteDownloadTarget(r.key), r.count, r.visits, '']),
+        ...site.downloadPlacements.map(r => ['내려받기 위치', formatSitePlacement(r.key), r.count, r.visits, '']),
+      ]
+    : [['사이트 유입 섹션 조회에 실패해 이 시트를 채우지 못했습니다.']];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(siteRows), '사이트유입');
 
   const buffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   triggerDownload(

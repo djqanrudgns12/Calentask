@@ -492,3 +492,105 @@ export function formatChannelLabel(channel: string): string {
 export function formatArchLabel(arch: string): string {
   return ARCH_LABELS[arch] ?? arch;
 }
+
+/**
+ * 공식 안내 사이트(shookshok.link) 방문 이벤트. screen-ink `site/assets/site-stats.js`가 보내고
+ * 텔레메트리 프록시의 사이트 전용 경로(`Origin: https://shookshok.link`, `text/plain`)만 받는다.
+ * 앱 지표 쿼리에서는 반드시 제외하고 `site` 섹션에서만 집계한다.
+ */
+export const SHOOKSHOK_SITE_EVENTS = ['site_pageview', 'site_download_click'] as const;
+export const SHOOKSHOK_SITE_URL = 'https://shookshok.link';
+
+const SITE_PAGE_LABELS: Record<string, string> = {
+  '/': '홈',
+  '/en/': '영문 홈',
+  '/guides/': '사용 안내',
+  '/guides/classroom/': '사용 안내 · 수업용 판서',
+  '/guides/mac/': '사용 안내 · Mac 설치',
+  '/guides/presentation/': '사용 안내 · 발표·화상회의',
+  '/guides/screen-annotation/': '사용 안내 · 화면 판서',
+  '/guides/screen-capture/': '사용 안내 · 화면 캡처',
+  '/guides/screen-recording/': '사용 안내 · 화면 녹화',
+  '/guides/screen-zoom/': '사용 안내 · 화면 확대',
+  '/guides/shortcuts/': '사용 안내 · 단축키',
+  '/privacy/': '개인정보 처리방침',
+  '/support/': '지원·문의',
+  '/code-signing/': '코드 서명 정책',
+  '/404': '없는 주소(404)',
+};
+
+const SITE_REFERRER_LABELS: Record<string, string> = {
+  direct: '직접 방문·북마크',
+  internal: '사이트 안 이동',
+  'www.google.com': 'Google 검색',
+  'google.com': 'Google 검색',
+  'search.naver.com': '네이버 검색',
+  'm.search.naver.com': '네이버 검색(모바일)',
+  'search.daum.net': '다음 검색',
+  'm.search.daum.net': '다음 검색(모바일)',
+  'www.bing.com': 'Bing 검색',
+  'duckduckgo.com': 'DuckDuckGo',
+  'github.com': 'GitHub',
+  'apps.microsoft.com': 'Microsoft Store',
+  'blog.naver.com': '네이버 블로그',
+  'm.blog.naver.com': '네이버 블로그(모바일)',
+  'cafe.naver.com': '네이버 카페',
+  'band.us': '밴드',
+  'www.youtube.com': 'YouTube',
+  't.co': 'X(트위터)',
+  'www.facebook.com': 'Facebook',
+  'l.facebook.com': 'Facebook',
+  'www.instagram.com': 'Instagram',
+  'l.instagram.com': 'Instagram',
+  'chatgpt.com': 'ChatGPT',
+  'claude.ai': 'Claude',
+  'www.perplexity.ai': 'Perplexity',
+};
+
+const SITE_DEVICE_LABELS: Record<string, string> = {
+  desktop: '데스크톱',
+  mobile: '모바일',
+  tablet: '태블릿',
+  unknown: '미확인',
+};
+
+const SITE_DOWNLOAD_TARGET_LABELS: Record<string, string> = {
+  'win-store': 'Microsoft Store',
+  'win-nsis': 'Windows 설치 파일 (.exe)',
+  'win-portable': 'Windows 휴대용 (.zip)',
+  'mac-app': 'macOS (.dmg)',
+  releases: 'GitHub 릴리스 목록',
+  unknown: '미확인',
+};
+
+const SITE_PLACEMENT_LABELS: Record<string, string> = {
+  hero: '첫 화면',
+  nav: '상단 메뉴',
+  download: '맨 아래 내려받기',
+  faq: '자주 묻는 질문',
+  privacy: '개인정보 안내 영역',
+  guides: '사용 안내 영역',
+  footer: '바닥글',
+  body: '본문',
+  other: '기타',
+};
+
+export function formatSitePath(path: string): string {
+  return SITE_PAGE_LABELS[path] ?? path;
+}
+
+export function formatSiteReferrer(host: string): string {
+  return SITE_REFERRER_LABELS[host] ?? host;
+}
+
+export function formatSiteDevice(device: string): string {
+  return SITE_DEVICE_LABELS[device] ?? device;
+}
+
+export function formatSiteDownloadTarget(target: string): string {
+  return SITE_DOWNLOAD_TARGET_LABELS[target] ?? target;
+}
+
+export function formatSitePlacement(placement: string): string {
+  return SITE_PLACEMENT_LABELS[placement] ?? placement;
+}

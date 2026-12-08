@@ -41,12 +41,13 @@ import { formatDay, formatNum, formatTime } from './shared';
 import { HealthTab } from './tabs/HealthTab';
 import { OverviewTab } from './tabs/OverviewTab';
 import { ReleaseTab } from './tabs/ReleaseTab';
+import { SiteTab } from './tabs/SiteTab';
 import { ToolsTab } from './tabs/ToolsTab';
 import { UxSettingsTab } from './tabs/UxSettingsTab';
 import styles from './ShookshokStats.module.css';
 import { useShookshokStats } from './useShookshokStats';
 
-type TabId = 'overview' | 'tools' | 'ux' | 'release' | 'quality';
+type TabId = 'overview' | 'tools' | 'ux' | 'release' | 'site' | 'quality';
 
 export default function ShookshokStatsDashboard() {
   const state = useShookshokStats();
@@ -75,6 +76,7 @@ export default function ShookshokStatsDashboard() {
     if (data.sections.hourly === 'error') out.push('hourly');
     if (data.sections.workflowDetails === 'error') out.push('workflowDetails');
     if (data.sections.uxAndRelease === 'error') out.push('uxAndRelease');
+    if (data.sections.site === 'error') out.push('site');
     return out;
   }, [data]);
 
@@ -94,7 +96,7 @@ export default function ShookshokStatsDashboard() {
             <BarChart3 size={15} /> SHOOKSHOK ANALYTICS
           </div>
           <h1>슉쇽 사용 현황</h1>
-          <p>일일 KST 익명 DAU · 시간대별 수업 패턴 · 36종 이벤트 · 12대 도구 심층 통계를 확인합니다.</p>
+          <p>일일 KST 익명 DAU · 시간대별 수업 패턴 · 36종 이벤트 · 12대 도구 심층 통계와 안내 사이트(shookshok.link) 유입을 확인합니다.</p>
         </div>
         <div className={styles.headingActions}>
           <button
@@ -110,7 +112,7 @@ export default function ShookshokStatsDashboard() {
               }
             }}
             disabled={!data || state.isPlaceholder || busyExport}
-            title="전체 시트(요약·일별·시간대·도구·세부·버전·UX·커버리지) Excel 파일로 내보내기"
+            title="전체 시트(요약·일별·시간대·도구·세부·버전·UX·커버리지·사이트 유입) Excel 파일로 내보내기"
           >
             <Download size={15} />
             {busyExport ? '생성 중…' : 'Excel'}
@@ -405,6 +407,9 @@ export default function ShookshokStatsDashboard() {
             <span className={styles.subStripItem}>
               수집 이벤트 <strong>{observedEventsCount} / {data.eventCoverage.length}종</strong>
             </span>
+            <span className={styles.subStripItem}>
+              사이트 조회 <strong>{data.site ? `${formatNum(data.site.pageviews)}회` : '—'}</strong>
+            </span>
           </div>
 
           {!observed && (
@@ -427,6 +432,12 @@ export default function ShookshokStatsDashboard() {
                 { id: 'tools', label: '도구 심층', badge: `${data.observedToolsCount}/12` },
                 { id: 'ux', label: '온보딩·UX·설정' },
                 { id: 'release', label: '배포·업데이트·채널' },
+                {
+                  id: 'site',
+                  label: '사이트 유입',
+                  badge: data.site ? `${formatNum(data.site.pageviews)}회` : data.sections.site === 'error' ? '오류' : undefined,
+                  warn: data.sections.site === 'error',
+                },
                 {
                   id: 'quality',
                   label: '수집·오류·품질',
@@ -481,6 +492,13 @@ export default function ShookshokStatsDashboard() {
                   state.setVersion(ver);
                   setTab('overview');
                 }}
+                onRetrySection={sec => void state.retrySection(sec)}
+                retrying={query.isFetching}
+              />
+            )}
+            {tab === 'site' && (
+              <SiteTab
+                data={data}
                 onRetrySection={sec => void state.retrySection(sec)}
                 retrying={query.isFetching}
               />

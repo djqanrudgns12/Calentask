@@ -80,6 +80,7 @@ export function HealthTab({
                 ['hourly', '시간대별 분포 (hourly)', data.sections.hourly],
                 ['workflowDetails', '도구 세부 워크플로 (workflowDetails)', data.sections.workflowDetails],
                 ['uxAndRelease', '온보딩·UX·커버리지 (uxAndRelease)', data.sections.uxAndRelease],
+                ['site', '안내 사이트 방문 (site)', data.sections.site],
               ] as const
             ).map(([id, label, status]) => {
               const ms = id === 'core' ? timings.summary ?? timings.daily : timings[id];

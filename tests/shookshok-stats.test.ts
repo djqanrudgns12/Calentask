@@ -6,16 +6,20 @@ import {
   SHOOKSHOK_EVENTS,
   SHOOKSHOK_TOOL_CATALOG,
   formatShookshokDetailLabel,
+  formatSitePath,
+  formatSiteReferrer,
 } from '../src/lib/shookshok-stats/catalog';
 import {
   BREAKDOWN_LIMIT,
   DETAIL_LIMIT,
   OPTIONAL_SECTIONS,
+  SITE_LIMIT,
   assembleShookshokStats,
   fillShookshokDays,
   parseShookshokInput,
   periodBounds,
   splitShookshokBreakdown,
+  splitShookshokSite,
   splitShookshokToolDetails,
   type ShookshokStatsData,
   type ShookshokStatsInput,
@@ -94,7 +98,7 @@ test('36종 표준 이벤트와 12대 도구 카탈로그가 누락 없이 정�
   assert.equal(formatShookshokDetailLabel('board', 'tpl:white-dot').label, '칠판 · 도트 백지');
 });
 
-test('buildShookshokQueries는 6개 타입 안전 HogQL 쿼리를 생성하고 raw boolean 비교를 쓰지 않는다', () => {
+test('buildShookshokQueries는 7개 타입 안전 HogQL 쿼리를 생성하고 raw boolean 비교를 쓰지 않는다', () => {
   const input = parseShookshokInput({
     days: 30,
     version: '1.8.4',
@@ -104,9 +108,12 @@ test('buildShookshokQueries는 6개 타입 안전 HogQL 쿼리를 생성하고 r
     environment: 'production',
   });
   const { queries } = buildShookshokQueries(input, new Date('2026-12-01T05:00:00Z'));
-  assert.deepEqual(Object.keys(queries), ['summary', 'daily', 'breakdown', 'hourly', 'workflowDetails', 'uxAndRelease']);
+  assert.deepEqual(Object.keys(queries), ['summary', 'daily', 'breakdown', 'hourly', 'workflowDetails', 'uxAndRelease', 'site']);
 
-  for (const sql of Object.values(queries)) {
+  const { site, ...appQueries } = queries;
+  for (const sql of Object.values(appQueries)) {
+    // 안내 사이트 방문 이벤트는 앱 지표(전체 이벤트 수·최근 이벤트·커버리지)에 섞이지 않는다
+    assert.match(sql, /event NOT IN \('site_pageview', 'site_download_click'\)/);
     assert.match(sql, /toString\(properties\.environment\).*production/);
     assert.match(sql, /toDateTime\(now\(\)\)/);
     assert.match(sql, /Asia\/Seoul/);
@@ -131,6 +138,59 @@ test('buildShookshokQueries는 6개 타입 안전 HogQL 쿼리를 생성하고 r
   assert.match(queries.uxAndRelease, /countIf\(event = 'board_session_finished'\) > 0/);
   assert.match(queries.uxAndRelease, /onboarding_step/);
   assert.match(queries.uxAndRelease, /settings_action/);
+
+  // 사이트 쿼리: 환경·KST·현재 시각 상한은 같고, 앱 필터(버전·채널·OS·Arch)는 붙이지 않는다
+  assert.match(site, /event IN \('site_pageview', 'site_download_click'\)/);
+  assert.match(site, /toString\(properties\.environment\).*production/);
+  assert.match(site, /toDateTime\(now\(\)\)/);
+  assert.match(site, /Asia\/Seoul/);
+  assert.doesNotMatch(site, /app_version|win-nsis|properties\.os|properties\.arch/);
+  assert.doesNotMatch(site, /properties\.[a-zA-Z0-9_]+\s*=\s*(true|false)/);
+  assert.match(site, new RegExp(`LIMIT ${SITE_LIMIT}$`));
+  for (const kind of ['sum', 'day', 'page', 'ref', 'utm', 'dev', 'dl', 'dlp']) {
+    assert.match(site, new RegExp(`'${kind}' AS kind`));
+  }
+});
+
+test('사이트 집계: 미관측 날짜 null·이전 기간·utm 분리·실패/형식 오류는 null로 격리한다', () => {
+  const from = periodBounds(7, new Date('2026-12-08T05:00:00Z')).from;
+  const site = splitShookshokSite(from, 7, [
+    ['sum', '', 42, 30, '6,5,10,8'],
+    ['day', '2026-12-07', 12, 9, '2,2'],
+    ['day', '2026-12-08', 30, 21, '4,3'],
+    ['page', '/', 25, 20, ''],
+    ['page', '/guides/screen-capture/', 17, 12, ''],
+    ['ref', 'search.naver.com', 20, 15, ''],
+    ['ref', 'direct', 22, 16, ''],
+    ['utm', 'band', 5, 4, 'social|winter-camp'],
+    ['dev', 'desktop', 35, 24, ''],
+    ['dl', 'win-store', 5, 4, ''],
+    ['dlp', 'hero', 6, 5, ''],
+  ]);
+  assert.ok(site);
+  assert.equal(site.pageviews, 42);
+  assert.equal(site.visits, 30);
+  assert.equal(site.downloadClicks, 6);
+  assert.equal(site.downloadVisits, 5);
+  assert.equal(site.prevPageviews, 10);
+  assert.equal(site.prevVisits, 8);
+  assert.equal(site.daily.length, 7);
+  assert.equal(site.daily[0].pageviews, null);
+  assert.equal(site.daily[5].date, '2026-12-07');
+  assert.equal(site.daily[5].downloadClicks, 2);
+  assert.equal(site.daily[6].pageviews, 30);
+  assert.equal(site.observedDays, 2);
+  assert.equal(site.firstObservedDay, '2026-12-07');
+  assert.equal(site.referrers[0].key, 'direct');
+  assert.deepEqual(site.campaigns[0], { source: 'band', medium: 'social', campaign: 'winter-camp', count: 5, visits: 4 });
+  assert.equal(site.truncated, false);
+  assert.equal(formatSitePath('/guides/screen-capture/'), '사용 안내 · 화면 캡처');
+  assert.equal(formatSiteReferrer('search.naver.com'), '네이버 검색');
+
+  // 섹션 실패·종합 행 누락은 0이 아니라 null(섹션 오류)
+  assert.equal(splitShookshokSite(from, 7, null), null);
+  assert.equal(splitShookshokSite(from, 7, [['page', '/', 1, 1, '']]), null);
+  assert.throws(() => splitShookshokSite(from, 7, [['sum', '', -1, 0, '0,0,0,0']]));
 });
 
 test('assembleShookshokStats는 5대 불변식·12대 도구·레거시 win-exe 정규화·36종 커버리지를 정확히 조립한다', () => {
@@ -182,6 +242,7 @@ test('assembleShookshokStats는 5대 불변식·12대 도구·레거시 win-exe 
       hourly: [[9, 4, 25, 6]],
       workflowDetails: detailRows,
       uxAndRelease: uxRows,
+      site: [['sum', '', 3, 2, '1,1,0,0'], ['day', '2026-12-01', 3, 2, '1,1']],
     },
     { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false },
   );
@@ -207,6 +268,30 @@ test('assembleShookshokStats는 5대 불변식·12대 도구·레거시 win-exe 
   assert.equal(data.eventCoverage.filter(e => e.observed).length, 2);
   assert.equal(data.hourly[9].minutes, 25);
   assert.equal(data.sections.workflowDetails, 'ok');
+  assert.equal(data.sections.site, 'ok');
+  assert.equal(data.site?.pageviews, 3);
+  assert.equal(sum(data.site?.daily.map(d => d.pageviews) ?? []), data.site?.pageviews);
+
+  // 사이트 섹션이 실패하거나 형식이 틀려도 핵심 지표는 그대로, 사이트만 오류로 표시한다
+  for (const badSite of [null, [['sum', '', 'x', 0, '']]]) {
+    const degraded = assembleShookshokStats(
+      input,
+      bounds,
+      {
+        summary: [[5, 16, 8, 2, 80, 22, 14, 2, 160, '2026-12-01T04:55:00Z', 12, 10, 11]],
+        daily: dailyRows,
+        breakdown: breakdownRows,
+        hourly: null,
+        workflowDetails: null,
+        uxAndRelease: null,
+        site: badSite,
+      },
+      { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false },
+    );
+    assert.equal(degraded.site, null);
+    assert.equal(degraded.sections.site, 'error');
+    assert.equal(degraded.summary.minutes, 80);
+  }
 });
 
 test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시도 분류가 동작한다', async () => {
@@ -250,6 +335,9 @@ test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시
       if (section === 'uxAndRelease') {
         return { results: [], last_refresh: new Date(clock).toISOString() };
       }
+      if (section === 'site') {
+        return { results: [['sum', '', 4, 3, '1,1,0,0']], last_refresh: new Date(clock).toISOString() };
+      }
       return { results: [[2, 2, 0, 0, 10, 3, 1, 0, 20, new Date(clock).toISOString(), 2, 1, 2]], last_refresh: new Date(clock).toISOString() };
     },
   });
@@ -262,7 +350,9 @@ test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시
   assert.equal(partial.sections.workflowDetails, 'error');
   assert.equal(partial.sections.hourly, 'ok');
   assert.equal(partial.sectionErrors?.workflowDetails?.code, 'POSTHOG_QUERY_INVALID');
-  assert.equal(forceCalls, 6);
+  assert.equal(partial.sections.site, 'ok');
+  assert.equal(partial.site?.pageviews, 4);
+  assert.equal(forceCalls, 7);
 
   // HTTP 400 응답은 POSTHOG_QUERY_INVALID + retryable=false 로 분류된다
   await assert.rejects(
@@ -285,7 +375,7 @@ test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시
   );
 });
 
-test('computeConcurrency: 6 옵션은 6개 쿼리를 동시에 실행한다', async () => {
+test('computeConcurrency: 6 옵션은 7개 쿼리 중 최대 6개를 동시에 실행한다', async () => {
   let active = 0;
   let peak = 0;
   const concurrentEngine = createPosthogStatsEngine<
@@ -310,6 +400,7 @@ test('computeConcurrency: 6 옵션은 6개 쿼리를 동시에 실행한다', as
       if (section === 'hourly' || section === 'workflowDetails' || section === 'uxAndRelease') {
         return { results: [], last_refresh: '2026-12-01T05:00:00Z' };
       }
+      if (section === 'site') return { results: [['sum', '', 0, 0, '0,0,0,0']], last_refresh: '2026-12-01T05:00:00Z' };
       return { results: [[0, 0, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 0]], last_refresh: '2026-12-01T05:00:00Z' };
     },
   });

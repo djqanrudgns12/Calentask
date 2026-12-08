@@ -79,7 +79,8 @@ const getCachedSnapshot = unstable_cache(
     }
     return snap;
   },
-  ['shookshok-stats-snapshot-v2'],
+  // v3: 사이트(site) 섹션 추가로 응답 형태가 바뀌어 이전 L2 캐시를 쓰지 않는다.
+  ['shookshok-stats-snapshot-v3'],
   { revalidate: 180, tags: [SHOOKSHOK_CACHE_TAG] },
 );
 
