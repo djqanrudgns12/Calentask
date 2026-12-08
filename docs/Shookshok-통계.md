@@ -69,3 +69,6 @@ npx tsx scripts/verify-shookshok-stats.ts
 
 - 단위 시험 31개(Tidy 회귀 포함) 통과, `npx tsc --noEmit`·`npm run build` 통과.
 - 로컬에 키를 두지 않고, Aside로 사용자 브라우저의 PostHog SQL 편집기(프로젝트 `780610`)에서 새로 만든 7개 쿼리(30일·production)를 읽기 전용으로 실행해 모두 오류 없이 결과를 받았다(`summary` 1행, `daily` 8행, `breakdown` 31행, `hourly` 22행, `workflowDetails` 97행, `uxAndRelease` 155행, `site` 1행 — 수집 전이라 `sum` 0).
+- 운영 반영(12월 8일 낮 12시대 KST): 통계 프록시 `shookshok-telemetry-proxy` 배포(버전 `5b00f763`, 이전 `de7be8f4`, 대시보드 변수 `TELEMETRY_KILL_SWITCH`·비밀 유지) 후 `npm run verify:prod` 통과(사이트 경로 400 확인), screen-ink `site-deploy`로 사이트 배포.
+- 실수집 확인: Aside로 shookshok.link를 열어 비컨 1건이 `202`를 받는 것을 보고, PostHog에서 `site_pageview` 5건(`/`×2·`/en/`·`/guides/mac/`·`/404`, `direct`·`desktop`·`production`, IP·GeoIP 값 없음·프로필 `false`)을 확인했다. 이 5건은 배포 검증용 방문이며 12월 8일 수치에 남아 있다.
+- 운영 대시보드 `사이트 유입` 탭이 위 5건을 KPI·일별 그래프·페이지·유입 경로·기기 표로 보여 주고, 내려받기·utm은 빈 상태 문구로 표시하는 것을 확인했다(실제 사이트 화면에서 내려받기 단추 분류·위치 판정도 클릭 없이 확인).

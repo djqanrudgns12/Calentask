@@ -311,7 +311,7 @@ export function SiteTab({
           )}
         </Panel>
 
-        <Panel title="기기" subtitle="화면 크기·터치 여부로 나눈 대략적인 구분">
+        <Panel title="기기" subtitle="브라우저 정보(UA)·터치 지원으로 나눈 대략적인 구분">
           <SiteRowsTable rows={site.devices} head="기기" format={formatSiteDevice} countLabel="조회" empty="관측된 기기 정보가 없습니다." />
         </Panel>
 
