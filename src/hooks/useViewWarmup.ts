@@ -27,6 +27,8 @@ export function useViewWarmup() {
       void import('@/components/insights/TemplateCenterTab').catch(() => {})
       const { preset, customRange } = useSharedPeriodStore.getState()
       void queryClient.prefetchQuery(templatesSummaryQueryOptions(getDatesForPreset(preset, customRange)))
+    } else if (view === 'instructor_audit') {
+      void import('@/components/instructor-audit/InstructorAuditView').catch(() => {})
     }
   }, [queryClient])
 

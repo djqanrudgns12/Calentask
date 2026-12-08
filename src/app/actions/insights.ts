@@ -239,7 +239,12 @@ export async function deleteActivityTemplate(id: string) {
   return true
 }
 
-export async function createActivityFromTemplate(templateId: string, customStartDate?: Date, customDurationMinutes?: number) {
+export async function createActivityFromTemplate(
+  templateId: string,
+  customStartDate?: Date,
+  customDurationMinutes?: number,
+  customTitle?: string,
+) {
   const supabase = await createClient()
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) throw new Error('Not authenticated')
@@ -262,7 +267,7 @@ export async function createActivityFromTemplate(templateId: string, customStart
     .from('activities')
     .insert([{
       user_id: userData.user.id,
-      title: template.title,
+      title: customTitle?.trim() || template.title,
       start_time: start_time.toISOString(),
       end_time: end_time.toISOString(),
       is_all_day: false,
@@ -1463,7 +1468,7 @@ export async function getTemplateLinkedActivities(templateId: string) {
   ] = await Promise.all([
     supabase
       .from('activities')
-      .select('id, title, start_time, end_time, is_all_day, template_id')
+      .select('id, title, start_time, end_time, is_all_day, template_id, recurrence_rule, parent_activity_id')
       .eq('user_id', userData.user.id)
       .eq('template_id', templateId)
       .is('deleted_at', null)
@@ -1474,29 +1479,40 @@ export async function getTemplateLinkedActivities(templateId: string) {
       .eq('template_id', templateId)
   ])
 
-  const linkedIds = (links || []).map((l: any) => l.activity_id)
+  type LinkedActivityRow = {
+    id: string
+    title: string
+    start_time: string
+    end_time: string
+    is_all_day: boolean
+    template_id: string | null
+    recurrence_rule: string | null
+    parent_activity_id: string | null
+  }
+
+  const linkedIds = ((links || []) as Array<{ activity_id: string }>).map((l) => l.activity_id)
   
-  let linkedActs: any[] = []
+  let linkedActs: LinkedActivityRow[] = []
   if (linkedIds.length > 0) {
     const { data } = await supabase
       .from('activities')
-      .select('id, title, start_time, end_time, is_all_day, template_id')
+      .select('id, title, start_time, end_time, is_all_day, template_id, recurrence_rule, parent_activity_id')
       .eq('user_id', userData.user.id)
       .in('id', linkedIds)
       .is('deleted_at', null)
       .order('start_time', { ascending: false })
-    linkedActs = data || []
+    linkedActs = (data || []) as LinkedActivityRow[]
   }
 
   // 3. 합치기 (중복 제거) + 소스 표시
-  const directIds = new Set((directActs || []).map((a: any) => a.id))
-  const linkedIdSet = new Set(linkedIds)
+  const typedDirectActs = (directActs || []) as LinkedActivityRow[]
+  const directIds = new Set(typedDirectActs.map((a) => a.id))
 
   const allActs = [
-    ...(directActs || []).map((a: any) => ({ ...a, linkType: 'direct' as const })),
+    ...typedDirectActs.map((a) => ({ ...a, linkType: 'direct' as const })),
     ...linkedActs
-      .filter((a: any) => !directIds.has(a.id))
-      .map((a: any) => ({ ...a, linkType: 'manual' as const }))
+      .filter((a) => !directIds.has(a.id))
+      .map((a) => ({ ...a, linkType: 'manual' as const }))
   ]
 
   // 시간순 정렬 (최신순)
@@ -1509,7 +1525,8 @@ export async function getTemplateLinkedActivities(templateId: string) {
     endTime: a.end_time,
     isAllDay: a.is_all_day,
     durationMinutes: Math.round((new Date(a.end_time).getTime() - new Date(a.start_time).getTime()) / 60000),
-    linkType: a.linkType // 'direct' | 'manual'
+    linkType: a.linkType, // 'direct' | 'manual'
+    isRecurring: Boolean(a.recurrence_rule || a.parent_activity_id),
   }))
 }
 

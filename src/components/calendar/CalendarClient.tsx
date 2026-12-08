@@ -64,6 +64,7 @@ const AddAgendaTaskDialog = dynamic(() => import('@/components/archive/AddAgenda
 const SyncProgressModal = dynamic(() => import('@/components/calendar/SyncProgressModal').then(module => module.SyncProgressModal), { ssr: false })
 const SyncStatusPill = dynamic(() => import('@/components/calendar/SyncProgressModal').then(module => module.SyncStatusPill), { ssr: false })
 const TemplateCenterTab = dynamic(() => import('@/components/insights/TemplateCenterTab'), { ssr: false, loading: viewLoading })
+const InstructorAuditView = dynamic(() => import('@/components/instructor-audit/InstructorAuditView'), { ssr: false, loading: viewLoading })
 // xlsx·papaparse를 초기 번들에서 분리하기 위해 지연 로딩
 const NiceImportView = dynamic(() => import('@/components/calendar/NiceImportView').then(m => m.NiceImportView), { ssr: false, loading: viewLoading })
 const MobileSidebar = dynamic(() => import('@/components/shell/MobileSidebar').then(module => module.MobileSidebar), { ssr: false })
@@ -74,7 +75,7 @@ type MajorView = ViewMode | 'CALENDAR_GROUP'
 const MAJOR_VIEWS: readonly MajorView[] = [
   'home', 'school_meals', 'CALENDAR_GROUP', 'school_schedule',
   'archive_agenda', 'integrations', 'archive_notes',
-  'template_center', 'tidy_stats', 'shookshok_stats', 'nice_import', 'tags', 'trash',
+  'template_center', 'instructor_audit', 'tidy_stats', 'shookshok_stats', 'nice_import', 'tags', 'trash',
 ]
 
 function IntegrationQuerySync() {
@@ -615,7 +616,7 @@ export function CalendarClient({
                           ? tidyStatsWarm.handlers
                           : item.id === 'shookshok_stats'
                             ? shookshokStatsWarm.handlers
-                            : item.id === 'monthly' || item.id === 'template_center'
+                            : item.id === 'monthly' || item.id === 'template_center' || item.id === 'instructor_audit'
                               ? {
                                   onMouseEnter: () => warmView(item.id),
                                   onFocus: () => warmView(item.id),
@@ -842,6 +843,11 @@ export function CalendarClient({
               {viewMode === 'template_center' && (
                 <div className="min-h-full overflow-x-hidden">
                   <TemplateCenterTab />
+                </div>
+              )}
+              {viewMode === 'instructor_audit' && (
+                <div className="min-h-full overflow-x-hidden">
+                  <InstructorAuditView />
                 </div>
               )}
               {viewMode === 'archive_notes' && (

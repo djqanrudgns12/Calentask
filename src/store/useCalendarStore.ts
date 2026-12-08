@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware'
 import { Activity, Category } from '@/app/actions/calendar'
 import type { CalendarFontSize } from '@/lib/calendarFontSize'
 
-export type ViewMode = 'home' | 'monthly' | 'weekly' | 'list' | 'semester' | 'nice_import' | 'integrations' | 'google_sync' | 'school_meals' | 'school_schedule' | 'academic_data' | 'archive_notes' | 'archive_agenda' | 'tags' | 'trash' | 'template_center' | 'tidy_stats' | 'shookshok_stats'
+export type ViewMode = 'home' | 'monthly' | 'weekly' | 'list' | 'semester' | 'nice_import' | 'integrations' | 'google_sync' | 'school_meals' | 'school_schedule' | 'academic_data' | 'archive_notes' | 'archive_agenda' | 'tags' | 'trash' | 'template_center' | 'instructor_audit' | 'tidy_stats' | 'shookshok_stats'
 
 function normalizeViewMode(mode: unknown): ViewMode {
   if (mode === 'link_lounge' || mode === 'anniversary' || mode === 'insights') return 'home'

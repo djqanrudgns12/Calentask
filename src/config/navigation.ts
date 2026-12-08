@@ -18,6 +18,7 @@ export interface NavItemSpec {
     | 'import'
     | 'insights'
     | 'templates'
+    | 'instructorAudit'
     | 'tags'
     | 'sync'
     | 'tidy'
@@ -77,6 +78,7 @@ export const SEQUOIA_NAV_GROUPS: readonly NavGroupSpec[] = [
     label: '기록 · 관리',
     items: [
       { id: 'template_center', group: 'records', label: '루틴 템플릿', iconKey: 'templates', archetype: 'bento' },
+      { id: 'instructor_audit', group: 'records', label: '강사 복무 관리', iconKey: 'instructorAudit', archetype: 'bento' },
       { id: 'tags', group: 'records', label: '카테고리', iconKey: 'tags', archetype: 'bento' },
     ],
   },

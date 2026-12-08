@@ -3,11 +3,12 @@
 import Image from 'next/image'
 import { cn } from '@/lib/utils'
 
-export type SpotName = 'empty-calendar' | 'import-tray'
+export type SpotName = 'empty-calendar' | 'import-tray' | 'audit-clear'
 
 const SPOT_SRC: Record<SpotName, string> = {
   'empty-calendar': '/assets/spots/spot-empty-calendar.webp',
   'import-tray': '/assets/spots/spot-import-tray.webp',
+  'audit-clear': '/assets/spots/spot-audit-clear.svg',
 }
 
 interface SpotIllustrationProps {

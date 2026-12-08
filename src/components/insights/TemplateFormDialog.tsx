@@ -79,6 +79,7 @@ interface TemplateFormDialogProps {
   editingTemplate?: ActivityTemplate | null
   mode?: 'manage' | 'quick-add'
   onQuickAddSuccess?: () => void
+  defaultCustomUnitEnabled?: boolean
 }
 
 function getRoundedNow() {
@@ -93,6 +94,7 @@ interface TemplateFormDialogInnerProps {
   editingTemplate?: ActivityTemplate | null
   mode: 'manage' | 'quick-add'
   onQuickAddSuccess?: () => void
+  defaultCustomUnitEnabled?: boolean
 }
 
 function TemplateFormDialogInner({
@@ -100,6 +102,7 @@ function TemplateFormDialogInner({
   editingTemplate,
   mode,
   onQuickAddSuccess,
+  defaultCustomUnitEnabled = false,
 }: TemplateFormDialogInnerProps) {
   const { dialogRef, scrollRef, handleFocusScroll } = useKeyboardAwareDialog(true)
 
@@ -121,7 +124,7 @@ function TemplateFormDialogInner({
     () => editingTemplate?.default_start_time ?? '',
   )
   const [customUnitEnabled, setCustomUnitEnabled] = useState(
-    () => editingTemplate?.custom_unit_enabled ?? false,
+    () => editingTemplate?.custom_unit_enabled ?? defaultCustomUnitEnabled,
   )
   const [customUnitMinutes, setCustomUnitMinutes] = useState(
     () => editingTemplate?.custom_unit_minutes ?? 60,
@@ -731,6 +734,7 @@ export function TemplateFormDialog({
   editingTemplate,
   mode = 'manage',
   onQuickAddSuccess,
+  defaultCustomUnitEnabled = false,
 }: TemplateFormDialogProps) {
   if (!isOpen) return null
 
@@ -741,6 +745,7 @@ export function TemplateFormDialog({
       editingTemplate={editingTemplate}
       mode={mode}
       onQuickAddSuccess={onQuickAddSuccess}
+      defaultCustomUnitEnabled={defaultCustomUnitEnabled}
     />
   )
 }
