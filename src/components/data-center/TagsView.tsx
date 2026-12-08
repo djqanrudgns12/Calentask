@@ -8,7 +8,6 @@ import { useDeleteCategory } from '@/hooks/useCalendarQueries'
 import { useCalendarStore } from '@/store/useCalendarStore'
 import { DEFAULT_CATEGORY_HEX, SEQUOIA_CATEGORY_SWATCHES } from '@/config/palette'
 import { getCategoryTintVars, normalizeCategoryColor } from '@/lib/colorTokens'
-import { SYS_ANNIVERSARY_CATEGORY } from '@/lib/systemCategories'
 import { cn } from '@/lib/utils'
 import {
   ConfirmAlertDialog,
@@ -225,7 +224,6 @@ export function TagsView() {
                           ? Math.round((usageCount / totalUsage) * 100)
                           : 0
                       const isSelected = selectedCategoryId === cat.id
-                      const isSystemCategory = cat.id === SYS_ANNIVERSARY_CATEGORY.id
                       const safeHex = normalizeCategoryColor(cat.hex_color)
                       const tintVars = getCategoryTintVars(safeHex)
 
@@ -263,38 +261,36 @@ export function TagsView() {
                               </Badge>
                             </div>
 
-                            {!isSystemCategory && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  aria-label={`${cat.name} 수정`}
-                                  title="수정"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    openEditCategory(cat)
-                                  }}
-                                >
-                                  <UiIcon name="edit" size={13} />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  aria-label={`${cat.name} 삭제`}
-                                  title="삭제"
-                                  disabled={deleteCategory.isPending}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setDeleteTarget({ id: cat.id, name: cat.name })
-                                  }}
-                                  className="hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)]"
-                                >
-                                  <UiIcon name="trash" size={13} />
-                                </Button>
-                              </div>
-                            )}
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`${cat.name} 수정`}
+                                title="수정"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openEditCategory(cat)
+                                }}
+                              >
+                                <UiIcon name="edit" size={13} />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`${cat.name} 삭제`}
+                                title="삭제"
+                                disabled={deleteCategory.isPending}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setDeleteTarget({ id: cat.id, name: cat.name })
+                                }}
+                                className="hover:text-[var(--ct-danger)] hover:bg-[var(--ct-danger-soft)]"
+                              >
+                                <UiIcon name="trash" size={13} />
+                              </Button>
+                            </div>
                           </div>
 
                           <div className="flex items-center gap-2">
@@ -329,7 +325,7 @@ export function TagsView() {
             usageCount={selectedCategory ? getUsageCount(selectedCategory.id) : 0}
             activities={selectedActivities}
             onEdit={
-              selectedCategory && selectedCategory.id !== SYS_ANNIVERSARY_CATEGORY.id
+              selectedCategory
                 ? (cat) => openEditCategory(cat)
                 : undefined
             }

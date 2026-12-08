@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Activity, Category } from '@/app/actions/calendar'
 import { buildCategoryOverviewSnapshot, getKstMonthBounds } from '@/lib/categoryOverview'
-import { SYS_ANNIVERSARY_CATEGORY } from '@/lib/systemCategories'
 import { shouldOpenMobileInspectorSheet } from '@/components/system/InspectorSplit'
 
 const workCategory: Category = {
@@ -125,20 +124,11 @@ test('반복 일정은 전체 카테고리 지표에서 마스터 1건으로 집
       },
     ],
     academicEvents: [academicEvent],
-    anniversaries: [
-      {
-        id: 'ann-1',
-        user_id: 'user-1',
-        title: '개교기념일',
-        base_date: '2026-05-15',
-        is_lunar: false,
-      },
-    ],
     now,
   })
 
-  // 전체 items: 삭제/자식 제외한 topLevel(3) + academic(1) + anniversary(1) = 5건
-  assert.equal(snapshot.items.length, 5)
+  // 전체 items: 삭제/자식 제외한 topLevel(3) + academic(1) = 4건
+  assert.equal(snapshot.items.length, 4)
   assert.equal(
     snapshot.items.filter((i) => i.categories.some((c) => c.id === workCategory.id)).length,
     1,
@@ -147,11 +137,6 @@ test('반복 일정은 전체 카테고리 지표에서 마스터 1건으로 집
     snapshot.items.filter((i) => i.categories.some((c) => c.id === tripCategory.id)).length,
     2,
   )
-  const annItems = snapshot.items.filter((i) =>
-    i.categories.some((c) => c.id === SYS_ANNIVERSARY_CATEGORY.id),
-  )
-  assert.equal(annItems.length, 1)
-  assert.equal(annItems[0].id, 'anniversary:ann-1')
 
   // 이번 달 활성 일정: 주간 반복(3) + kstDecStart(1, 미분류) + academicEvent(1, 분류) = 5건
   assert.deepEqual(snapshot.thisMonth, {

@@ -4,7 +4,6 @@ import { requireUserId } from '@/lib/supabase/auth'
 import { expandActivities, type ActivityExdateRow } from '@/lib/expandActivities'
 import { getCalendarMonthRange, sortCalendarEventSummaries } from '@/lib/calendarMonth'
 import { getSpecialDaysForYear } from '@/lib/specialDays.server'
-import { calculateOverlays, type Anniversary } from '@/utils/anniversaryCalculator'
 import { updateActivity, updateRecurringActivity, type Activity, type Category } from '@/app/actions/calendar'
 import { updateAgendaTask } from '@/app/actions/agenda'
 import { isMissingRelationError, isSyncV2Enabled } from '@/lib/sync/flags'
@@ -214,12 +213,6 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
     .lte('event_date', range.endDate)
     .not('academic_sources.category_id', 'is', null)
 
-  const anniversaryQuery = supabase
-    .from('anniversaries')
-    .select('id, user_id, preset_type, title, base_date, is_lunar, calculation_rule')
-    .eq('user_id', userId)
-    .is('deleted_at', null)
-
   const years = Array.from(new Set([Number(range.startDate.slice(0, 4)), Number(range.endDate.slice(0, 4))]))
   const [
     initialOverlap,
@@ -230,7 +223,6 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
     readOnlyLinksRes,
     agenda,
     academic,
-    anniversaries,
     specialDaysByYear,
   ] = await Promise.all([
     overlapQuery,
@@ -241,7 +233,6 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
     readOnlyLinksQuery,
     agendaQuery,
     academicQuery,
-    anniversaryQuery,
     Promise.all(years.map(getSpecialDaysForYear)),
   ])
 
@@ -261,7 +252,7 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
     ])
   }
 
-  const databaseErrors = [overlap.error, masters.error, occurrenceExceptions.error, movedExceptions.error, agenda.error, academic.error, anniversaries.error].filter(Boolean)
+  const databaseErrors = [overlap.error, masters.error, occurrenceExceptions.error, movedExceptions.error, agenda.error, academic.error].filter(Boolean)
   if (databaseErrors.length) throw new Error(databaseErrors[0]?.message ?? '월간 캘린더를 불러오지 못했습니다.')
 
   const readOnlyIds = new Set<string>()
@@ -390,31 +381,8 @@ export async function getCalendarMonthSnapshot(monthKey: CalendarMonthKey): Prom
     }
   })
 
-  const rangeStart = new Date(`${range.startDate}T00:00:00`)
-  const rangeEnd = new Date(`${range.endDate}T23:59:59`)
-  const anniversaryEvents: CalendarEventSummary[] = (anniversaries.data as Anniversary[] ?? []).flatMap(anniversary =>
-    calculateOverlays(anniversary, rangeStart, rangeEnd).map(overlay => {
-      const start = dateKeyInSeoul(overlay.start_time)
-      return {
-        instanceId: `anniversary:${overlay.id}`,
-        entityId: anniversary.id,
-        source: 'anniversary' as const,
-        title: overlay.title,
-        start,
-        end: addDateKeyDays(start, 1),
-        allDay: true,
-        color: overlay.hex_color,
-        categories: overlay.categories.map(category => ({ ...category, hexColor: category.hex_color })),
-        editable: false,
-        recurrenceRule: null,
-        parentActivityId: null,
-        originalStartTime: null,
-      }
-    }),
-  )
-
   const specialDays = Object.assign({}, ...specialDaysByYear)
-  const events = sortCalendarEventSummaries([...activities, ...agendaEvents, ...academicEvents, ...anniversaryEvents])
+  const events = sortCalendarEventSummaries([...activities, ...agendaEvents, ...academicEvents])
 
   return { monthKey, range, events, specialDays }
 }

@@ -8,7 +8,6 @@ import type { Activity } from '@/app/actions/calendar'
  */
 export function filterAndSortHomeEvents(
   activities: Activity[] | undefined,
-  anniversaries: unknown[] | undefined,
   agendaEvents: Activity[],
   rangeStartIso: string,
   rangeEndIso: string,
@@ -21,7 +20,6 @@ export function filterAndSortHomeEvents(
 
   const combined = [
     ...(activities || []),
-    ...((anniversaries || []) as Activity[]),
     ...agendaEvents,
   ]
 

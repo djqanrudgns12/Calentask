@@ -287,22 +287,20 @@ export function CategoryPopoverContent() {
                 </div>
 
                 <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 transition-opacity shrink-0">
-                  {cat.id !== 'sys-anniversary' && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        openEditCategory(cat)
-                      }}
-                      className="text-[var(--ct-text-muted)] hover:text-[var(--ct-accent)]"
-                      title="수정"
-                      aria-label={`${cat.name} 수정`}
-                    >
-                      <UiIcon name="edit" size={12.5} />
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openEditCategory(cat)
+                    }}
+                    className="text-[var(--ct-text-muted)] hover:text-[var(--ct-accent)]"
+                    title="수정"
+                    aria-label={`${cat.name} 수정`}
+                  >
+                    <UiIcon name="edit" size={12.5} />
+                  </Button>
                   {!cat.is_default && (
                     <Button
                       type="button"

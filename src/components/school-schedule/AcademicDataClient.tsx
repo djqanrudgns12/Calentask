@@ -16,7 +16,6 @@ import {
   useDeleteAcademicSource,
   useRegisterAcademicSource,
 } from '@/hooks/useCalendarQueries'
-import { useCalendarStore } from '@/store/useCalendarStore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -48,7 +47,6 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function AcademicDataClient() {
-  const setViewMode = useCalendarStore((s) => s.setViewMode)
   const [tab, setTab] = useState<InnerTab>('sources')
 
   const currentYear = new Date().getFullYear()
@@ -191,18 +189,6 @@ export function AcademicDataClient() {
             <Badge variant="neutral" className="ct-tnum whitespace-nowrap shrink-0">
               소스 {sources.length}개
             </Badge>
-          }
-          actions={
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => setViewMode('school_schedule')}
-              className="whitespace-nowrap shrink-0"
-            >
-              <UiIcon name="school" size={12.5} />
-              학사일정 보기
-            </Button>
           }
         />
 

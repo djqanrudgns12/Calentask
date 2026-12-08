@@ -66,7 +66,6 @@ const CALENDAR_PLUGINS = [dayGridPlugin, interactionPlugin]
 const SOURCE_LABELS = {
   activity: '일정',
   agenda: '아젠다',
-  anniversary: '기념일',
   academic: '학사일정',
 } as const
 

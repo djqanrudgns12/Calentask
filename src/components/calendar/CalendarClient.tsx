@@ -44,11 +44,9 @@ const MonthlyView = dynamic(() => import('@/components/calendar/MonthlyView').th
 const LegacyCalendarViews = dynamic(() => import('@/components/calendar/LegacyCalendarViews').then(module => module.LegacyCalendarViews), { ssr: false, loading: viewLoading })
 const TagsView = dynamic(() => import('@/components/data-center/TagsView').then(module => module.TagsView), { ssr: false, loading: viewLoading })
 const TrashView = dynamic(() => import('@/components/data-center/TrashView').then(module => module.TrashView), { ssr: false, loading: viewLoading })
-const AnniversarySettingsView = dynamic(() => import('@/components/anniversary/AnniversarySettingsView').then(module => module.AnniversarySettingsView), { ssr: false, loading: viewLoading })
 const GoogleSyncTab = dynamic(() => import('@/components/calendar/GoogleSyncTab').then(module => module.GoogleSyncTab), { ssr: false, loading: viewLoading })
 const TidyStatsDashboard = dynamic(() => import('@/components/tidy-stats/TidyStatsDashboard'), { ssr: false, loading: viewLoading })
 const ShookshokStatsDashboard = dynamic(() => import('@/components/shookshok-stats/ShookshokStatsDashboard'), { ssr: false, loading: viewLoading })
-const InsightsClient = dynamic(() => import('@/app/insights/InsightsClient'), { ssr: false, loading: viewLoading })
 const ArchiveNotesView = dynamic(() => import('@/components/archive/ArchiveNotesView').then(module => module.ArchiveNotesView), { ssr: false, loading: viewLoading })
 const ArchiveAgendaView = dynamic(() => import('@/components/archive/ArchiveAgendaView').then(module => module.ArchiveAgendaView), { ssr: false, loading: viewLoading })
 const HomeDashboard = dynamic(() => import('@/components/home/HomeDashboard').then(module => module.HomeDashboard), { ssr: false, loading: viewLoading })
@@ -62,9 +60,7 @@ const DeleteConfirmDialog = dynamic(() => import('@/components/calendar/DeleteCo
 const EditCategoryDialog = dynamic(() => import('@/components/calendar/EditCategoryDialog').then(module => module.EditCategoryDialog), { ssr: false })
 const SettingsModal = dynamic(() => import('@/components/profile/SettingsModal').then(module => module.SettingsModal), { ssr: false })
 const ClearAllDataDialog = dynamic(() => import('@/components/profile/ClearAllDataDialog').then(module => module.ClearAllDataDialog), { ssr: false })
-const AnniversaryConfetti = dynamic(() => import('@/components/anniversary/AnniversaryConfetti').then(module => module.AnniversaryConfetti), { ssr: false })
 const AddAgendaTaskDialog = dynamic(() => import('@/components/archive/AddAgendaTaskDialog').then(module => module.AddAgendaTaskDialog), { ssr: false })
-const UpcomingAnniversaryWidget = dynamic(() => import('@/components/anniversary/UpcomingAnniversaryWidget').then(module => module.UpcomingAnniversaryWidget), { ssr: false })
 const SyncProgressModal = dynamic(() => import('@/components/calendar/SyncProgressModal').then(module => module.SyncProgressModal), { ssr: false })
 const SyncStatusPill = dynamic(() => import('@/components/calendar/SyncProgressModal').then(module => module.SyncStatusPill), { ssr: false })
 const TemplateCenterTab = dynamic(() => import('@/components/insights/TemplateCenterTab'), { ssr: false, loading: viewLoading })
@@ -76,9 +72,9 @@ const CALENDAR_VIEWS = ['monthly', 'weekly', 'list', 'semester'] as const
 type CalendarViewMode = (typeof CALENDAR_VIEWS)[number]
 type MajorView = ViewMode | 'CALENDAR_GROUP'
 const MAJOR_VIEWS: readonly MajorView[] = [
-  'home', 'school_meals', 'CALENDAR_GROUP', 'school_schedule', 'academic_data',
-  'archive_agenda', 'anniversary', 'integrations', 'archive_notes',
-  'insights', 'template_center', 'tidy_stats', 'shookshok_stats', 'nice_import', 'tags', 'trash',
+  'home', 'school_meals', 'CALENDAR_GROUP', 'school_schedule',
+  'archive_agenda', 'integrations', 'archive_notes',
+  'template_center', 'tidy_stats', 'shookshok_stats', 'nice_import', 'tags', 'trash',
 ]
 
 function IntegrationQuerySync() {
@@ -216,8 +212,12 @@ export function CalendarClient({
     }
   }, [canViewShookshokStats, canViewTidyStats, ensureNavGroupExpanded, setViewMode, viewMode]);
 
-  // 현재 viewMode가 CALENDAR_VIEWS에 속하면 'CALENDAR_GROUP'으로 취급
-  const currentMajorView: MajorView = isCalendarViewMode(viewMode) ? 'CALENDAR_GROUP' : viewMode
+  // 현재 viewMode가 CALENDAR_VIEWS에 속하면 'CALENDAR_GROUP', 학사 시트는 'school_schedule'로 취급
+  const currentMajorView: MajorView = isCalendarViewMode(viewMode)
+    ? 'CALENDAR_GROUP'
+    : viewMode === 'academic_data'
+      ? 'school_schedule'
+      : viewMode
 
   const slideDirection = 'left'
   // 동일한 그룹 내에서의 이동(예: monthly -> weekly 사이드바 클릭 등)일 경우 애니메이션 방향 계산 보완
@@ -352,9 +352,6 @@ export function CalendarClient({
         // 카테고리
         .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () =>
           debounce('categories', () => invalidate([['categories'], ['activities'], ['calendar-month']])))
-        // 기념일
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'anniversaries' }, () =>
-          debounce('anniversaries', () => invalidate([['anniversaries'], ['anniversaries_list'], ['calendar-month']])))
         // Agenda 할일 (Zustand 스토어)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'agenda_tasks' }, () =>
           debounce('agenda', () => {
@@ -618,9 +615,7 @@ export function CalendarClient({
                           ? tidyStatsWarm.handlers
                           : item.id === 'shookshok_stats'
                             ? shookshokStatsWarm.handlers
-                            : item.id === 'monthly' ||
-                                item.id === 'insights' ||
-                                item.id === 'template_center'
+                            : item.id === 'monthly' || item.id === 'template_center'
                               ? {
                                   onMouseEnter: () => warmView(item.id),
                                   onFocus: () => warmView(item.id),
@@ -696,10 +691,8 @@ export function CalendarClient({
           })}
         </nav>
 
-        {/* 하단 푸터: 슬림 기념일 위젯 + 설정/초기화/로그아웃 + 사용자·버전 */}
+        {/* 하단 푸터: 설정/초기화/로그아웃 + 사용자·버전 */}
         <div className="shrink-0 border-t border-[var(--ct-border-hairline)] p-3 flex flex-col gap-2.5">
-          <UpcomingAnniversaryWidget compact />
-
           <div className="flex items-center gap-1">
             <Button
               type="button"
@@ -830,13 +823,7 @@ export function CalendarClient({
                   <p className="p-6 text-[var(--ct-text-muted)]">이 계정에는 슉쇽 통계 열람 권한이 없습니다.</p>
                 ))}
               {viewMode === 'nice_import' && <NiceImportView />}
-              {viewMode === 'anniversary' && <AnniversarySettingsView />}
               {(viewMode === 'integrations' || viewMode === 'google_sync') && <GoogleSyncTab />}
-              {viewMode === 'insights' && (
-                <div className="min-h-full overflow-x-hidden">
-                  <InsightsClient />
-                </div>
-              )}
               {viewMode === 'school_meals' && (
                 <div className="min-h-full overflow-x-hidden">
                   <SchoolMealsClient />
@@ -944,9 +931,6 @@ export function CalendarClient({
       
       {/* Edit Category Dialog */}
       {editingCategory && <EditCategoryDialog />}
-      
-      {/* Confetti Animation wrapper */}
-      <AnniversaryConfetti />
 
       {/* 동기화 진행 표시 — 앱 셸에 상주하므로 어떤 화면으로 이동해도 유지된다. */}
       {isSyncPanelOpen && (syncJob || Object.keys(jobsByConnection).length > 0) && <SyncProgressModal />}

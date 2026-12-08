@@ -8,7 +8,6 @@ export function dependentQueryRoots(root: unknown): readonly string[] {
     case 'activities': return [...ACTIVITY_DEPENDENTS, 'calendar-month', 'pendingActivities']
     case 'calendar-month': return ACTIVITY_DEPENDENTS
     case 'categories': return [...ACTIVITY_DEPENDENTS, 'activityTemplates']
-    case 'anniversaries': return ['categoryOverview']
     case 'activityTemplates': return ['overviewDashboard', 'templatesSummary', 'templateFullAnalytics']
     case 'templateLinkedActivities': return ['overviewDashboard', 'templatesSummary', 'templateFullAnalytics']
     case 'templatesSummary': return ['overviewDashboard', 'templateFullAnalytics']

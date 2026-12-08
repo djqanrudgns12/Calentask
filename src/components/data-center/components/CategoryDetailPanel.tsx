@@ -33,9 +33,6 @@ function getActivityTypeBadge(activity: Activity): {
   label: string
   variant: 'neutral' | 'warning' | 'accent'
 } {
-  if (activity.id.startsWith('anniversary:') || activity.calendar_source === 'anniversary') {
-    return { label: '기념일', variant: 'neutral' }
-  }
   if (activity.type === 'TASK') {
     return { label: '할 일', variant: 'warning' }
   }

@@ -27,7 +27,6 @@ const TYPE_CONFIG: Record<
   calendar: { label: '캘린더', icon: 'calendar', badgeVariant: 'accent' },
   agenda: { label: '아젠다', icon: 'checkCircle', badgeVariant: 'success' },
   archive: { label: '아카이브', icon: 'fileText', badgeVariant: 'neutral' },
-  anniversary: { label: '기념일', icon: 'anniversary', badgeVariant: 'warning' },
 }
 
 const ARCHIVE_BOARD_LABEL: Record<string, string> = {

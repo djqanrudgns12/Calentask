@@ -27,7 +27,6 @@ import {
   Globe,
   GraduationCap,
   GripVertical,
-  Heart,
   HelpCircle,
   Home,
   KeyRound,
@@ -77,7 +76,6 @@ export type NavMonoIconKey =
   | 'import'
   | 'insights'
   | 'templates'
-  | 'anniversary'
   | 'tags'
   | 'sync'
   | 'tidy'
@@ -97,7 +95,6 @@ export const UI_GLYPH_MAP: Record<string, LucideIcon> = {
   import: Download,
   insights: BarChart3,
   templates: LayoutGrid,
-  anniversary: Heart,
   tags: Tag,
   sync: RefreshCw,
   tidy: CheckSquare,

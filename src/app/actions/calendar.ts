@@ -154,7 +154,7 @@ export type Activity = {
   original_start_time: string | null
   master_start_time?: string | null
   google_event_id?: string | null
-  calendar_source?: 'activity' | 'agenda' | 'anniversary' | 'academic'
+  calendar_source?: 'activity' | 'agenda' | 'academic'
   calendar_entity_id?: string
   calendar_is_summary?: boolean
   calendar_detail_error?: boolean

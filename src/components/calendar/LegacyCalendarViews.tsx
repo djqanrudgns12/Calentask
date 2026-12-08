@@ -6,7 +6,6 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Activity } from '@/app/actions/calendar'
 import { DEFAULT_CATEGORY_HEX } from '@/config/palette'
 import { useActivities } from '@/hooks/useCalendarQueries'
-import { useAnniversaryOverlay } from '@/hooks/useAnniversaryOverlay'
 import { useAgendaStore } from '@/store/useAgendaStore'
 import { useCalendarStore, type ViewMode } from '@/store/useCalendarStore'
 import { DaySummarySheet } from '@/components/calendar/DaySummarySheet'
@@ -59,7 +58,6 @@ export const LegacyCalendarViews = React.memo(function LegacyCalendarViews({
   }, [currentMonth, currentYear, semesterTerm, semesterYear, viewMode, weekStartsOn])
 
   const { data: activities } = useActivities(startDateStr, endDateStr)
-  const { data: anniversaries } = useAnniversaryOverlay(startDateStr, endDateStr)
 
   useEffect(() => {
     if (!isInitialized) void fetchTasks()
@@ -87,14 +85,13 @@ export const LegacyCalendarViews = React.memo(function LegacyCalendarViews({
   const events = useMemo(() => {
     const merged = [
       ...(activities ?? []),
-      ...((anniversaries ?? []) as unknown as Activity[]),
       ...agendaEvents,
     ]
     if (activeCategorySet.size === 0) return merged
     return merged.filter(event => event.categories?.some(category => (
       activeCategorySet.has(category.id) || category.id === 'agenda-category'
     )))
-  }, [activities, activeCategorySet, agendaEvents, anniversaries])
+  }, [activities, activeCategorySet, agendaEvents])
 
   return (
     <>

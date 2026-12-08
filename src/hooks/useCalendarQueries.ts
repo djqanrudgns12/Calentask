@@ -13,18 +13,12 @@ import {
 } from '@/lib/calendarQueries'
 import { loadViewData } from '@/lib/loadViewData'
 import { parseMasterActivityId } from '@/lib/sync/rrule'
-import { SYS_ANNIVERSARY_CATEGORY } from '@/lib/systemCategories'
 import type { CalendarMonthSnapshot } from '@/types/calendarMonth'
-
-export { SYS_ANNIVERSARY_CATEGORY }
 
 export function useCategories() {
   return useQuery({
     queryKey: ['categories'],
-    queryFn: async () => {
-      const data = await fetchCategoriesDirect()
-      return [...data, SYS_ANNIVERSARY_CATEGORY]
-    },
+    queryFn: () => fetchCategoriesDirect(),
     // 참조 데이터: realtime 구독·mutation invalidation이 갱신을 보장
     staleTime: 1000 * 60 * 5,
   })

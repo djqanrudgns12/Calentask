@@ -139,8 +139,7 @@ test('filterAndSortHomeEvents는 자정 종료 미이월, 0분 마감 경계, �
   const agenda = makeActivity('agenda-morning', '2026-12-02T09:00:00.000Z', '2026-12-02T10:00:00.000Z')
 
   const result = filterAndSortHomeEvents(
-    [afternoon, yesterdayAllDay, invalid, zeroMinAtStart, zeroMinBefore, futureOut],
-    [spanning],
+    [afternoon, yesterdayAllDay, invalid, zeroMinAtStart, zeroMinBefore, futureOut, spanning],
     [agenda],
     rangeStart,
     rangeEnd,
@@ -150,7 +149,7 @@ test('filterAndSortHomeEvents는 자정 종료 미이월, 0분 마감 경계, �
     result.map((e) => e.id),
     ['spanning', 'zero-start', 'agenda-morning', 'afternoon'],
   )
-  assert.deepEqual(filterAndSortHomeEvents([], [], [], 'invalid', rangeEnd), [])
+  assert.deepEqual(filterAndSortHomeEvents([], [], 'invalid', rangeEnd), [])
 })
 
 test('createHoverTooltipStore는 show, hideIf, clear 및 동일 참조 알림 억제를 정확히 처리한다', () => {

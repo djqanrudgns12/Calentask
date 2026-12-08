@@ -1,6 +1,6 @@
 export type CalendarMonthKey = `${number}-${string}`
 
-export type CalendarEventSource = 'activity' | 'agenda' | 'anniversary' | 'academic'
+export type CalendarEventSource = 'activity' | 'agenda' | 'academic'
 
 export type CalendarCategorySummary = {
   id: string

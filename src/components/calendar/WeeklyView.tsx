@@ -24,7 +24,6 @@ interface DraggableTimeBlockProps extends React.HTMLAttributes<HTMLDivElement> {
 function DraggableTimeBlock({ event, children, style, className, ...props }: DraggableTimeBlockProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: event.id,
-    disabled: (event.type as string) === 'ANNIVERSARY_OVERLAY',
   })
 
   return (

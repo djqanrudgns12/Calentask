@@ -4,7 +4,6 @@ import type { Activity, Category } from '@/app/actions/calendar'
 import {
   buildCategoryOverviewSnapshot,
   getKstMonthBounds,
-  type CategoryOverviewAnniversaryRow,
   type CategoryOverviewSnapshot,
 } from '@/lib/categoryOverview'
 import type { ActivityExdateRow } from '@/lib/expandActivities'
@@ -130,26 +129,7 @@ export async function getCategoryOverview(): Promise<CategoryOverviewSnapshot> {
     }
   }
 
-  const loadAnniversaries = async (): Promise<CategoryOverviewAnniversaryRow[]> => {
-    try {
-      return await readAllQueryRows<CategoryOverviewAnniversaryRow>((from, to) =>
-        supabase
-          .from('anniversaries')
-          .select('id, user_id, title, base_date, is_lunar')
-          .eq('user_id', userId)
-          .is('deleted_at', null)
-          .order('id')
-          .range(from, to),
-      )
-    } catch (error) {
-      if (error instanceof Error && isMissingRelationError({ message: error.message })) {
-        return []
-      }
-      throw error
-    }
-  }
-
-  const [activitySets, exdateResult, academicRows, anniversaryRows] = await Promise.all([
+  const [activitySets, exdateResult, academicRows] = await Promise.all([
     loadActivitiesWithSelect(ACTIVITY_SELECT).catch((error) => {
       if (error instanceof Error && isMissingRelationError({ message: error.message })) {
         return loadActivitiesWithSelect(ACTIVITY_LEGACY_SELECT)
@@ -158,7 +138,6 @@ export async function getCategoryOverview(): Promise<CategoryOverviewSnapshot> {
     }),
     loadExdates(),
     loadAcademic(),
-    loadAnniversaries(),
   ])
 
   const topLevelActivities = activitySets.topRows.map(flattenActivityRow)
@@ -270,6 +249,5 @@ export async function getCategoryOverview(): Promise<CategoryOverviewSnapshot> {
     monthActivities: [...monthTopLevel, ...childActivities],
     monthExdates,
     academicEvents,
-    anniversaries: anniversaryRows,
   })
 }

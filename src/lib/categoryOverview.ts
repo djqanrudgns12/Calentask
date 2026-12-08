@@ -1,6 +1,5 @@
 import type { Activity } from '@/app/actions/calendar'
 import { expandActivities, type ActivityExdateRow } from '@/lib/expandActivities'
-import { SYS_ANNIVERSARY_CATEGORY } from '@/lib/systemCategories'
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -15,14 +14,6 @@ export interface CategoryOverviewMonthStats {
 export interface CategoryOverviewSnapshot {
   items: Activity[]
   thisMonth: CategoryOverviewMonthStats
-}
-
-export interface CategoryOverviewAnniversaryRow {
-  id: string
-  user_id: string
-  title: string
-  base_date: string
-  is_lunar: boolean
 }
 
 export interface KstMonthBounds {
@@ -82,7 +73,6 @@ export interface BuildCategoryOverviewParams {
   monthActivities: Activity[]
   monthExdates?: ActivityExdateRow[]
   academicEvents?: Activity[]
-  anniversaries?: CategoryOverviewAnniversaryRow[]
   now?: Date
 }
 
@@ -91,40 +81,15 @@ export function buildCategoryOverviewSnapshot({
   monthActivities,
   monthExdates = [],
   academicEvents = [],
-  anniversaries = [],
   now = new Date(),
 }: BuildCategoryOverviewParams): CategoryOverviewSnapshot {
   const topLevelActivities = activities.filter(
     (act) => !act.deleted_at && !act.parent_activity_id,
   )
 
-  const mappedAnniversaries: Activity[] = anniversaries.map((row) => ({
-    id: `anniversary:${row.id}`,
-    user_id: row.user_id,
-    title: row.title,
-    start_time: `${row.base_date}T00:00:00+09:00`,
-    end_time: `${row.base_date}T23:59:59+09:00`,
-    is_all_day: true,
-    memo: row.is_lunar ? '음력 기념일' : null,
-    type: 'EVENT',
-    hex_color: SYS_ANNIVERSARY_CATEGORY.hex_color,
-    template_id: null,
-    deleted_at: null,
-    categories: [SYS_ANNIVERSARY_CATEGORY],
-    attachments: [],
-    reminders: null,
-    recurrence_rule: null,
-    parent_activity_id: null,
-    original_start_time: null,
-    calendar_source: 'anniversary',
-    calendar_entity_id: row.id,
-    isReadOnly: true,
-  }))
-
   const items: Activity[] = [
     ...topLevelActivities,
     ...academicEvents,
-    ...mappedAnniversaries,
   ]
 
   const bounds = getKstMonthBounds(now)

@@ -27,7 +27,6 @@ import {
 } from '@/hooks/useCalendarQueries'
 import { useAgendaStore } from '@/store/useAgendaStore'
 import { useCalendarStore } from '@/store/useCalendarStore'
-import { useAnniversaryOverlay } from '@/hooks/useAnniversaryOverlay'
 import type { Activity } from '@/app/actions/calendar'
 import { PageShell, MetricCard, UiIcon } from '@/components/system'
 import { ScheduleTimeline } from './ScheduleTimeline'
@@ -169,14 +168,8 @@ export function HomeDashboard() {
   }, [selectedRange, weekStartsOn, todayKey])
 
   const { data: activitiesData } = useActivities(dateStart, dateEnd)
-  const { data: anniversaryEvents } = useAnniversaryOverlay(dateStart, dateEnd)
 
   const { data: todayActivitiesSeparate } = useActivities(
-    todayStart,
-    todayEnd,
-    selectedRange !== 'today',
-  )
-  const { data: todayAnniversariesSeparate } = useAnniversaryOverlay(
     todayStart,
     todayEnd,
     selectedRange !== 'today',
@@ -230,19 +223,17 @@ export function HomeDashboard() {
     () =>
       filterAndSortHomeEvents(
         activitiesData,
-        anniversaryEvents,
         agendaEvents,
         dateStart,
         dateEnd,
       ),
-    [activitiesData, anniversaryEvents, agendaEvents, dateStart, dateEnd],
+    [activitiesData, agendaEvents, dateStart, dateEnd],
   )
 
   const todayEvents = useMemo(() => {
     if (selectedRange === 'today') return timelineEvents
     return filterAndSortHomeEvents(
       todayActivitiesSeparate,
-      todayAnniversariesSeparate,
       agendaEvents,
       todayStart,
       todayEnd,
@@ -251,7 +242,6 @@ export function HomeDashboard() {
     selectedRange,
     timelineEvents,
     todayActivitiesSeparate,
-    todayAnniversariesSeparate,
     agendaEvents,
     todayStart,
     todayEnd,

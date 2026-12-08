@@ -19,7 +19,7 @@ async function getBrowserAuthedUserId(supabase: ReturnType<typeof createClient>)
 
 // ─── 통합 휴지통 항목 타입 ───
 
-export type TrashItemType = 'calendar' | 'agenda' | 'archive' | 'anniversary'
+export type TrashItemType = 'calendar' | 'agenda' | 'archive'
 
 export interface TrashItem {
   id: string
@@ -77,27 +77,6 @@ function useDeletedArchiveTabs() {
   })
 }
 
-function useDeletedAnniversaries() {
-  const supabase = createClient()
-  return useQuery({
-    queryKey: ['deleted_anniversaries'],
-    queryFn: async () => {
-      const userId = await getBrowserAuthedUserId(supabase)
-      if (!userId) return []
-
-      const { data, error } = await supabase
-        .from('anniversaries')
-        .select('*')
-        .eq('user_id', userId)
-        .not('deleted_at', 'is', null)
-        .order('deleted_at', { ascending: false })
-
-      if (error) return []
-      return data || []
-    }
-  })
-}
-
 // ─── 통합 데이터 허브 훅 ───
 
 export function useDataHub() {
@@ -108,9 +87,8 @@ export function useDataHub() {
   const { data: deletedActivities = [], isLoading: isLoadingActivities } = useDeletedActivities()
   const { data: deletedAgendaTasks = [], isLoading: isLoadingAgenda } = useDeletedAgendaTasks()
   const { data: deletedArchiveTabs = [], isLoading: isLoadingArchive } = useDeletedArchiveTabs()
-  const { data: deletedAnniversaries = [], isLoading: isLoadingAnniversaries } = useDeletedAnniversaries()
   
-  const isLoading = isLoadingActivities || isLoadingAgenda || isLoadingArchive || isLoadingAnniversaries
+  const isLoading = isLoadingActivities || isLoadingAgenda || isLoadingArchive
 
   // 통합 휴지통 아이템 목록 생성
   const trashItems: TrashItem[] = [
@@ -140,15 +118,6 @@ export function useDataHub() {
       deletedAt: tab.deleted_at!,
       meta: { boardType: tab.board_type },
       originalData: tab,
-    })),
-    ...deletedAnniversaries.map((ann: any) => ({
-      id: ann.id,
-      type: 'anniversary' as TrashItemType,
-      title: ann.title,
-      subtitle: `${ann.is_lunar ? '음력 ' : ''}${ann.base_date}`,
-      deletedAt: ann.deleted_at!,
-      meta: { presetType: ann.preset_type },
-      originalData: ann,
     })),
   ].sort((a, b) => new Date(b.deletedAt).getTime() - new Date(a.deletedAt).getTime())
 
@@ -185,34 +154,6 @@ export function useDataHub() {
     }
   })
 
-  const restoreAnniversaryMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('anniversaries')
-        .update({ deleted_at: null })
-        .eq('id', id)
-      if (error) throw error
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['deleted_anniversaries'] })
-      queryClient.invalidateQueries({ queryKey: ['anniversaries_list'] })
-      queryClient.invalidateQueries({ queryKey: ['anniversaries'] })
-    }
-  })
-
-  const hardDeleteAnniversaryMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('anniversaries')
-        .delete()
-        .eq('id', id)
-      if (error) throw error
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['deleted_anniversaries'] })
-    }
-  })
-
   const hardDeleteAgendaMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -242,9 +183,6 @@ export function useDataHub() {
       case 'archive':
         restoreArchiveMutation.mutate(item.id, { onSuccess: onRestoreSuccess })
         break
-      case 'anniversary':
-        restoreAnniversaryMutation.mutate(item.id, { onSuccess: onRestoreSuccess })
-        break
     }
   }
 
@@ -269,9 +207,6 @@ export function useDataHub() {
       case 'archive':
         hardDeleteArchiveMutation.mutate(item.id, { onSuccess: onDeleteSuccess })
         break
-      case 'anniversary':
-        hardDeleteAnniversaryMutation.mutate(item.id, { onSuccess: onDeleteSuccess })
-        break
     }
   }
 
@@ -292,7 +227,6 @@ export function useDataHub() {
       queryClient.invalidateQueries({ queryKey: ['deleted_archive_tabs'] })
     })
     deletedAgendaTasks.forEach((t) => hardDeleteAgendaMutation.mutate(t.id))
-    deletedAnniversaries.forEach((a: any) => hardDeleteAnniversaryMutation.mutate(a.id))
   }
 
   // 30일 초과 항목 자동 정리 (D1: EXDATE 마커 이중 가드 — 루트 일정만 만료 삭제 대상)
@@ -317,16 +251,10 @@ export function useDataHub() {
     await emptyArchiveTrash(days)
     queryClient.invalidateQueries({ queryKey: ['deleted_archive_tabs'] })
 
-    // 기념일
-    const expiredAnniversaries = deletedAnniversaries.filter((a: any) => a.deleted_at && a.deleted_at < cutoff)
-    for (const a of expiredAnniversaries) {
-      hardDeleteAnniversaryMutation.mutate(a.id)
-    }
-
   }
 
-  const isRestoring = restoreActivityMutation.isPending || restoreAgendaMutation.isPending || restoreArchiveMutation.isPending || restoreAnniversaryMutation.isPending
-  const isHardDeleting = hardDeleteActivityMutation.isPending || hardDeleteAgendaMutation.isPending || hardDeleteArchiveMutation.isPending || hardDeleteAnniversaryMutation.isPending
+  const isRestoring = restoreActivityMutation.isPending || restoreAgendaMutation.isPending || restoreArchiveMutation.isPending
+  const isHardDeleting = hardDeleteActivityMutation.isPending || hardDeleteAgendaMutation.isPending || hardDeleteArchiveMutation.isPending
 
   return {
     trashItems,

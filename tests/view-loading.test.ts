@@ -98,9 +98,6 @@ test('캘린더·템플릿 변경이 파생 집계를 무효화하고 다른 캐
   client.setQueryData(['categoryOverview'], { value: 4 })
   await client.invalidateQueries({ queryKey: ['categories'], refetchType: 'none' })
   assert.equal(client.getQueryState(['categoryOverview'])?.isInvalidated, true)
-  client.setQueryData(['categoryOverview'], { value: 5 })
-  await client.invalidateQueries({ queryKey: ['anniversaries'], refetchType: 'none' })
-  assert.equal(client.getQueryState(['categoryOverview'])?.isInvalidated, true)
   client.clear()
 })
 

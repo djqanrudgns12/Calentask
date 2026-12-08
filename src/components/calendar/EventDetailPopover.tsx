@@ -511,7 +511,7 @@ export function EventDetailPopover() {
           <div className="flex flex-col gap-2.5 border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-sidebar)] px-5 py-3.5 shrink-0">
             <div className="flex items-center gap-1.5 px-0.5 text-ct-meta font-medium text-[var(--ct-text-muted)]">
               <UiIcon name="school" size={14} className="text-[var(--ct-accent)] shrink-0" />
-              <span>학사일정 시트에서 가져온 항목입니다. 수정·삭제는 데이터 관리에서 하세요.</span>
+              <span>학사일정 시트에서 가져온 항목입니다. 수정·삭제는 학사 시트 탭에서 하세요.</span>
             </div>
             <div className="flex items-center justify-end gap-2">
               <Button
@@ -525,7 +525,7 @@ export function EventDetailPopover() {
                 className="whitespace-nowrap shrink-0"
               >
                 <UiIcon name="edit" size={13.5} />
-                데이터 관리로 이동
+                학사 시트로 이동
               </Button>
             </div>
           </div>
@@ -580,11 +580,11 @@ export function EventDetailPopover() {
               size="sm"
               onClick={() => {
                 closeEventDetail()
-                setViewMode(eventSource === 'agenda' ? 'archive_agenda' : 'anniversary')
+                setViewMode('archive_agenda')
               }}
               className="whitespace-nowrap shrink-0"
             >
-              {eventSource === 'agenda' ? '아젠다에서 관리' : '기념일에서 관리'}
+              아젠다에서 관리
             </Button>
           </div>
         )}

@@ -21,7 +21,11 @@ import { useGlobalUIStore } from '@/store/useGlobalUIStore'
 import { RefreshButton } from '@/components/calendar/RefreshButton'
 import { usePrefetchCalendarMonth } from '@/hooks/useCalendarMonth'
 import { toCalendarMonthKey } from '@/lib/calendarMonth'
-import { CALENDAR_SUB_VIEWS, getNavItemByViewMode } from '@/config/navigation'
+import {
+  CALENDAR_SUB_VIEWS,
+  SCHOOL_SCHEDULE_SUB_VIEWS,
+  getNavItemByViewMode,
+} from '@/config/navigation'
 import { UiIcon } from '@/components/system'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -37,6 +41,11 @@ const SUB_VIEW_LABELS: Record<string, string> = {
   weekly: '주',
   list: '목록',
   semester: '학기',
+}
+
+const SCHOOL_SCHEDULE_SUB_LABELS: Record<string, string> = {
+  school_schedule: '학사 달력',
+  academic_data: '학사 시트',
 }
 
 export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: CalendarHeaderProps) {
@@ -58,6 +67,7 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
 
   const navItem = getNavItemByViewMode(viewMode)
   const isCalendarView = (CALENDAR_SUB_VIEWS as readonly ViewMode[]).includes(viewMode)
+  const isSchoolScheduleView = (SCHOOL_SCHEDULE_SUB_VIEWS as readonly ViewMode[]).includes(viewMode)
 
   const headerAlert = (() => {
     const reauthConn = hubState?.connections.find((c) => c.status === 'needs_reauth')
@@ -286,6 +296,23 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
               <h1 className="font-display text-ct-toolbar font-bold tracking-[-0.02em] text-[var(--ct-text-primary)] truncate whitespace-nowrap">
                 {navItem.label}
               </h1>
+              {isSchoolScheduleView && (
+                <Tabs
+                  value={viewMode}
+                  onValueChange={(value) => {
+                    if (typeof value === 'string') setViewMode(value as ViewMode)
+                  }}
+                  className="hidden sm:inline-flex shrink-0 ml-1"
+                >
+                  <TabsList variant="segmented">
+                    {SCHOOL_SCHEDULE_SUB_VIEWS.map((mode) => (
+                      <TabsTrigger key={mode} value={mode} className="whitespace-nowrap">
+                        {SCHOOL_SCHEDULE_SUB_LABELS[mode]}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              )}
             </div>
           )}
         </div>
@@ -365,6 +392,25 @@ export function CalendarHeader({ onOpenSettings, onOpenMobileSidebar }: Calendar
               {CALENDAR_SUB_VIEWS.map((mode) => (
                 <TabsTrigger key={mode} value={mode} className="text-ct-micro whitespace-nowrap">
                   {SUB_VIEW_LABELS[mode]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
+      )}
+      {isSchoolScheduleView && (
+        <div className="sm:hidden flex items-center justify-center border-t border-[var(--ct-border-hairline)] bg-[var(--ct-bg-canvas)] px-3 py-1">
+          <Tabs
+            value={viewMode}
+            onValueChange={(value) => {
+              if (typeof value === 'string') setViewMode(value as ViewMode)
+            }}
+            className="w-full"
+          >
+            <TabsList variant="segmented" className="w-full grid grid-cols-2">
+              {SCHOOL_SCHEDULE_SUB_VIEWS.map((mode) => (
+                <TabsTrigger key={mode} value={mode} className="text-ct-micro whitespace-nowrap">
+                  {SCHOOL_SCHEDULE_SUB_LABELS[mode]}
                 </TabsTrigger>
               ))}
             </TabsList>

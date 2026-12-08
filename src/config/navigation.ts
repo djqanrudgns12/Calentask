@@ -18,7 +18,6 @@ export interface NavItemSpec {
     | 'import'
     | 'insights'
     | 'templates'
-    | 'anniversary'
     | 'tags'
     | 'sync'
     | 'tidy'
@@ -37,6 +36,7 @@ export interface NavGroupSpec {
 }
 
 export const CALENDAR_SUB_VIEWS: readonly ViewMode[] = ['monthly', 'weekly', 'list', 'semester']
+export const SCHOOL_SCHEDULE_SUB_VIEWS: readonly ViewMode[] = ['school_schedule', 'academic_data']
 
 export const SEQUOIA_NAV_GROUPS: readonly NavGroupSpec[] = [
   {
@@ -61,18 +61,22 @@ export const SEQUOIA_NAV_GROUPS: readonly NavGroupSpec[] = [
     label: '학교',
     items: [
       { id: 'school_meals', group: 'school', label: '급식', iconKey: 'meals', archetype: 'utility' },
-      { id: 'school_schedule', group: 'school', label: '학사일정', iconKey: 'school', archetype: 'full' },
-      { id: 'academic_data', group: 'school', label: '학사 시트', iconKey: 'sheet', archetype: 'utility' },
+      {
+        id: 'school_schedule',
+        group: 'school',
+        label: '학사일정',
+        iconKey: 'school',
+        archetype: 'full',
+        aliases: ['academic_data'],
+      },
       { id: 'nice_import', group: 'school', label: '복무 가져오기', iconKey: 'import', archetype: 'utility' },
     ],
   },
   {
     id: 'records',
-    label: '기록 · 분석',
+    label: '기록 · 관리',
     items: [
-      { id: 'insights', group: 'records', label: '인사이트', iconKey: 'insights', archetype: 'bento' },
       { id: 'template_center', group: 'records', label: '루틴 템플릿', iconKey: 'templates', archetype: 'bento' },
-      { id: 'anniversary', group: 'records', label: '기념일', iconKey: 'anniversary', archetype: 'utility' },
       { id: 'tags', group: 'records', label: '카테고리', iconKey: 'tags', archetype: 'bento' },
     ],
   },

@@ -78,18 +78,6 @@ export function SchoolScheduleClient() {
               {events.length}건
             </Badge>
           }
-          actions={
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => setViewMode('academic_data')}
-              className="whitespace-nowrap shrink-0"
-            >
-              <UiIcon name="sheet" size={12.5} />
-              데이터 관리
-            </Button>
-          }
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">

@@ -9,7 +9,6 @@ import { SEQUOIA_NAV_GROUPS, getNavItemByViewMode, isNavItemActive } from '@/con
 import { useCalendarStore, type ViewMode } from '@/store/useCalendarStore'
 import { useGlobalUIStore } from '@/store/useGlobalUIStore'
 import { useSyncConnections } from '@/hooks/useCalendarQueries'
-import { UpcomingAnniversaryWidget } from '@/components/anniversary/UpcomingAnniversaryWidget'
 import { logout } from '@/app/actions/auth'
 import { useInstallAction } from '@/components/pwa/useInstallAction'
 import { APP_VERSION_LABEL } from '@/lib/appVersion'
@@ -114,10 +113,6 @@ export function MobileSidebar({
           className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
-          <div className="mb-3">
-            <UpcomingAnniversaryWidget compact />
-          </div>
-
           <div className="space-y-2.5">
             {SEQUOIA_NAV_GROUPS.map((group, groupIndex) => {
               const visibleItems = group.items.filter((item) => {
