@@ -17,8 +17,8 @@ import {
   ENV_FILTERS,
   FRESH_MS,
   OS_FILTERS,
-  PERIODS,
   isValidShookshokVersion,
+  parsePeriodParam,
   type ArchFilter,
   type ChannelFilter,
   type EnvFilter,
@@ -247,10 +247,11 @@ export function useShookshokStats() {
       if (cancelled) return;
       if (typeof window !== 'undefined' && window.location.pathname.startsWith('/shookshok-stats')) {
         const sp = new URLSearchParams(window.location.search);
-        const d = Number(sp.get('days'));
-        if (PERIODS.includes(d as Period)) {
-          prefs.days = d as Period;
-          setDaysState(d as Period);
+        // days=7·days=all. 빈 값·0·목록 밖 값은 무시하고 기본 기간을 유지한다(0을 전체 기간으로 읽지 않는다).
+        const d = parsePeriodParam(sp.get('days'));
+        if (d !== null) {
+          prefs.days = d;
+          setDaysState(d);
         }
         const v = sp.get('version');
         if (v && (v === 'all' || isValidShookshokVersion(v))) {

@@ -11,7 +11,10 @@ import {
   formatSurfaceLabel,
   SHOOKSHOK_TOOL_NAMES,
 } from '@/lib/shookshok-stats/catalog';
-import type { ShookshokStatsData } from '@/lib/shookshok-stats/model';
+import { formatPeriodRange, periodLabel, type ShookshokStatsData } from '@/lib/shookshok-stats/model';
+
+/** 파일 이름의 기간 부분: 7일·30일… 전체 기간은 '전체'. */
+const periodTag = (data: ShookshokStatsData) => (data.days === 'all' ? '전체' : `${data.days}일`);
 
 export function exportShookshokCsv(data: ShookshokStatsData) {
   const rows: (string | number)[][] = [
@@ -27,12 +30,12 @@ export function exportShookshokCsv(data: ShookshokStatsData) {
     ]),
   ];
   const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\r\n');
-  triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `Shookshok-통계-${data.through}-${data.days}일-${data.environment}.csv`);
+  triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `Shookshok-통계-${data.through}-${periodTag(data)}-${data.environment}.csv`);
 }
 
 export function exportShookshokJson(data: ShookshokStatsData) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
-  triggerDownload(blob, `Shookshok-스냅샷-${data.through}-${data.days}일-${data.environment}.json`);
+  triggerDownload(blob, `Shookshok-스냅샷-${data.through}-${periodTag(data)}-${data.environment}.json`);
 }
 
 export async function exportShookshokXlsx(data: ShookshokStatsData) {
@@ -41,7 +44,11 @@ export async function exportShookshokXlsx(data: ShookshokStatsData) {
 
   const summaryRows = [
     ['항목', '값'],
-    ['조회 기간', `${data.from.slice(0, 10)} ~ ${data.through} (${data.days}일, KST)`],
+    // from은 KST 자정의 UTC 시각이라 그대로 자르면 하루 앞 날짜가 된다 → KST 날짜로 바꿔 적는다.
+    [
+      '조회 기간',
+      `${formatPeriodRange(data.from, data.through)} (${data.days === 'all' ? `${periodLabel(data.days)} · ` : ''}${data.dayCount}일, KST)`,
+    ],
     ['환경', data.environment],
     ['필터(버전/채널/OS/Arch)', `${data.version} / ${data.channel} / ${data.os} / ${data.arch}`],
     ['오늘 DAU', data.summary.todayDau],
@@ -121,7 +128,15 @@ export async function exportShookshokXlsx(data: ShookshokStatsData) {
   const siteRows: (string | number)[][] = site
     ? [
         ['구분', '항목', '횟수', '방문', '비고'],
-        ['요약', '페이지 조회', site.pageviews, site.visits, `이전 기간 조회 ${site.prevPageviews} · 방문 ${site.prevVisits}`],
+        [
+          '요약',
+          '페이지 조회',
+          site.pageviews,
+          site.visits,
+          site.prevPageviews === null || site.prevVisits === null
+            ? '이전 기간 비교 없음 (전체 기간)'
+            : `이전 기간 조회 ${site.prevPageviews} · 방문 ${site.prevVisits}`,
+        ],
         ['요약', '내려받기 클릭', site.downloadClicks, site.downloadVisits, '방문 = 클릭한 방문'],
         ...site.daily.map(d => [
           '일별(KST)',
@@ -143,7 +158,7 @@ export async function exportShookshokXlsx(data: ShookshokStatsData) {
   const buffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   triggerDownload(
     new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-    `Shookshok-리포트-${data.through}-${data.days}일-${data.environment}.xlsx`,
+    `Shookshok-리포트-${data.through}-${periodTag(data)}-${data.environment}.xlsx`,
   );
 }
 

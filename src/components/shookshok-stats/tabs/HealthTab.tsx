@@ -66,7 +66,7 @@ export function HealthTab({
             <StatusRow label="마지막 이벤트" value={formatTime(data.summary.lastEvent)} />
             <StatusRow label="집계 기준 시각" value={formatTime(data.calculatedAt)} />
             <StatusRow label="마지막 조회 시각" value={formatTime(data.queriedAt)} />
-            <StatusRow label="기록 없는 날짜" value={`${missingDays} / ${data.days}일`} />
+            <StatusRow label="기록 없는 날짜" value={`${missingDays} / ${data.dayCount}일`} />
             <StatusRow
               label="API 키 분리 상태"
               value={data.usingFallbackKey ? '공용 키 폴백 중 (전용 키 등록 권장)' : '슉쇽 전용 키 사용 중'}

@@ -124,7 +124,8 @@ test('buildShookshokQueries는 7개 타입 안전 HogQL 쿼리를 생성하고 r
     // production 스모크 win_exe 제외
     assert.match(sql, /!= 'win_exe'/);
   }
-  assert.match(queries.daily, /LIMIT 90$/);
+  // 일별 상한은 고정 90이 아니라 기간 일수(30일)다
+  assert.match(queries.daily, /LIMIT 30$/);
   assert.match(queries.hourly, /LIMIT 24$/);
   assert.match(queries.breakdown, new RegExp(`LIMIT ${BREAKDOWN_LIMIT}$`));
   assert.match(queries.workflowDetails, new RegExp(`LIMIT ${DETAIL_LIMIT}$`));
@@ -300,7 +301,7 @@ test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시
   const wf = splitShookshokToolDetails(Array.from({ length: DETAIL_LIMIT }, (_, i) => ['draw', `m_${i}`, 1, 1]));
   assert.equal(wf.truncated, true);
 
-  let clock = Date.parse('2026-12-01T05:00:00Z');
+  const clock = Date.parse('2026-12-01T05:00:00Z');
   let forceCalls = 0;
   const engine = createPosthogStatsEngine<
     ShookshokStatsInput,

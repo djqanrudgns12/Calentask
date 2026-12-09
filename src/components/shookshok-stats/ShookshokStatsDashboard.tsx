@@ -24,7 +24,9 @@ import {
   ENV_FILTERS,
   OS_FILTERS,
   PERIODS,
+  comparePct,
   isValidShookshokVersion,
+  periodLabel,
   type ArchFilter,
   type ChannelFilter,
   type EnvFilter,
@@ -61,7 +63,8 @@ export default function ShookshokStatsDashboard() {
   const observed = !!s?.events;
   const daily = data?.daily;
   const missingDays = useMemo(() => daily?.filter(d => !d.events).length ?? 0, [daily]);
-  const change = s && s.prevAvgDau > 0 ? Math.round(((s.avgDau - s.prevAvgDau) / s.prevAvgDau) * 100) : null;
+  // 전체 기간은 이전 기간이 없어 prevAvgDau가 null → 증감 줄을 숨긴다(0%로 표시하지 않는다).
+  const change = s ? comparePct(s.avgDau, s.prevAvgDau) : null;
   const today = daily?.at(-1);
 
   const versionKeys = data?.versions;
@@ -154,7 +157,7 @@ export default function ShookshokStatsDashboard() {
                 onClick={() => state.setDays(period)}
                 {...state.intent(period, version, channel, os, arch, environment)}
               >
-                {period === 1 ? '오늘' : `${period}일`}
+                {periodLabel(period)}
               </button>
             ))}
           </div>
@@ -248,10 +251,16 @@ export default function ShookshokStatsDashboard() {
           <CalendarDays size={15} />
           {data ? (
             <>
-              <b>{data.days === 1 ? `${formatDay(data.through)} 하루` : `${formatDay(data.from)} ~ ${formatDay(data.through)}`}</b> · 한국 시간
+              <b>
+                {data.days === 1
+                  ? `${formatDay(data.through)} 하루`
+                  : `${data.days === 'all' ? '전체 · ' : ''}${formatDay(data.from)} ~ ${formatDay(data.through)}`}
+              </b>
+              {data.days === 'all' ? ` · ${data.dayCount}일` : ''}
+              {data.granularity === 'week' ? ' · 추이는 주 단위' : ''} · 한국 시간
             </>
           ) : (
-            `최근 ${days}일 · 한국 시간`
+            days === 'all' ? '전체 기간 · 한국 시간' : `최근 ${days}일 · 한국 시간`
           )}
         </span>
         <span>

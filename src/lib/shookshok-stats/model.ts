@@ -24,8 +24,29 @@ export {
   type SnapshotMeta,
 };
 
-export const PERIODS = [1, 7, 30, 90] as const;
+/**
+ * 조회 기간. 숫자는 오늘(KST)을 마지막 날로 한 최근 N일, `'all'`은 전체 기간이다.
+ * 전체 기간을 숫자 0으로 두지 않는다(거짓 값이라 `days || 7` 같은 기본값 처리에 먹힌다).
+ */
+export const PERIODS = [1, 7, 30, 90, 'all'] as const;
 export type Period = typeof PERIODS[number];
+
+/** 전체 기간의 시작일(KST). 운영 앱 이벤트의 첫 KST 날짜다(사이트 이벤트는 2026-12-08부터지만 같은 상수를 쓴다). */
+export const ALL_TIME_START_KST = '2026-12-01';
+
+/** 기간 일수가 이 값 이하면 일 단위, 넘으면 KST ISO 주(월요일 시작) 단위로 그래프·표를 묶는다. */
+export const DAILY_GRANULARITY_MAX_DAYS = 92;
+export type TrendGranularity = 'day' | 'week';
+
+export const periodLabel = (period: Period) => (period === 'all' ? '전체' : period === 1 ? '오늘' : `${period}일`);
+
+/** URL 쿼리 값(`days=7`, `days=all`)을 기간으로 바꾼다. 빈 값·0·목록 밖 값은 null(기본값 유지). */
+export function parsePeriodParam(raw: string | null | undefined): Period | null {
+  if (raw === 'all') return 'all';
+  if (!raw || !/^\d{1,3}$/.test(raw)) return null;
+  const n = Number(raw);
+  return PERIODS.includes(n as Period) ? (n as Period) : null;
+}
 
 export const CHANNELS = ['all', 'win-store', 'win-nsis', 'win-portable', 'mac-app'] as const;
 export type ChannelFilter = typeof CHANNELS[number];
@@ -218,9 +239,9 @@ export type ShookshokSiteStats = {
   downloadClicks: number;
   /** 내려받기 단추를 한 번 이상 누른 방문 수 */
   downloadVisits: number;
-  /** 이전 동일 기간(같은 경과 시점까지)의 조회·방문 수 */
-  prevPageviews: number;
-  prevVisits: number;
+  /** 이전 동일 기간(같은 경과 시점까지)의 조회·방문 수. 전체 기간처럼 이전 기간이 없으면 null(비교 없음, 0 아님). */
+  prevPageviews: number | null;
+  prevVisits: number | null;
   observedDays: number;
   firstObservedDay: string | null;
   daily: ShookshokSiteDaily[];
@@ -235,6 +256,12 @@ export type ShookshokSiteStats = {
 
 export type ShookshokStatsData = SnapshotMeta & {
   days: Period;
+  /** 기간 일수(시작일~오늘 KST). 숫자 기간은 days와 같고, 전체 기간은 ALL_TIME_START_KST부터 센다. */
+  dayCount: number;
+  /** 그래프·표 묶음 단위. 기간 일수가 DAILY_GRANULARITY_MAX_DAYS를 넘으면 'week'. daily 배열 자체는 늘 일 단위다. */
+  granularity: TrendGranularity;
+  /** 이전 동일 기간 비교가 있는지. 전체 기간은 false이고 비교값은 null이다. */
+  comparable: boolean;
   version: string;
   channel: ChannelFilter;
   os: OsFilter;
@@ -260,7 +287,8 @@ export type ShookshokStatsData = SnapshotMeta & {
     avgDau: number;
     peakDau: number;
     activeInstallDays: number;
-    prevAvgDau: number;
+    /** 이전 동일 기간 일평균 DAU. 이전 관측이 없으면 0, 전체 기간처럼 이전 기간 자체가 없으면 null(비교 없음). */
+    prevAvgDau: number | null;
     minutes: number;
     sessions: number;
     versionSeen: number;
@@ -347,16 +375,82 @@ export function parseShookshokInput(value: unknown): ShookshokStatsInput {
   };
 }
 
-export function periodBounds(days: Period, now = new Date()) {
+export type PeriodBounds = {
+  /** 기간 시작 시각(KST 자정, ISO UTC) */
+  from: string;
+  /** 기간 마지막 날(오늘, KST 날짜) */
+  through: string;
+  /** 직전 같은 길이 기간의 시작 시각. 전체 기간은 이전 기간이 없어 null. */
+  previousFrom: string | null;
+  /** 기간 끝(내일 KST 자정, ISO UTC, 미포함) */
+  until: string;
+  /** 시작일~오늘 KST 일수 */
+  dayCount: number;
+  granularity: TrendGranularity;
+};
+
+/** KST 기간 경계. 숫자 기간은 오늘(KST)을 마지막 날로 N일, 전체 기간은 ALL_TIME_START_KST부터 오늘까지. */
+export function periodBounds(days: Period, now = new Date()): PeriodBounds {
   const kst = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
   const midnight = new Date(`${kst}T00:00:00+09:00`).getTime();
+  if (days === 'all') {
+    // 시작일보다 이른 '오늘'(시험용 시각 등)은 오늘 하루로 본다.
+    const start = Math.min(new Date(`${ALL_TIME_START_KST}T00:00:00+09:00`).getTime(), midnight);
+    const dayCount = Math.round((midnight - start) / 86400_000) + 1;
+    return {
+      from: new Date(start).toISOString(),
+      through: kst,
+      previousFrom: null,
+      until: new Date(midnight + 86400_000).toISOString(),
+      dayCount,
+      granularity: dayCount > DAILY_GRANULARITY_MAX_DAYS ? 'week' : 'day',
+    };
+  }
   const start = midnight - (days - 1) * 86400_000;
   return {
     from: new Date(start).toISOString(),
     through: kst,
     previousFrom: new Date(start - days * 86400_000).toISOString(),
     until: new Date(midnight + 86400_000).toISOString(),
+    dayCount: days,
+    granularity: days > DAILY_GRANULARITY_MAX_DAYS ? 'week' : 'day',
   };
+}
+
+/** ISO UTC 시각의 KST 날짜(YYYY-MM-DD). */
+export const kstDateOf = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
+
+/** 내보내기·화면의 '조회 기간' 표기(KST 날짜). 예: 2026-12-01 ~ 2026-12-09 */
+export const formatPeriodRange = (from: string, through: string) => `${kstDateOf(from)} ~ ${through}`;
+
+/**
+ * 이전 기간 대비 증감(%). 비교할 이전 기간이 없거나(null, 전체 기간) 이전 값이 0이면 null(비교 없음)이다.
+ * 0%로 바꾸지 않는다.
+ */
+export function comparePct(current: number, previous: number | null): number | null {
+  if (previous === null || !(previous > 0)) return null;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
+/**
+ * L2 분산 캐시(unstable_cache) 인자. 기간(days)을 그대로 넣어 'all'과 숫자 기간의 스냅샷이 서로 덮지 않게 하고,
+ * 오늘(KST)을 넣어 날짜가 바뀌면 새로 집계한다.
+ */
+export function shookshokSnapshotCacheArgs(
+  project: string,
+  input: Pick<ShookshokStatsInput, 'days' | 'version' | 'channel' | 'os' | 'arch' | 'environment'>,
+  now = new Date(),
+) {
+  return [
+    project,
+    input.days,
+    periodBounds(input.days, now).through,
+    input.version,
+    input.channel,
+    input.os,
+    input.arch,
+    input.environment,
+  ] as const;
 }
 
 export function numeric(value: unknown): number {
@@ -367,9 +461,9 @@ export function numeric(value: unknown): number {
   return n;
 }
 
-export function fillShookshokDays(from: string, days: Period, rows: unknown[][]): ShookshokDaily[] {
+export function fillShookshokDays(from: string, dayCount: number, rows: unknown[][]): ShookshokDaily[] {
   const map = new Map(rows.map(row => [String(row[0]), row]));
-  return Array.from({ length: days }, (_, i) => {
+  return Array.from({ length: dayCount }, (_, i) => {
     const date = new Date(new Date(from).getTime() + i * 86400_000 + 9 * 3600_000).toISOString().slice(0, 10);
     const r = map.get(date);
     return {
@@ -382,6 +476,86 @@ export function fillShookshokDays(from: string, days: Period, rows: unknown[][])
       events: r ? numeric(r[6]) : 0,
     };
   });
+}
+
+/** 그래프·표 한 점의 범위. 일 단위는 하루, 주 단위는 KST ISO 주(월요일 시작) 중 기간 안에 든 날들이다. */
+export type TrendBucket = {
+  /** 묶음 키. 일 단위는 그날, 주 단위는 그 주의 월요일(KST)이라 기간 시작 전 날짜일 수 있다. */
+  date: string;
+  /** 기간 안 첫날(KST) */
+  start: string;
+  /** 기간 안 마지막 날(KST) */
+  until: string;
+  /** 기간 안 일수(첫·마지막 주는 7일보다 짧을 수 있다) */
+  spanDays: number;
+};
+export type ShookshokTrendPoint = ShookshokDaily & TrendBucket;
+export type ShookshokSiteTrendPoint = ShookshokSiteDaily & TrendBucket;
+
+/** KST 날짜(YYYY-MM-DD)가 속한 ISO 주의 월요일(KST 날짜). */
+export function isoWeekMonday(date: string): string {
+  const t = Date.parse(`${date}T00:00:00Z`);
+  const offset = (new Date(t).getUTCDay() + 6) % 7;
+  return new Date(t - offset * 86400_000).toISOString().slice(0, 10);
+}
+
+function groupByIsoWeek<T extends { date: string }>(rows: T[]): T[][] {
+  const groups: T[][] = [];
+  let key = '';
+  for (const row of rows) {
+    const week = isoWeekMonday(row.date);
+    if (!groups.length || week !== key) {
+      groups.push([]);
+      key = week;
+    }
+    groups[groups.length - 1].push(row);
+  }
+  return groups;
+}
+
+/** 미관측(null)만 있으면 null을 유지한다(0으로 바꾸지 않는다). */
+const sumOrNull = (values: (number | null)[]) =>
+  values.some(v => v !== null) ? values.reduce<number>((acc, v) => acc + (v ?? 0), 0) : null;
+const sumNumbers = (values: number[]) => values.reduce((acc, v) => acc + v, 0);
+const bucketRange = <T extends { date: string }>(days: T[]): TrendBucket => ({
+  date: isoWeekMonday(days[0].date),
+  start: days[0].date,
+  until: days[days.length - 1].date,
+  spanDays: days.length,
+});
+
+/**
+ * 일별 추이를 그래프·표 단위로 묶는다. 주 단위에서 DAU는 '주 평균 DAU'로, 기간 평균 DAU와 같은 정의
+ * (설치·일 ÷ DAU가 관측된 날 수)다. 횟수·분은 주 합계다.
+ */
+export function toShookshokTrend(daily: ShookshokDaily[], granularity: TrendGranularity): ShookshokTrendPoint[] {
+  if (granularity === 'day') return daily.map(d => ({ ...d, start: d.date, until: d.date, spanDays: 1 }));
+  return groupByIsoWeek(daily).map(days => {
+    const withDau = days.filter(d => d.dau !== null);
+    const observed = withDau.filter(d => (d.dau ?? 0) > 0);
+    const installDays = sumNumbers(observed.map(d => d.dau ?? 0));
+    return {
+      ...bucketRange(days),
+      dau: withDau.length === 0 ? null : observed.length > 0 ? Math.round((installDays / observed.length) * 10) / 10 : 0,
+      minutes: sumOrNull(days.map(d => d.minutes)),
+      sessions: sumOrNull(days.map(d => d.sessions)),
+      appStarted: sumNumbers(days.map(d => d.appStarted)),
+      errors: sumNumbers(days.map(d => d.errors)),
+      events: sumNumbers(days.map(d => d.events)),
+    };
+  });
+}
+
+/** 사이트 일별 추이를 그래프·표 단위로 묶는다. 주 단위 값은 일별 값의 합(방문은 일별 방문의 합)이다. */
+export function toShookshokSiteTrend(daily: ShookshokSiteDaily[], granularity: TrendGranularity): ShookshokSiteTrendPoint[] {
+  if (granularity === 'day') return daily.map(d => ({ ...d, start: d.date, until: d.date, spanDays: 1 }));
+  return groupByIsoWeek(daily).map(days => ({
+    ...bucketRange(days),
+    pageviews: sumOrNull(days.map(d => d.pageviews)),
+    visits: sumOrNull(days.map(d => d.visits)),
+    downloadClicks: sumOrNull(days.map(d => d.downloadClicks)),
+    downloadVisits: sumOrNull(days.map(d => d.downloadVisits)),
+  }));
 }
 
 export function fillShookshokHours(rows: unknown[][] | null): ShookshokHourly[] {
@@ -632,7 +806,13 @@ const bySiteCount = <T extends { count: number; visits: number }>(a: T, b: T) =>
  * `site` 섹션 행(kind, item_key, cnt, visits, extra)을 조립한다.
  * 섹션 조회 실패(null)나 종합 행 누락은 null로 돌려 섹션 오류로 표시한다(0으로 채우지 않는다).
  */
-export function splitShookshokSite(from: string, days: Period, rows: unknown[][] | null): ShookshokSiteStats | null {
+export function splitShookshokSite(
+  from: string,
+  dayCount: number,
+  rows: unknown[][] | null,
+  /** 이전 동일 기간 비교가 있는지. false(전체 기간)면 이전 조회·방문은 null(비교 없음)이다. */
+  comparable = true,
+): ShookshokSiteStats | null {
   if (!rows) return null;
   let sum: { pageviews: number; visits: number; extra: string } | null = null;
   const dayMap = new Map<string, { pageviews: number; visits: number; clicks: number; clickVisits: number }>();
@@ -679,7 +859,7 @@ export function splitShookshokSite(from: string, days: Period, rows: unknown[][]
     .split(',')
     .map(v => numeric(v));
 
-  const daily: ShookshokSiteDaily[] = Array.from({ length: days }, (_, i) => {
+  const daily: ShookshokSiteDaily[] = Array.from({ length: dayCount }, (_, i) => {
     const date = new Date(new Date(from).getTime() + i * 86400_000 + 9 * 3600_000).toISOString().slice(0, 10);
     const d = dayMap.get(date);
     return {
@@ -697,8 +877,8 @@ export function splitShookshokSite(from: string, days: Period, rows: unknown[][]
     visits: sum.visits,
     downloadClicks,
     downloadVisits,
-    prevPageviews,
-    prevVisits,
+    prevPageviews: comparable ? prevPageviews : null,
+    prevVisits: comparable ? prevVisits : null,
     observedDays: observed.length,
     firstObservedDay: observed[0]?.date ?? null,
     daily,
@@ -714,7 +894,7 @@ export function splitShookshokSite(from: string, days: Period, rows: unknown[][]
 
 export function assembleShookshokStats(
   input: Pick<ShookshokStatsInput, 'days' | 'version' | 'channel' | 'os' | 'arch' | 'environment'>,
-  bounds: ReturnType<typeof periodBounds>,
+  bounds: PeriodBounds,
   results: {
     summary: unknown[][];
     daily: unknown[][];
@@ -745,18 +925,25 @@ export function assembleShookshokStats(
   const appAutostart = numeric(r[11]);
   const appActiveDays = numeric(r[12]);
 
-  const daily = fillShookshokDays(bounds.from, input.days, results.daily);
+  const comparable = bounds.previousFrom !== null;
+  const daily = fillShookshokDays(bounds.from, bounds.dayCount, results.daily);
   const peakDau = daily.reduce((max, d) => Math.max(max, d.dau ?? 0), 0);
+  // 평균 DAU의 분모는 모든 기간에서 같은 정의: 기간(시작일~오늘 KST) 안에서 DAU가 관측된 날 수.
   const observedDays = daily.filter(d => (d.dau ?? 0) > 0).length;
   const avgDau = observedDays > 0 ? Math.round((activeInstallDays / observedDays) * 10) / 10 : 0;
-  const prevAvgDau = prevObservedDays > 0 ? Math.round((prevInstallDays / prevObservedDays) * 10) / 10 : 0;
+  // 전체 기간은 이전 기간이 없다: 조회문의 이전 기간 조건이 항상 거짓이라 0이 오지만 0으로 두지 않고 null(비교 없음).
+  const prevAvgDau = !comparable
+    ? null
+    : prevObservedDays > 0
+      ? Math.round((prevInstallDays / prevObservedDays) * 10) / 10
+      : 0;
 
   const bd = splitShookshokBreakdown(results.breakdown);
   const wf = splitShookshokToolDetails(results.workflowDetails);
   const ux = splitUxAndRelease(results.uxAndRelease);
   let site: ShookshokSiteStats | null = null;
   try {
-    site = splitShookshokSite(bounds.from, input.days, results.site);
+    site = splitShookshokSite(bounds.from, bounds.dayCount, results.site, comparable);
   } catch {
     // 보조 섹션의 응답 형식 오류는 핵심 지표를 막지 않고 사이트 섹션 오류로만 표시한다.
     site = null;
@@ -782,6 +969,9 @@ export function assembleShookshokStats(
 
   return {
     days: input.days,
+    dayCount: bounds.dayCount,
+    granularity: bounds.granularity,
+    comparable,
     version: input.version,
     channel: input.channel,
     os: input.os,

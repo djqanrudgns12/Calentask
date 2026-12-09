@@ -69,7 +69,16 @@ export function buildShookshokQueries(
   const withoutPlatformClause = versionClause;
 
   const current = `timestamp >= ${date(bounds.from)}`;
-  const previous = `timestamp < ${date(bounds.from)} AND timestamp <= ${queryNow} - INTERVAL ${input.days} DAY`;
+  // 전체 기간('all')은 이전 기간이 없다: 이전 기간 조건을 항상 거짓(1 = 0)으로 두고, 모델이 비교값을 null(비교 없음)로 바꾼다.
+  const previous =
+    bounds.previousFrom === null
+      ? '1 = 0'
+      : `timestamp < ${date(bounds.from)} AND timestamp <= ${queryNow} - INTERVAL ${bounds.dayCount} DAY`;
+  // 이전 기간 비교용으로 더 앞에서부터 읽는 범위. 이전 기간이 없으면 현재 기간만 읽는다.
+  const withPreviousRange = (prefix: string) =>
+    bounds.previousFrom === null
+      ? current
+      : `timestamp >= ${date(bounds.previousFrom)} AND (${current}${prefix})`;
   const kstDay = `toString(toDate(toTimeZone(timestamp, 'Asia/Seoul')))`;
   const kstHour = `toHour(toTimeZone(timestamp, 'Asia/Seoul'))`;
   const where = `${base} AND ${current}${allFilterClause}`;
@@ -94,8 +103,9 @@ export function buildShookshokQueries(
     countIf(event = 'app_started' AND ${hogqlBool('autostart')} AND ${current}),
     uniqExactIf(tuple(${kstDay}, distinct_id), event = 'app_active' AND ${current})
     FROM events
-    WHERE ${base}${allFilterClause} AND timestamp >= ${date(bounds.previousFrom)} AND (${current} OR event = 'active_minute')`;
+    WHERE ${base}${allFilterClause} AND ${withPreviousRange(` OR event = 'active_minute'`)}`;
 
+  // 일별 행 수는 기간 일수를 넘지 않는다(KST 날짜로 묶음). 고정 상한 대신 기간 일수를 상한으로 쓴다.
   const daily = `SELECT ${kstDay},
     uniqExactIf(distinct_id, event = 'active_minute'),
     countIf(event = 'active_minute'),
@@ -107,7 +117,7 @@ export function buildShookshokQueries(
     WHERE ${where}
     GROUP BY 1
     ORDER BY 1
-    LIMIT 90`;
+    LIMIT ${bounds.dayCount}`;
 
   const breakdown = `SELECT kind, item_key, cnt, idays FROM (
     SELECT kind, item_key, cnt, idays FROM (
@@ -391,6 +401,8 @@ export function buildShookshokQueries(
   // 방문(visits)은 브라우저 탭마다 새로 만드는 임시 ID(distinct_id)의 고유 수다.
   const siteBase = `event IN (${SITE_EVENT_LIST}) AND ${envClause} AND ${timeBound}`;
   const siteWhere = `${siteBase} AND ${current}`;
+  // 종합 행은 이전 기간 조회·방문도 함께 센다. 전체 기간은 이전 기간이 없어 현재 기간만 읽는다.
+  const siteSumRange = bounds.previousFrom === null ? current : `timestamp >= ${date(bounds.previousFrom)}`;
   const isView = `event = 'site_pageview'`;
   const isClick = `event = 'site_download_click'`;
   const siteRows = (kind: string, keyExpr: string, filter: string, limit: number, extraExpr = `''`) => `
@@ -420,7 +432,7 @@ export function buildShookshokQueries(
           toString(uniqExactIf(distinct_id, ${isView} AND ${previous}))
         ) AS extra
         FROM events
-        WHERE ${siteBase} AND timestamp >= ${date(bounds.previousFrom)}
+        WHERE ${siteBase} AND ${siteSumRange}
     )
     UNION ALL
     SELECT kind, item_key, cnt, visits, extra FROM (
@@ -433,7 +445,7 @@ export function buildShookshokQueries(
         WHERE ${siteWhere}
         GROUP BY 2
         ORDER BY 2
-        LIMIT 90
+        LIMIT ${bounds.dayCount}
     )
     UNION ALL${siteRows('page', hogqlStr('path', '/'), isView, 60)}
     UNION ALL${siteRows('ref', hogqlStr('referrer_host', 'direct'), isView, 40)}

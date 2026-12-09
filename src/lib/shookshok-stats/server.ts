@@ -7,7 +7,7 @@ import {
   FRESH_MS,
   OPTIONAL_SECTIONS,
   assembleShookshokStats,
-  periodBounds,
+  shookshokSnapshotCacheArgs,
   type ShookshokStatsData,
   type ShookshokStatsInput,
 } from './model';
@@ -80,7 +80,8 @@ const getCachedSnapshot = unstable_cache(
     return snap;
   },
   // v3: 사이트(site) 섹션 추가로 응답 형태가 바뀌어 이전 L2 캐시를 쓰지 않는다.
-  ['shookshok-stats-snapshot-v3'],
+  // v4: 전체 기간('all')과 dayCount·granularity·comparable 필드 추가, 비교값 null 허용으로 응답 형태가 바뀌었다.
+  ['shookshok-stats-snapshot-v4'],
   { revalidate: 180, tags: [SHOOKSHOK_CACHE_TAG] },
 );
 
@@ -99,18 +100,9 @@ export async function getShookshokStats(input: ShookshokStatsInput, schedule?: S
 
   // L2 분산 캐시(Vercel Data Cache): 초기 swr 조회 시 멀티 인스턴스 간 3분 공유 (fresh 재조회는 직접 실행)
   if (input.mode === 'swr' && !input.retrySections?.length) {
-    const { through } = periodBounds(input.days);
     try {
-      const cached = await getCachedSnapshot(
-        config.project,
-        input.days,
-        through,
-        input.version,
-        input.channel,
-        input.os,
-        input.arch,
-        input.environment,
-      );
+      // 기간(days)·오늘(KST)이 캐시 인자에 들어가 'all'과 숫자 기간의 스냅샷이 서로 덮지 않는다.
+      const cached = await getCachedSnapshot(...shookshokSnapshotCacheArgs(config.project, input));
       const nowMs = Date.now();
       const calculatedMs = Date.parse(cached.calculatedAt);
       const queriedMs = Date.parse(cached.queriedAt);

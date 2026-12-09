@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronDown, Download, Eye, Globe2, Info, MousePointerClick, Users, type LucideIcon } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useReducedMotion } from 'framer-motion';
@@ -12,14 +12,17 @@ import {
   formatSitePlacement,
   formatSiteReferrer,
 } from '@/lib/shookshok-stats/catalog';
-import type {
-  OptionalSectionId,
-  ShookshokSiteDaily,
-  ShookshokSiteRow,
-  ShookshokStatsData,
+import {
+  comparePct,
+  toShookshokSiteTrend,
+  type OptionalSectionId,
+  type ShookshokSiteRow,
+  type ShookshokSiteTrendPoint,
+  type ShookshokStatsData,
+  type TrendGranularity,
 } from '@/lib/shookshok-stats/model';
 import { AnimatedNumber } from '../../analytics-kit/AnimatedNumber';
-import { Empty, Panel, SectionErrorState, formatDay, formatNum, formatShortDay } from '../shared';
+import { Empty, Panel, SectionErrorState, formatBucketRange, formatDay, formatNum, formatShortDay } from '../shared';
 import styles from '../ShookshokStats.module.css';
 
 const chartTick = { fontSize: 13, fill: 'var(--ss-muted)' };
@@ -34,20 +37,22 @@ const METRIC_LABEL: Record<SiteMetric, { label: string; unit: string }> = {
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
 
 const SiteTrendChart = memo(function SiteTrendChart({
-  daily,
+  points,
   metric,
-  days,
+  granularity,
 }: {
-  daily: ShookshokSiteDaily[];
+  points: ShookshokSiteTrendPoint[];
   metric: SiteMetric;
-  days: number;
+  granularity: TrendGranularity;
 }) {
   const reduced = !!useReducedMotion();
+  const weekly = granularity === 'week';
   const { label, unit } = METRIC_LABEL[metric];
+  const byDate = new Map(points.map(p => [p.date, p]));
   return (
-    <div className={styles.chart} aria-label={`일별 사이트 ${label} 추이`}>
+    <div className={styles.chart} aria-label={`${weekly ? '주별' : '일별'} 사이트 ${label} 추이`}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={daily} margin={{ top: 14, right: 12, bottom: 4, left: 0 }}>
+        <LineChart data={points} margin={{ top: 14, right: 12, bottom: 4, left: 0 }}>
           <CartesianGrid stroke="var(--ss-line)" strokeDasharray="3 4" vertical={false} />
           <XAxis
             dataKey="date"
@@ -61,7 +66,10 @@ const SiteTrendChart = memo(function SiteTrendChart({
           />
           <YAxis allowDecimals={false} tickFormatter={v => formatNum(Number(v))} tick={chartTick} tickLine={false} axisLine={false} width={44} />
           <Tooltip
-            labelFormatter={v => `${formatDay(String(v))} · 한국 시간`}
+            labelFormatter={v => {
+              const p = byDate.get(String(v));
+              return weekly && p ? `${formatBucketRange(p)} · 주간(월요일 시작) · 한국 시간` : `${formatDay(String(v))} · 한국 시간`;
+            }}
             formatter={value => [`${formatNum(Number(value))}${unit}`, label]}
             cursor={{ stroke: 'var(--ss-line)', strokeWidth: 1.5 }}
             contentStyle={{
@@ -79,7 +87,7 @@ const SiteTrendChart = memo(function SiteTrendChart({
             dataKey={metric}
             stroke="var(--ss-accent)"
             strokeWidth={2.5}
-            dot={{ r: days === 90 ? 2 : 3.5, fill: 'var(--ss-paper)', strokeWidth: 2 }}
+            dot={{ r: points.length > 60 ? 2 : 3.5, fill: 'var(--ss-paper)', strokeWidth: 2 }}
             activeDot={{ r: 5.5, strokeWidth: 0, fill: 'var(--ss-accent)' }}
             connectNulls={false}
             isAnimationActive={!reduced}
@@ -183,6 +191,10 @@ export function SiteTab({
 }) {
   const [metric, setMetric] = useState<SiteMetric>('pageviews');
   const site = data.site;
+  const siteDaily = site?.daily;
+  const weekly = data.granularity === 'week';
+  // 92일을 넘는 기간은 KST ISO 주(월요일 시작)로 묶는다. 요약 지표는 그대로다.
+  const trend = useMemo(() => (siteDaily ? toShookshokSiteTrend(siteDaily, data.granularity) : []), [siteDaily, data.granularity]);
 
   if (!site || data.sections.site === 'error') {
     return (
@@ -193,7 +205,8 @@ export function SiteTab({
   }
 
   const observed = site.pageviews > 0 || site.downloadClicks > 0;
-  const change = site.prevPageviews > 0 ? Math.round(((site.pageviews - site.prevPageviews) / site.prevPageviews) * 100) : null;
+  // 전체 기간은 이전 기간이 없어 prevPageviews가 null → 증감을 표시하지 않는다(0%로 만들지 않는다).
+  const change = comparePct(site.pageviews, site.prevPageviews);
   const conversion = pct(site.downloadVisits, site.visits);
   const today = site.daily.at(-1);
   const todayValue = today ? today[metric] : null;
@@ -252,8 +265,12 @@ export function SiteTab({
 
       <div className={styles.overview}>
         <Panel
-          title="일별 사이트 유입"
-          subtitle="한국 시간 기준 · 기록 없는 날은 선을 잇지 않습니다."
+          title={weekly ? '주별 사이트 유입' : '일별 사이트 유입'}
+          subtitle={
+            weekly
+              ? '한국 시간, 월요일 시작 주 · 주 값은 일별 값의 합 · 기록 없는 주는 선을 잇지 않습니다.'
+              : '한국 시간 기준 · 기록 없는 날은 선을 잇지 않습니다.'
+          }
           right={
             <div className={styles.smallTabs}>
               {(Object.keys(METRIC_LABEL) as SiteMetric[]).map(m => (
@@ -271,7 +288,7 @@ export function SiteTab({
             </strong>
             <span className={styles.liveChip}>오늘 · 집계 중</span>
           </div>
-          <SiteTrendChart daily={site.daily} metric={metric} days={data.days} />
+          <SiteTrendChart points={trend} metric={metric} granularity={data.granularity} />
         </Panel>
 
         <Panel title="많이 본 페이지" subtitle="페이지 조회 순">
@@ -352,13 +369,13 @@ export function SiteTab({
       <details className={styles.definitions}>
         <summary>
           <ChevronDown size={16} className={styles.chevron} />
-          일별 사이트 수치를 표로 보기
+          {weekly ? '주별 사이트 수치를 표로 보기 (KST, 월요일 시작 주)' : '일별 사이트 수치를 표로 보기'}
         </summary>
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>날짜</th>
+                <th>{weekly ? '주' : '날짜'}</th>
                 <th>페이지 조회</th>
                 <th>방문</th>
                 <th>내려받기 클릭</th>
@@ -366,9 +383,9 @@ export function SiteTab({
               </tr>
             </thead>
             <tbody>
-              {site.daily.map(d => (
+              {trend.map(d => (
                 <tr key={d.date}>
-                  <td>{formatDay(d.date)}</td>
+                  <td>{weekly ? formatBucketRange(d) : formatDay(d.date)}</td>
                   <td>{d.pageviews === null ? <span className={styles.muted}>기록 없음</span> : formatNum(d.pageviews)}</td>
                   <td>{formatNum(d.visits)}</td>
                   <td>{formatNum(d.downloadClicks)}</td>

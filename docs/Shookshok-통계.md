@@ -4,7 +4,7 @@
 
 - 데이터 센터 → `Tidy 통계` 바로 아래 **슉쇽 통계** (`viewMode: 'shookshok_stats'`). PC·모바일 사이드바·명령 팔레트 동일.
 - 직접 주소: `/shookshok-stats`. 비로그인은 `/login`으로 이동하고, 서버(`src/lib/posthog-stats/auth.ts`의 `requireShookshokStatsUser`)가 매 요청마다 허용 UUID(`SHOOKSHOK_STATS_ALLOWED_USER_IDS` → `STATS_ALLOWED_USER_IDS` → `TIDY_STATS_ALLOWED_USER_IDS`) 및 `public.users.username === 'rudgnswh12'` 이중 검증으로 차단한다.
-- 필터: 기간(`오늘 · 7일 · 30일 · 90일`), 앱 버전, 배포 채널(`win-store`, `win-nsis`, `win-portable`, `mac-app`), OS(`windows`, `macos`), Arch(`x86_64`, `aarch64`), 수집 환경(`production`, `test`).
+- 필터: 기간(`오늘 · 7일 · 30일 · 90일 · 전체`), 앱 버전, 배포 채널(`win-store`, `win-nsis`, `win-portable`, `mac-app`), OS(`windows`, `macos`), Arch(`x86_64`, `aarch64`), 수집 환경(`production`, `test`).
 - 6개 탭: `전체 요약` · `도구 심층` · `온보딩·UX·설정` · `배포·업데이트·채널` · `사이트 유입` · `수집·오류·품질`.
   - `오늘(1일)` 선택 시(또는 일별/시간대 토글 시) KST 0~23시 시간대별 사용 패턴 막대 차트를 제공한다.
   - `도구 심층` 탭은 `InspectorSplit`으로 12대 도구 전체를 선택해 퍼널·세부 워크플로를 드릴다운한다.
@@ -40,6 +40,17 @@ Production (및 Preview 필요 시 Preview)에 저장한 뒤 재배포한다. �
 - **지표 정의**: 페이지 조회 = `site_pageview` 횟수, 방문 = 임시 ID 고유 수(탭 기준, 날짜를 넘기면 일별 합과 기간 값이 다를 수 있음), 방문→내려받기 클릭 = 클릭한 방문 / 방문. 이벤트가 하나도 없는 날은 `null`(기록 없음), 섹션 실패나 응답 형식 오류는 `site: null` + `sections.site = 'error'`로 두고 0으로 바꾸지 않는다.
 - 수집 시작 전 기간은 비어 있는 것이 정상이다. L2 캐시 키는 응답 형태가 바뀌어 `shookshok-stats-snapshot-v3`로 올렸다.
 
+## 전체 기간(`'all'`) — 슉쇽 앱 관리자 탭과 같은 의미 계약
+
+- **값**: 기간 식별자 `'all'`(숫자 0 금지 — 거짓 값이라 기본값 처리에 먹힌다), 표시 이름 `전체`, 단추 순서 `오늘 · 7일 · 30일 · 90일 · 전체`. URL은 `?days=all`, 서버 입력 검증(`PERIODS.includes`)도 `'all'`을 받는다. `0`·`'7'`·`'ALL'`은 거부한다.
+- **시작일**: `ALL_TIME_START_KST = '2026-12-01'`(`model.ts` 한 곳, 운영 앱 이벤트의 첫 KST 날짜). 끝은 다른 기간과 같이 오늘(KST) 포함. `periodBounds`가 `dayCount`(시작일~오늘 KST 일수)·`granularity`를 함께 준다.
+- **이전 기간 비교 없음**: 조회문의 이전 기간 조건을 `1 = 0`(항상 거짓)으로 두고 이전 기간 범위를 읽지 않는다. 모델은 `comparable: false`, `summary.prevAvgDau = null`, `site.prevPageviews/prevVisits = null`로 돌려 증감 줄을 숨긴다(0·0%로 바꾸지 않는다). 숫자 기간에서 이전 관측이 없을 때의 `0`은 그대로다.
+- **추이 단위**: 기간 일수 92일 이하는 일 단위, 초과는 KST ISO 주(월요일 시작) 단위(`toShookshokTrend`·`toShookshokSiteTrend`). 응답의 `daily` 배열은 늘 일 단위라 최고 DAU·관측일·기록 없는 날짜 계산은 그대로다. 주 단위 DAU는 `주 평균 DAU`(주 안 설치·일 ÷ DAU가 관측된 날), 분·세션·실행·오류·사이트 지표는 주 합계, 전부 미관측인 주는 `null`. 첫·마지막 주는 기간 안 날짜만 센다.
+- **상한**: 일별 조회문과 사이트 `day` 행의 고정 `LIMIT 90`을 기간 일수(`LIMIT ${dayCount}`)로 바꿨다(30일 조회는 `LIMIT 30`).
+- **평균 DAU 분모**: 모든 기간이 같은 정의 — 기간(시작일~오늘 KST) 안에서 DAU가 관측된 날 수(기존 정의 유지).
+- **캐시**: SWR 키·L2 `unstable_cache` 인자(`shookshokSnapshotCacheArgs`)에 기간 값이 그대로 들어가 `'all'`과 숫자 기간이 서로 덮지 않는다. 응답 형태가 바뀌어 L2 키를 `shookshok-stats-snapshot-v4`로 올렸다. L1·PostHog 캐시는 조회문 문자열이 키라, 문자열이 같으면 결과도 같다.
+- **표기**: 화면 `전체 · 12월 1일 ~ 오늘 · N일`, 내보내기 `조회 기간 2026-12-01 ~ 오늘 (전체 · N일, KST)`, 파일 이름 `…-전체-…`. 내보내기의 시작 날짜를 UTC로 잘라 하루 앞 날짜가 나오던 문제도 KST 날짜로 고쳤다.
+
 ## PostHog 프로젝트(`780610`) 전용 대시보드
 
 Tidy Task(`615314`)와 완전히 분리된 `Shookshok` 프로젝트(`780610`, 타임존 `Asia/Seoul`)에 4종 대시보드가 구성되어 있다:
@@ -55,7 +66,7 @@ Tidy Task(`615314`)와 완전히 분리된 `Shookshok` 프로젝트(`780610`, �
 
 ```bash
 # 단위 테스트 (Tidy 회귀 + 슉쇽 6쿼리/36종/부분격리/권한)
-npx tsx --test tests/tidy-stats.test.ts tests/shookshok-stats.test.ts tests/shookshok-stats-auth.test.ts
+npx tsx --test tests/tidy-stats.test.ts tests/shookshok-stats.test.ts tests/shookshok-stats-auth.test.ts tests/shookshok-stats-all-period.test.ts
 
 # 타입 검사 및 Next.js 프로덕션 빌드
 npx tsc --noEmit

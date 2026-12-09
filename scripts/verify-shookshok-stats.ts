@@ -4,6 +4,7 @@ import { createPosthogStatsEngine } from '../src/lib/posthog-stats/engine';
 import { runQuery } from '../src/lib/posthog-stats/transport';
 import {
   OPTIONAL_SECTIONS,
+  PERIODS,
   assembleShookshokStats,
   parseShookshokInput,
   splitShookshokBreakdown,
@@ -141,12 +142,13 @@ async function main() {
     staleIfError: true,
     computeConcurrency: 6,
   });
-  for (const days of [1, 7, 30, 90] as const) {
+  for (const days of PERIODS) {
     const started = performance.now();
     const snap = await engine.getSnapshot(config, parseShookshokInput({ days, environment: envArg, mode: 'fresh' }));
-    check(snap.days === days && snap.daily.length === days, `${days}일 조회 범위 일치`);
-    check(!snap.degraded, `${days}일 조회 부분 실패 0건`);
-    console.log(`실행기 ${days}일: 정상 (${ms(started)})`);
+    check(snap.days === days && snap.daily.length === snap.dayCount, `${days} 조회 범위 일치`);
+    check(days !== 'all' || (snap.comparable === false && snap.summary.prevAvgDau === null), '전체 기간 비교 없음');
+    check(!snap.degraded, `${days} 조회 부분 실패 0건`);
+    console.log(`실행기 ${days}(${snap.dayCount}일, ${snap.granularity}): 정상 (${ms(started)})`);
   }
   console.log('슉쇽 PostHog 7쿼리 · 앱 5불변식 · 사이트 불변식 · 부분 격리 · 필터 검증 완료');
 }

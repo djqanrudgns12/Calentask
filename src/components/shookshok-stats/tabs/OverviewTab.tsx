@@ -15,13 +15,22 @@ import {
 } from 'recharts';
 import { useReducedMotion } from 'framer-motion';
 import { SHOOKSHOK_TOOL_NAMES } from '@/lib/shookshok-stats/catalog';
-import type { OptionalSectionId, ShookshokDaily, ShookshokHourly, ShookshokStatsData } from '@/lib/shookshok-stats/model';
+import {
+  periodLabel,
+  toShookshokTrend,
+  type OptionalSectionId,
+  type ShookshokHourly,
+  type ShookshokStatsData,
+  type ShookshokTrendPoint,
+  type TrendGranularity,
+} from '@/lib/shookshok-stats/model';
 import { AnimatedNumber } from '../../analytics-kit/AnimatedNumber';
 import {
   Panel,
   SectionErrorState,
   ShookshokToolIcon,
   VersionStrip,
+  formatBucketRange,
   formatDay,
   formatNum,
   formatShortDay,
@@ -32,21 +41,23 @@ import styles from '../ShookshokStats.module.css';
 const chartTick = { fontSize: 13, fill: 'var(--ss-muted)' };
 
 const DailyTrendChart = memo(function DailyTrendChart({
-  daily,
+  points,
   metric,
-  days,
+  granularity,
 }: {
-  daily: ShookshokDaily[];
+  points: ShookshokTrendPoint[];
   metric: 'dau' | 'minutes' | 'sessions';
-  days: number;
+  granularity: TrendGranularity;
 }) {
   const reduced = !!useReducedMotion();
+  const weekly = granularity === 'week';
   const unit = metric === 'dau' ? '대' : metric === 'minutes' ? '분' : '회';
-  const label = metric === 'dau' ? 'DAU' : metric === 'minutes' ? '활동 분' : '사용 세션';
+  const label = metric === 'dau' ? (weekly ? '주 평균 DAU' : 'DAU') : metric === 'minutes' ? '활동 분' : '사용 세션';
+  const byDate = new Map(points.map(p => [p.date, p]));
   return (
-    <div className={styles.chart} aria-label={`일별 ${label} 추이`}>
+    <div className={styles.chart} aria-label={`${weekly ? '주별' : '일별'} ${label} 추이`}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={daily} margin={{ top: 14, right: 12, bottom: 4, left: 0 }}>
+        <LineChart data={points} margin={{ top: 14, right: 12, bottom: 4, left: 0 }}>
           <CartesianGrid stroke="var(--ss-line)" strokeDasharray="3 4" vertical={false} />
           <XAxis
             dataKey="date"
@@ -60,7 +71,10 @@ const DailyTrendChart = memo(function DailyTrendChart({
           />
           <YAxis allowDecimals={false} tickFormatter={v => formatNum(Number(v))} tick={chartTick} tickLine={false} axisLine={false} width={44} />
           <Tooltip
-            labelFormatter={v => `${formatDay(String(v))} · 한국 시간`}
+            labelFormatter={v => {
+              const p = byDate.get(String(v));
+              return weekly && p ? `${formatBucketRange(p)} · 주간(월요일 시작) · 한국 시간` : `${formatDay(String(v))} · 한국 시간`;
+            }}
             formatter={value => [`${formatNum(Number(value))}${unit}`, label]}
             cursor={{ stroke: 'var(--ss-line)', strokeWidth: 1.5 }}
             contentStyle={{
@@ -78,7 +92,7 @@ const DailyTrendChart = memo(function DailyTrendChart({
             dataKey={metric}
             stroke="var(--ss-accent)"
             strokeWidth={2.5}
-            dot={{ r: days === 90 ? 2 : 3.5, fill: 'var(--ss-paper)', strokeWidth: 2 }}
+            dot={{ r: points.length > 60 ? 2 : 3.5, fill: 'var(--ss-paper)', strokeWidth: 2 }}
             activeDot={{ r: 5.5, strokeWidth: 0, fill: 'var(--ss-accent)' }}
             connectNulls={false}
             isAnimationActive={!reduced}
@@ -157,6 +171,9 @@ export function OverviewTab({
   const [hourlyMetric, setHourlyMetric] = useState<'minutes' | 'sessions' | 'installDays'>('minutes');
 
   const isHourlyMode = data.days === 1 || chartView === 'hourly';
+  const weekly = data.granularity === 'week';
+  // 92일을 넘는 기간은 KST ISO 주(월요일 시작)로 묶어 그린다. 요약 지표는 늘 일 단위 daily로 계산된다.
+  const trend = useMemo(() => toShookshokTrend(data.daily, data.granularity), [data.daily, data.granularity]);
   const today = data.daily.at(-1);
   const s = data.summary;
   const observed = s.events > 0;
@@ -174,12 +191,14 @@ export function OverviewTab({
     <>
       <div className={styles.overview}>
         <Panel
-          title={isHourlyMode ? 'KST 시간대별 사용 패턴 (0~23시)' : '일별 사용 추이'}
+          title={isHourlyMode ? 'KST 시간대별 사용 패턴 (0~23시)' : weekly ? '주별 사용 추이' : '일별 사용 추이'}
           subtitle={
             isHourlyMode
               ? '학교 수업 교시·업무 시간대별 집중 구간을 확인합니다.'
               : chartMetric === 'dau'
-                ? '하루에 실제 활동이 있었던 설치 (KST DAU)'
+                ? weekly
+                  ? '주마다 DAU가 관측된 날의 평균 (KST, 월요일 시작 주)'
+                  : '하루에 실제 활동이 있었던 설치 (KST DAU)'
                 : chartMetric === 'minutes'
                   ? '도구 활동이 관측된 분의 합계'
                   : '새로 시작된 사용 세션 횟수'
@@ -189,7 +208,7 @@ export function OverviewTab({
               {data.days !== 1 && (
                 <div className={styles.smallTabs}>
                   <button type="button" aria-pressed={chartView === 'auto'} onClick={() => setChartView('auto')}>
-                    일별 추이
+                    {weekly ? '주별 추이' : '일별 추이'}
                   </button>
                   <button type="button" aria-pressed={chartView === 'hourly'} onClick={() => setChartView('hourly')}>
                     시간대별
@@ -248,7 +267,13 @@ export function OverviewTab({
               </div>
               <HourlyPatternChart hourly={data.hourly} metric={hourlyMetric} />
               <div className={styles.chartFooter}>
-                <span>{data.days === 1 ? '오늘(1일) 조회에서는 자동으로 시간대별 분포를 표시합니다.' : `선택 기간(${data.days}일) 합산 시간대 분포입니다.`}</span>
+                <span>
+                  {data.days === 1
+                    ? '오늘(1일) 조회에서는 자동으로 시간대별 분포를 표시합니다.'
+                    : data.days === 'all'
+                      ? `${periodLabel(data.days)} 기간(${data.dayCount}일) 합산 시간대 분포입니다.`
+                      : `선택 기간(${data.dayCount}일) 합산 시간대 분포입니다.`}
+                </span>
               </div>
             </>
           ) : (
@@ -263,9 +288,13 @@ export function OverviewTab({
                 </strong>
                 <span className={styles.liveChip}>오늘 · 집계 중</span>
               </div>
-              <DailyTrendChart daily={data.daily} metric={chartMetric} days={data.days} />
+              <DailyTrendChart points={trend} metric={chartMetric} granularity={data.granularity} />
               <div className={styles.chartFooter}>
-                <span>기록 없는 날은 선을 연결하지 않습니다.</span>
+                <span>
+                  {weekly
+                    ? '기록 없는 주는 선을 연결하지 않습니다. 첫·마지막 주는 기간 안 날짜만 셉니다.'
+                    : '기록 없는 날은 선을 연결하지 않습니다.'}
+                </span>
                 {missingDays > 0 && (
                   <button type="button" onClick={() => onNavigateTab('quality')}>
                     미관측 {missingDays}일 확인
@@ -371,14 +400,14 @@ export function OverviewTab({
       <details className={styles.definitions}>
         <summary>
           <ChevronDown size={16} className={styles.chevron} />
-          일별 수치를 표로 보기
+          {weekly ? '주별 수치를 표로 보기 (KST, 월요일 시작 주)' : '일별 수치를 표로 보기'}
         </summary>
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>날짜</th>
-                <th>DAU</th>
+                <th>{weekly ? '주' : '날짜'}</th>
+                <th>{weekly ? '주 평균 DAU' : 'DAU'}</th>
                 <th>활동 분</th>
                 <th>세션</th>
                 <th>앱 실행</th>
@@ -386,9 +415,9 @@ export function OverviewTab({
               </tr>
             </thead>
             <tbody>
-              {data.daily.map(d => (
+              {trend.map(d => (
                 <tr key={d.date}>
-                  <td>{formatDay(d.date)}</td>
+                  <td>{weekly ? formatBucketRange(d) : formatDay(d.date)}</td>
                   <td>{formatNum(d.dau)}</td>
                   <td>{d.events ? formatNum(d.minutes) : <span className={styles.muted}>기록 없음</span>}</td>
                   <td>{formatNum(d.sessions)}</td>

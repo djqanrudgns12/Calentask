@@ -16,7 +16,7 @@ import {
   Timer,
   type LucideIcon,
 } from 'lucide-react';
-import type { OptionalSectionId } from '@/lib/shookshok-stats/model';
+import type { OptionalSectionId, TrendBucket } from '@/lib/shookshok-stats/model';
 import styles from './ShookshokStats.module.css';
 
 export const formatNum = (value: number | null | undefined) =>
@@ -35,6 +35,10 @@ export const formatTime = (value: string | null | undefined) =>
 
 export const formatDay = (value: string) =>
   new Date(value).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' });
+
+/** 그래프·표 한 점의 기간 안 날짜 범위(주 단위의 첫·마지막 주는 기간 안 날짜만). */
+export const formatBucketRange = (p: Pick<TrendBucket, 'start' | 'until'>) =>
+  p.start === p.until ? formatDay(p.start) : `${formatDay(p.start)} ~ ${formatDay(p.until)}`;
 
 export const formatShortDay = (value: string) => {
   const [, m, d] = String(value).split('-');
