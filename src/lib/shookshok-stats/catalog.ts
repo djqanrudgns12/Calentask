@@ -268,14 +268,66 @@ const TIMER_ACTION_LABELS: Record<string, string> = {
   completed: '완료 울림',
 };
 
-const UPDATE_ACTION_LABELS: Record<string, string> = {
+export const UPDATE_ACTION_LABELS: Record<string, string> = {
   popup_shown: '업데이트 알림 표시',
+  popup_deferred: '알림 보류',
+  popup_resumed: '보류 후 알림 재개',
+  prefetch_ready: '백그라운드 미리 받기 완료',
   install_started: '설치 시작',
-  install_succeeded: '설치 성공',
+  install_launched: '설치 실행 (install_launched)',
+  install_succeeded: '설치 실행 (install_launched)',
+  install_verified: '재시작 검증 성공',
   install_failed: '설치 실패',
   snoozed: '나중에 알림',
   release_notes: '릴리스 노트 열람',
+  store_update_available: 'Store 업데이트 감지',
+  store_install_started: 'Store 설치 시작',
+  store_install_succeeded: 'Store 설치 성공',
+  store_install_failed: 'Store 설치 실패',
+  store_opened: 'Store 페이지 열기',
 };
+
+export const UPDATE_DEFER_REASON_LABELS: Record<string, string> = {
+  fullscreen: '전체화면 실행 중',
+  presentation: '발표·수업 중',
+  locked: '화면 잠금 상태',
+  onboarding: '초기 설정 진행 중',
+  shortcut: '단축키 입력·편집 중',
+  busy: '도구 사용·녹화 중',
+  unknown: '기타 사유',
+};
+
+export const UPDATE_WAITED_BUCKET_LABELS: Record<string, string> = {
+  lt1m: '1분 미만',
+  '1_10m': '1~10분',
+  '10_60m': '10~60분',
+  '1_6h': '1~6시간',
+  '6hp': '6시간 이상',
+  unknown: '미확인',
+};
+
+export const RETURN_GAP_LABELS: Record<string, string> = {
+  fresh: '신규 (fresh)',
+  consecutive: '연속 (1일)',
+  weekly: '주간 복귀 (2~7일)',
+  monthly: '월간 복귀 (8~30일)',
+  dormant: '휴면 복귀 (31~90일)',
+  long_dormant: '장기 휴면 복귀 (91일+)',
+  upgrade: '판 업그레이드 시작',
+  reset: '수집 재시작',
+};
+
+export function formatUpdateActionLabel(action: string): string {
+  return UPDATE_ACTION_LABELS[action] ?? action;
+}
+
+export function formatDeferReasonLabel(reason: string): string {
+  return UPDATE_DEFER_REASON_LABELS[reason] ?? reason;
+}
+
+export function formatWaitedBucketLabel(bucket: string): string {
+  return UPDATE_WAITED_BUCKET_LABELS[bucket] ?? bucket;
+}
 
 const ANNOT_TOOL_LABELS: Record<string, string> = {
   pen: '펜',

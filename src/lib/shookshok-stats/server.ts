@@ -81,7 +81,8 @@ const getCachedSnapshot = unstable_cache(
   },
   // v3: 사이트(site) 섹션 추가로 응답 형태가 바뀌어 이전 L2 캐시를 쓰지 않는다.
   // v4: 전체 기간('all')과 dayCount·granularity·comparable 필드 추가, 비교값 null 허용으로 응답 형태가 바뀌었다.
-  ['shookshok-stats-snapshot-v4'],
+  // v5: 고유 이용자(audience)·설치 기반(alive)·업데이트 관측 지표(updateMetrics) 추가로 응답 형태가 바뀌었다.
+  ['shookshok-stats-snapshot-v5'],
   { revalidate: 180, tags: [SHOOKSHOK_CACHE_TAG] },
 );
 

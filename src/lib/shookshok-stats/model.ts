@@ -63,7 +63,7 @@ export type EnvFilter = typeof ENV_FILTERS[number];
 export const isValidShookshokVersion = (version: string) =>
   /^\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[a-zA-Z0-9.-]{1,20})?$/.test(version);
 
-export const OPTIONAL_SECTIONS = ['hourly', 'workflowDetails', 'uxAndRelease', 'site'] as const;
+export const OPTIONAL_SECTIONS = ['hourly', 'workflowDetails', 'uxAndRelease', 'site', 'audience'] as const;
 export type OptionalSectionId = typeof OPTIONAL_SECTIONS[number];
 export type SectionId = 'core' | OptionalSectionId;
 
@@ -71,6 +71,7 @@ export const BREAKDOWN_LIMIT = 500;
 export const DETAIL_LIMIT = 600;
 export const UX_RELEASE_LIMIT = 800;
 export const SITE_LIMIT = 400;
+export const AUDIENCE_LIMIT = 100;
 
 export type ShookshokStatsInput = {
   days: Period;
@@ -86,6 +87,7 @@ export type ShookshokStatsInput = {
 export type ShookshokDaily = {
   date: string;
   dau: number | null;
+  alive?: number | null;
   minutes: number | null;
   sessions: number | null;
   appStarted: number;
@@ -169,6 +171,76 @@ export type ShookshokUpdateRow = {
   errorCode: string;
   count: number;
   installDays: number;
+};
+
+export type ShookshokUpdateMetrics = {
+  launched: number;
+  launchedV2: number;
+  launchedLegacy: number;
+  verified: number;
+  failed: number;
+  verifiedRate: number | null;
+  failedRate: number | null;
+  prefetchReady: number;
+  deferReasons: { reason: string; count: number; installDays: number }[];
+  resumeWaits: { bucket: string; count: number; installDays: number }[];
+  storeActions: { action: string; count: number; installDays: number }[];
+};
+
+export type ShookshokCoverageStats = {
+  totalEvents: number;
+  v2Events: number;
+  pct: number | null;
+  legacyPct: number | null;
+  partial: boolean;
+};
+
+export type ShookshokReturnKey =
+  | 'fresh'
+  | 'consecutive'
+  | 'weekly'
+  | 'monthly'
+  | 'dormant'
+  | 'long_dormant'
+  | 'upgrade'
+  | 'reset';
+
+export type ShookshokAudienceStats = {
+  hasV2Data: boolean;
+  uniqueActive: number | null;
+  coverage: ShookshokCoverageStats;
+  origins: { fresh: number; upgrade: number; reset: number };
+  clockSkewExcluded: number;
+  calendarWeek: { weekStart: string; uniqueActive: number | null; coverage: ShookshokCoverageStats };
+  calendarMonth: { monthStart: string; uniqueActive: number | null; coverage: ShookshokCoverageStats };
+  rolling7Unique: number | null;
+  stickiness: {
+    todayActive: number;
+    todayTotal: number;
+    rolling28Unique: number | null;
+    pct: number | null;
+    coverage28: ShookshokCoverageStats;
+  };
+  alive: {
+    hasData: boolean;
+    uniqueDevices: number | null;
+    totalEvents: number;
+    v2Events: number;
+    coverage: ShookshokCoverageStats;
+    origins: { fresh: number; upgrade: number; reset: number };
+    calendarWeekUnique: number | null;
+    calendarMonthUnique: number | null;
+    rolling28Unique: number | null;
+    todayAlive: number;
+  };
+  returnBreakdown: { key: ShookshokReturnKey; count: number }[];
+  retention: { day: number; cohortSize: number | null; retained: number | null; rate: number | null }[];
+  frequency: {
+    l7: { days: number; count: number }[];
+    l28: { days: number; count: number }[];
+    matureSampleCount: number;
+    warmingSampleCount: number;
+  };
 };
 
 export type ShookshokUpgradeRow = {
@@ -275,12 +347,14 @@ export type ShookshokStatsData = SnapshotMeta & {
     workflowDetails?: boolean;
     uxAndRelease?: boolean;
     site?: boolean;
+    audience?: boolean;
   };
   sections: {
     hourly: 'ok' | 'stale' | 'error';
     workflowDetails: 'ok' | 'stale' | 'error';
     uxAndRelease: 'ok' | 'stale' | 'error';
     site: 'ok' | 'stale' | 'error';
+    audience: 'ok' | 'stale' | 'error';
   };
   summary: {
     todayDau: number;
@@ -313,11 +387,14 @@ export type ShookshokStatsData = SnapshotMeta & {
   settingsActions: ShookshokSettingRow[];
   shortcutActions: ShookshokShortcutRow[];
   updateActions: ShookshokUpdateRow[];
+  updateMetrics: ShookshokUpdateMetrics;
   versionUpgrades: ShookshokUpgradeRow[];
   featureAdoptions: ShookshokFeatureAdoptions | null;
   eventCoverage: ShookshokEventCoverageRow[];
   /** shookshok.link 방문 지표. 섹션 조회에 실패하면 null(0으로 바꾸지 않는다). 앱 필터는 적용하지 않는다. */
   site: ShookshokSiteStats | null;
+  /** v2 집계 계약 기반 고유 이용자·설치 기반·재방문·유지율·L7/L28 지표. 섹션 조회 실패 시 null. */
+  audience: ShookshokAudienceStats | null;
 };
 
 const ALLOWED_KEYS = new Set(['days', 'version', 'channel', 'os', 'arch', 'environment', 'mode', 'retrySections']);
@@ -419,6 +496,9 @@ export function periodBounds(days: Period, now = new Date()): PeriodBounds {
 
 /** ISO UTC 시각의 KST 날짜(YYYY-MM-DD). */
 export const kstDateOf = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
+export const addKstDays = (ymd: string, n: number) =>
+  new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
+export const kstMidnightMs = (ymd: string) => Date.parse(`${ymd}T00:00:00+09:00`);
 
 /** 내보내기·화면의 '조회 기간' 표기(KST 날짜). 예: 2026-12-01 ~ 2026-12-09 */
 export const formatPeriodRange = (from: string, through: string) => `${kstDateOf(from)} ~ ${through}`;
@@ -469,6 +549,7 @@ export function fillShookshokDays(from: string, dayCount: number, rows: unknown[
     return {
       date,
       dau: r ? numeric(r[1]) : null,
+      alive: r && r.length >= 8 ? numeric(r[7]) : null,
       minutes: r ? numeric(r[2]) : null,
       sessions: r ? numeric(r[3]) : null,
       appStarted: r ? numeric(r[4]) : 0,
@@ -534,9 +615,11 @@ export function toShookshokTrend(daily: ShookshokDaily[], granularity: TrendGran
     const withDau = days.filter(d => d.dau !== null);
     const observed = withDau.filter(d => (d.dau ?? 0) > 0);
     const installDays = sumNumbers(observed.map(d => d.dau ?? 0));
+    const aliveDays = days.map(d => d.alive ?? null);
     return {
       ...bucketRange(days),
       dau: withDau.length === 0 ? null : observed.length > 0 ? Math.round((installDays / observed.length) * 10) / 10 : 0,
+      alive: sumOrNull(aliveDays),
       minutes: sumOrNull(days.map(d => d.minutes)),
       sessions: sumOrNull(days.map(d => d.sessions)),
       appStarted: sumNumbers(days.map(d => d.appStarted)),
@@ -663,6 +746,14 @@ export function splitShookshokToolDetails(rows: unknown[][] | null) {
 }
 
 const ONBOARDING_ORDER = ['welcome', 'capture', 'tools', 'teach', 'shortcuts', 'ready', 'practice_capture', 'completed'];
+const WAITED_BUCKET_ORDER = ['lt1m', '1_10m', '10_60m', '1_6h', '6hp'];
+const STORE_UPDATE_ACTIONS = [
+  'store_update_available',
+  'store_install_started',
+  'store_install_succeeded',
+  'store_install_failed',
+  'store_opened',
+];
 
 export function splitUxAndRelease(rows: unknown[][] | null) {
   const observedMap = new Map<string, { count: number; installDays: number; lastSeenAt: string | null }>();
@@ -672,6 +763,15 @@ export function splitUxAndRelease(rows: unknown[][] | null) {
   const shortcutActions: ShookshokShortcutRow[] = [];
   const updateActions: ShookshokUpdateRow[] = [];
   const versionUpgrades: ShookshokUpgradeRow[] = [];
+  const deferMap = new Map<string, { count: number; installDays: number }>();
+  const resumeMap = new Map<string, { count: number; installDays: number }>();
+  const storeActionMap = new Map<string, { count: number; installDays: number }>();
+  let launchedV2 = 0;
+  let launchedLegacy = 0;
+  let verified = 0;
+  let failed = 0;
+  let prefetchReady = 0;
+
   const captureFunnel: ShookshokCaptureFunnel = {
     started: 0,
     completed: 0,
@@ -707,21 +807,45 @@ export function splitUxAndRelease(rows: unknown[][] | null) {
         const rawChannel = idx >= 0 ? extra.slice(0, idx) : extra;
         const updateChannel = rawChannel === 'win-exe' ? 'win-nsis' : rawChannel || 'unknown';
         const errorCode = idx >= 0 ? extra.slice(idx + 1) : '';
+
+        if (itemKey === 'install_launched') launchedV2 += cnt;
+        else if (itemKey === 'install_succeeded') launchedLegacy += cnt;
+        else if (itemKey === 'install_verified') verified += cnt;
+        else if (itemKey === 'install_failed') failed += cnt;
+        else if (itemKey === 'prefetch_ready') prefetchReady += cnt;
+        else if (STORE_UPDATE_ACTIONS.includes(itemKey)) {
+          const prev = storeActionMap.get(itemKey) ?? { count: 0, installDays: 0 };
+          prev.count += cnt;
+          prev.installDays += idays;
+          storeActionMap.set(itemKey, prev);
+        }
+
+        const normAction = itemKey === 'install_succeeded' ? 'install_launched' : itemKey;
         const existing = updateActions.find(
-          u => u.action === itemKey && u.updateChannel === updateChannel && u.errorCode === errorCode,
+          u => u.action === normAction && u.updateChannel === updateChannel && u.errorCode === errorCode,
         );
         if (existing) {
           existing.count += cnt;
           existing.installDays += idays;
         } else {
           updateActions.push({
-            action: itemKey,
+            action: normAction,
             updateChannel,
             errorCode,
             count: cnt,
             installDays: idays,
           });
         }
+      } else if (kind === 'upd_def') {
+        const prev = deferMap.get(itemKey) ?? { count: 0, installDays: 0 };
+        prev.count += cnt;
+        prev.installDays += idays;
+        deferMap.set(itemKey, prev);
+      } else if (kind === 'upd_res') {
+        const prev = resumeMap.get(itemKey) ?? { count: 0, installDays: 0 };
+        prev.count += cnt;
+        prev.installDays += idays;
+        resumeMap.set(itemKey, prev);
       } else if (kind === 'upg') {
         versionUpgrades.push({
           prevVersion: extra || '(신규 설치)',
@@ -771,6 +895,36 @@ export function splitUxAndRelease(rows: unknown[][] | null) {
     return b.count - a.count;
   });
 
+  const launched = launchedV2 + launchedLegacy;
+  const verifiedRate =
+    launched > 0 && (launchedV2 > 0 || verified > 0) ? Math.min(100, Math.round((verified / launched) * 1000) / 10) : null;
+  const failedRate = launched > 0 ? Math.min(100, Math.round((failed / launched) * 1000) / 10) : null;
+
+  const updateMetrics: ShookshokUpdateMetrics = {
+    launched,
+    launchedV2,
+    launchedLegacy,
+    verified,
+    failed,
+    verifiedRate,
+    failedRate,
+    prefetchReady,
+    deferReasons: [...deferMap.entries()]
+      .map(([reason, v]) => ({ reason, count: v.count, installDays: v.installDays }))
+      .sort((a, b) => b.count - a.count || (a.reason < b.reason ? -1 : 1)),
+    resumeWaits: [...resumeMap.entries()]
+      .map(([bucket, v]) => ({ bucket, count: v.count, installDays: v.installDays }))
+      .sort((a, b) => {
+        const ia = WAITED_BUCKET_ORDER.indexOf(a.bucket);
+        const ib = WAITED_BUCKET_ORDER.indexOf(b.bucket);
+        return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib) || b.count - a.count;
+      }),
+    storeActions: STORE_UPDATE_ACTIONS.filter(act => storeActionMap.has(act)).map(action => ({
+      action,
+      ...(storeActionMap.get(action) ?? { count: 0, installDays: 0 }),
+    })),
+  };
+
   const eventCoverage: ShookshokEventCoverageRow[] = SHOOKSHOK_EVENTS.map(spec => {
     const hit = observedMap.get(spec.name);
     return {
@@ -794,6 +948,7 @@ export function splitUxAndRelease(rows: unknown[][] | null) {
     settingsActions: settingsActions.sort((a, b) => b.count - a.count),
     shortcutActions: shortcutActions.sort((a, b) => b.count - a.count),
     updateActions: updateActions.sort((a, b) => b.count - a.count),
+    updateMetrics,
     versionUpgrades: versionUpgrades.sort((a, b) => b.count - a.count),
     featureAdoptions,
     eventCoverage,
@@ -892,6 +1047,205 @@ export function splitShookshokSite(
   };
 }
 
+function calcCoverage(totalEvents: number, v2Events: number): ShookshokCoverageStats {
+  if (totalEvents <= 0) {
+    return { totalEvents: 0, v2Events: 0, pct: null, legacyPct: null, partial: false };
+  }
+  const boundedV2 = Math.min(totalEvents, v2Events);
+  const pct = Math.min(100, Math.round((boundedV2 / totalEvents) * 1000) / 10);
+  const legacyPct = Math.max(0, Math.round(((totalEvents - boundedV2) / totalEvents) * 100));
+  return {
+    totalEvents,
+    v2Events: boundedV2,
+    pct,
+    legacyPct,
+    partial: boundedV2 < totalEvents,
+  };
+}
+
+const RETURN_GAP_ORDER: readonly ShookshokReturnKey[] = [
+  'fresh',
+  'consecutive',
+  'weekly',
+  'monthly',
+  'dormant',
+  'long_dormant',
+  'upgrade',
+  'reset',
+];
+const RETENTION_DAYS = [1, 2, 3, 7, 14, 30];
+
+export function splitShookshokAudience(
+  from: string,
+  through: string,
+  rows: unknown[][] | null | undefined,
+): { data: ShookshokAudienceStats | null; truncated: boolean } {
+  if (!rows) return { data: null, truncated: false };
+  const truncated = rows.length >= AUDIENCE_LIMIT;
+
+  let actSum: { total: number; vals: number[] } | null = null;
+  let aliveSum: { total: number; vals: number[] } | null = null;
+  const retGapMap = new Map<string, number>();
+  const dnMap = new Map<number, { cohort: number; retained: number }>();
+  const l7Map = new Map<number, number>();
+  const l28Map = new Map<number, number>();
+  let matureSampleCount = 0;
+  let warmingSampleCount = 0;
+
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 4) {
+      throw new Error('고유 이용자 집계 행 형식이 올바르지 않습니다.');
+    }
+    const kind = String(row[0]);
+    const itemKey = String(row[1]);
+    const cnt = numeric(row[2]);
+    const extra = String(row[3] ?? '');
+
+    if (kind === 'act_sum') {
+      const vals = extra.split(',').map(v => numeric(v));
+      if (vals.length < 18) throw new Error('고유 이용자 요약 형식이 올바르지 않습니다.');
+      actSum = { total: cnt, vals };
+    } else if (kind === 'alive_sum') {
+      const vals = extra.split(',').map(v => numeric(v));
+      if (vals.length < 9) throw new Error('설치 기반 요약 형식이 올바르지 않습니다.');
+      aliveSum = { total: cnt, vals };
+    } else if (kind === 'ret_gap') {
+      retGapMap.set(itemKey, (retGapMap.get(itemKey) ?? 0) + cnt);
+    } else if (kind === 'dn_ret') {
+      for (const seg of extra.split('|').filter(Boolean)) {
+        const [dRaw, cRaw, rRaw] = seg.split(':');
+        const dayN = Number(dRaw);
+        if (Number.isFinite(dayN)) {
+          dnMap.set(dayN, { cohort: numeric(cRaw ?? 0), retained: numeric(rRaw ?? 0) });
+        }
+      }
+    } else if (kind === 'l7') {
+      const bucket = Number(itemKey);
+      if (Number.isInteger(bucket) && bucket >= 1 && bucket <= 7) {
+        l7Map.set(bucket, (l7Map.get(bucket) ?? 0) + cnt);
+      }
+    } else if (kind === 'l28') {
+      const bucket = Number(itemKey);
+      if (Number.isInteger(bucket) && bucket >= 1 && bucket <= 28) {
+        l28Map.set(bucket, (l28Map.get(bucket) ?? 0) + cnt);
+      }
+    } else if (kind === 'l_meta') {
+      matureSampleCount = cnt;
+      warmingSampleCount = numeric(extra || '0');
+    }
+  }
+
+  if (!actSum) return { data: null, truncated };
+
+  const [
+    v2Events,
+    periodUnique,
+    originFresh,
+    originUpgrade,
+    originReset,
+    clockSkewExcluded,
+    calWeekUnique,
+    calWeekTotal,
+    calWeekV2,
+    calMonthUnique,
+    calMonthTotal,
+    calMonthV2,
+    rolling28UniqueRaw,
+    rolling28Total,
+    rolling28V2,
+    todayActiveV2,
+    todayActiveTotal,
+    rolling7UniqueRaw,
+  ] = actSum.vals;
+
+  const [
+    v2AliveEvents = 0,
+    alivePeriodUnique = 0,
+    aliveFresh = 0,
+    aliveUpgrade = 0,
+    aliveReset = 0,
+    aliveCalWeek = 0,
+    aliveCalMonth = 0,
+    aliveRolling28 = 0,
+    todayAlive = 0,
+  ] = aliveSum?.vals ?? [];
+  const aliveTotalEvents = aliveSum?.total ?? 0;
+
+  const hasV2Data = v2Events > 0 || v2AliveEvents > 0 || calWeekV2 > 0 || calMonthV2 > 0 || rolling28V2 > 0;
+  const rolling28Unique = rolling28V2 > 0 ? rolling28UniqueRaw : null;
+  const stickinessPct =
+    rolling28Unique !== null && rolling28Unique > 0
+      ? Math.min(100, Math.round((todayActiveV2 / rolling28Unique) * 1000) / 10)
+      : null;
+
+  const fromYmd = kstDateOf(from);
+  const retention = RETENTION_DAYS.map(dayN => {
+    const cohortEnd = addKstDays(through, -dayN);
+    if (fromYmd > cohortEnd) {
+      return { day: dayN, cohortSize: null, retained: null, rate: null };
+    }
+    const pair = dnMap.get(dayN) ?? { cohort: 0, retained: 0 };
+    if (pair.cohort <= 0) {
+      return { day: dayN, cohortSize: 0, retained: 0, rate: null };
+    }
+    return {
+      day: dayN,
+      cohortSize: pair.cohort,
+      retained: pair.retained,
+      rate: Math.min(100, Math.round((pair.retained / pair.cohort) * 1000) / 10),
+    };
+  });
+
+  return {
+    truncated,
+    data: {
+      hasV2Data,
+      uniqueActive: v2Events > 0 ? periodUnique : null,
+      coverage: calcCoverage(actSum.total, v2Events),
+      origins: { fresh: originFresh, upgrade: originUpgrade, reset: originReset },
+      clockSkewExcluded,
+      calendarWeek: {
+        weekStart: isoWeekMonday(through),
+        uniqueActive: calWeekV2 > 0 ? calWeekUnique : null,
+        coverage: calcCoverage(calWeekTotal, calWeekV2),
+      },
+      calendarMonth: {
+        monthStart: `${through.slice(0, 8)}01`,
+        uniqueActive: calMonthV2 > 0 ? calMonthUnique : null,
+        coverage: calcCoverage(calMonthTotal, calMonthV2),
+      },
+      rolling7Unique: v2Events > 0 ? rolling7UniqueRaw : null,
+      stickiness: {
+        todayActive: todayActiveV2,
+        todayTotal: todayActiveTotal,
+        rolling28Unique,
+        pct: stickinessPct,
+        coverage28: calcCoverage(rolling28Total, rolling28V2),
+      },
+      alive: {
+        hasData: v2AliveEvents > 0 || aliveTotalEvents > 0,
+        uniqueDevices: v2AliveEvents > 0 ? alivePeriodUnique : null,
+        totalEvents: aliveTotalEvents,
+        v2Events: v2AliveEvents,
+        coverage: calcCoverage(aliveTotalEvents, v2AliveEvents),
+        origins: { fresh: aliveFresh, upgrade: aliveUpgrade, reset: aliveReset },
+        calendarWeekUnique: v2AliveEvents > 0 ? aliveCalWeek : null,
+        calendarMonthUnique: v2AliveEvents > 0 ? aliveCalMonth : null,
+        rolling28Unique: rolling28V2 > 0 || v2AliveEvents > 0 ? aliveRolling28 : null,
+        todayAlive,
+      },
+      returnBreakdown: RETURN_GAP_ORDER.map(key => ({ key, count: retGapMap.get(key) ?? 0 })),
+      retention,
+      frequency: {
+        l7: Array.from({ length: 7 }, (_, i) => ({ days: i + 1, count: l7Map.get(i + 1) ?? 0 })),
+        l28: Array.from({ length: 28 }, (_, i) => ({ days: i + 1, count: l28Map.get(i + 1) ?? 0 })),
+        matureSampleCount,
+        warmingSampleCount,
+      },
+    },
+  };
+}
+
 export function assembleShookshokStats(
   input: Pick<ShookshokStatsInput, 'days' | 'version' | 'channel' | 'os' | 'arch' | 'environment'>,
   bounds: PeriodBounds,
@@ -903,6 +1257,7 @@ export function assembleShookshokStats(
     workflowDetails: unknown[][] | null;
     uxAndRelease: unknown[][] | null;
     site: unknown[][] | null;
+    audience?: unknown[][] | null;
   },
   meta: SnapshotMeta,
 ): ShookshokStatsData {
@@ -949,6 +1304,16 @@ export function assembleShookshokStats(
     site = null;
   }
 
+  let audience: ShookshokAudienceStats | null = null;
+  let audienceTruncated = false;
+  try {
+    const parsedAudience = splitShookshokAudience(bounds.from, bounds.through, results.audience);
+    audience = parsedAudience.data;
+    audienceTruncated = parsedAudience.truncated;
+  } catch {
+    audience = null;
+  }
+
   const errMap = meta.sectionErrors ?? {};
   const sectionStatus = (name: OptionalSectionId, hasData: boolean): 'ok' | 'stale' | 'error' => {
     const e = errMap[name];
@@ -958,12 +1323,13 @@ export function assembleShookshokStats(
   };
 
   const truncated =
-    bd.truncated || wf.truncated || ux.truncated || site?.truncated
+    bd.truncated || wf.truncated || ux.truncated || site?.truncated || audienceTruncated
       ? {
           ...(bd.truncated ? { breakdown: true } : {}),
           ...(wf.truncated ? { workflowDetails: true } : {}),
           ...(ux.truncated ? { uxAndRelease: true } : {}),
           ...(site?.truncated ? { site: true } : {}),
+          ...(audienceTruncated ? { audience: true } : {}),
         }
       : undefined;
 
@@ -986,6 +1352,7 @@ export function assembleShookshokStats(
       workflowDetails: sectionStatus('workflowDetails', results.workflowDetails !== null),
       uxAndRelease: sectionStatus('uxAndRelease', results.uxAndRelease !== null),
       site: sectionStatus('site', site !== null),
+      audience: sectionStatus('audience', audience !== null),
     },
     summary: {
       todayDau,
@@ -1017,9 +1384,11 @@ export function assembleShookshokStats(
     settingsActions: ux.settingsActions,
     shortcutActions: ux.shortcutActions,
     updateActions: ux.updateActions,
+    updateMetrics: ux.updateMetrics,
     versionUpgrades: ux.versionUpgrades,
     featureAdoptions: ux.featureAdoptions,
     eventCoverage: ux.eventCoverage,
     site,
+    audience,
   };
 }

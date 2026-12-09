@@ -80,6 +80,7 @@ export default function ShookshokStatsDashboard() {
     if (data.sections.workflowDetails === 'error') out.push('workflowDetails');
     if (data.sections.uxAndRelease === 'error') out.push('uxAndRelease');
     if (data.sections.site === 'error') out.push('site');
+    if (data.sections.audience === 'error') out.push('audience');
     return out;
   }, [data]);
 
@@ -531,8 +532,9 @@ export default function ShookshokStatsDashboard() {
             통계 해석과 개인정보 비식별 안내
           </summary>
           <p>
-            일별 활성 설치(DAU)는 한국 시간(KST) 자정마다 새로 생성되는 일회성 랜덤 식별자 기준입니다. 날짜가 바뀌면 같은 PC도
-            새 식별자로 집계되므로, 기간 총합은 연인원(설치·일)과 일평균 DAU로 표시하며 다일 누적 MAU는 산출하지 않습니다.
+            일별 활성 설치(DAU)는 한국 시간(KST) 자정마다 새로 생성되는 일회성 랜덤 식별자 기준입니다. v2 수집 판부터는 기기 안에서
+            계산한 사용 간격·최근 7·28일 사용 일수·특정 경과일 여부만 하루 한 번 보내 고유 사용 기기·재방문·유지율·설치 기반을
+            집계하며, 날짜 이력이나 영구 식별자는 보내지 않습니다.
           </p>
           <p>
             모든 채널(Microsoft Store, Windows NSIS, 포터블, macOS)의 사용자는 설정 › 일반 › 익명 사용 통계에서 언제든 끄거나

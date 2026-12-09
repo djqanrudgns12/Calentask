@@ -1,10 +1,15 @@
 import { SHOOKSHOK_SITE_EVENTS } from './catalog';
-import { hogqlBool, hogqlNum, hogqlSortedArrayCsv, hogqlStr } from './hogql';
+import { hogqlBool, hogqlIntOrNull, hogqlNum, hogqlSortedArrayCsv, hogqlStr } from './hogql';
 import {
+  AUDIENCE_LIMIT,
   BREAKDOWN_LIMIT,
   DETAIL_LIMIT,
   SITE_LIMIT,
   UX_RELEASE_LIMIT,
+  addKstDays,
+  isoWeekMonday,
+  kstDateOf,
+  kstMidnightMs,
   periodBounds,
   type ShookshokStatsInput,
 } from './model';
@@ -79,7 +84,8 @@ export function buildShookshokQueries(
     bounds.previousFrom === null
       ? current
       : `timestamp >= ${date(bounds.previousFrom)} AND (${current}${prefix})`;
-  const kstDay = `toString(toDate(toTimeZone(timestamp, 'Asia/Seoul')))`;
+  const kstDate = `toDate(toTimeZone(timestamp, 'Asia/Seoul'))`;
+  const kstDay = `toString(${kstDate})`;
   const kstHour = `toHour(toTimeZone(timestamp, 'Asia/Seoul'))`;
   const where = `${base} AND ${current}${allFilterClause}`;
   const workflowEventList = WORKFLOW_EVENTS.map(e => `'${e}'`).join(', ');
@@ -112,7 +118,8 @@ export function buildShookshokQueries(
     countIf(event = 'session_started'),
     countIf(event = 'app_started'),
     countIf(event = 'app_error'),
-    count()
+    count(),
+    uniqExactIf(distinct_id, event = 'app_alive')
     FROM events
     WHERE ${where}
     GROUP BY 1
@@ -340,7 +347,33 @@ export function buildShookshokQueries(
         WHERE ${where} AND event = 'update_action'
         GROUP BY 2, 5
         ORDER BY cnt DESC
-        LIMIT 50
+        LIMIT 80
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'upd_def' AS kind,
+        ${hogqlStr('reason', 'unknown')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        ${normUpdateChannelExpr} AS extra
+        FROM events
+        WHERE ${where} AND event = 'update_action' AND ${hogqlStr('action', '')} = 'popup_deferred'
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT 30
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, idays, extra FROM (
+      SELECT 'upd_res' AS kind,
+        ${hogqlStr('waited_bucket', 'unknown')} AS item_key,
+        count() AS cnt,
+        uniqExact(tuple(${kstDay}, distinct_id)) AS idays,
+        ${normUpdateChannelExpr} AS extra
+        FROM events
+        WHERE ${where} AND event = 'update_action' AND ${hogqlStr('action', '')} = 'popup_resumed'
+        GROUP BY 2, 5
+        ORDER BY cnt DESC
+        LIMIT 30
     )
     UNION ALL
     SELECT kind, item_key, cnt, idays, extra FROM (
@@ -461,6 +494,161 @@ export function buildShookshokQueries(
     UNION ALL${siteRows('dlp', hogqlStr('placement', 'other'), isClick, 20)}
   ) LIMIT ${SITE_LIMIT}`;
 
+  // 고유 이용자·설치 기반·재방문·유지율·L7/L28 분포(집계 계약 v2)
+  const fromYmd = kstDateOf(bounds.from);
+  const throughYmd = bounds.through;
+  const weekStartYmd = isoWeekMonday(throughYmd);
+  const monthStartYmd = `${throughYmd.slice(0, 8)}01`;
+  const rolling28StartYmd = addKstDays(throughYmd, -27);
+  const rolling7StartYmd = addKstDays(throughYmd, -6);
+  const scanStartYmd = [fromYmd, weekStartYmd, monthStartYmd, rolling28StartYmd].reduce((min, d) => (d < min ? d : min));
+  const scanStartIso = new Date(kstMidnightMs(scanStartYmd)).toISOString();
+  const audienceWhere = `${base}${allFilterClause} AND timestamp >= ${date(scanStartIso)} AND event IN ('app_active', 'app_alive')`;
+
+  const gActive = hogqlIntOrNull('prev_active_gap');
+  const gAlive = hogqlIntOrNull('prev_alive_gap');
+  const originActive = hogqlStr('history_origin', 'unknown');
+  const originAlive = hogqlStr('alive_origin', 'unknown');
+  const ad7Expr = hogqlIntOrNull('active_days_7');
+  const ad28Expr = hogqlIntOrNull('active_days_28');
+  const hdExpr = hogqlIntOrNull('history_days');
+  const milestoneExpr = hogqlIntOrNull('age_milestone');
+
+  const uniqueWindowExpr = (ev: 'app_active' | 'app_alive', gapExpr: string, startYmd: string, endYmd: string) =>
+    `countIf(event = '${ev}' AND ${gapExpr} IS NOT NULL AND ${gapExpr} >= 0 AND ${kstDate} BETWEEN toDate('${startYmd}') AND toDate('${endYmd}') AND (${gapExpr} = 0 OR ${gapExpr} > dateDiff('day', toDate('${startYmd}'), ${kstDate})))`;
+  const uniqueAllExpr = (ev: 'app_active' | 'app_alive', gapExpr: string) =>
+    `countIf(event = '${ev}' AND ${gapExpr} = 0 AND ${kstDate} BETWEEN toDate('${fromYmd}') AND toDate('${throughYmd}'))`;
+
+  const periodUniqueActiveExpr =
+    input.days === 'all'
+      ? uniqueAllExpr('app_active', gActive)
+      : uniqueWindowExpr('app_active', gActive, fromYmd, throughYmd);
+  const periodUniqueAliveExpr =
+    input.days === 'all'
+      ? uniqueAllExpr('app_alive', gAlive)
+      : uniqueWindowExpr('app_alive', gAlive, fromYmd, throughYmd);
+
+  const inPeriodActive = `event = 'app_active' AND ${kstDate} BETWEEN toDate('${fromYmd}') AND toDate('${throughYmd}')`;
+  const inPeriodAlive = `event = 'app_alive' AND ${kstDate} BETWEEN toDate('${fromYmd}') AND toDate('${throughYmd}')`;
+
+  const dnParts = [1, 2, 3, 7, 14, 30].map(n => {
+    const cohortEnd = addKstDays(throughYmd, -n);
+    const retStart = addKstDays(fromYmd, n);
+    if (fromYmd > cohortEnd) return `'${n}:0:0'`;
+    const cohortSql = `toString(countIf(event = 'app_active' AND ${gActive} = 0 AND ${originActive} = 'fresh' AND ${kstDate} BETWEEN toDate('${fromYmd}') AND toDate('${cohortEnd}')))`;
+    const retSql = `toString(countIf(event = 'app_active' AND ${milestoneExpr} = ${n} AND ${kstDate} BETWEEN toDate('${retStart}') AND toDate('${throughYmd}')))`;
+    return `'${n}:', ${cohortSql}, ':', ${retSql}`;
+  });
+
+  const audience = `SELECT kind, item_key, cnt, extra FROM (
+    SELECT kind, item_key, cnt, extra FROM (
+      SELECT 'act_sum' AS kind,
+        '' AS item_key,
+        countIf(${inPeriodActive}) AS cnt,
+        concat(
+          toString(countIf(${inPeriodActive} AND ${gActive} IS NOT NULL)), ',',
+          toString(${periodUniqueActiveExpr}), ',',
+          toString(countIf(${inPeriodActive} AND ${gActive} = 0 AND ${originActive} = 'fresh')), ',',
+          toString(countIf(${inPeriodActive} AND ${gActive} = 0 AND ${originActive} = 'upgrade')), ',',
+          toString(countIf(${inPeriodActive} AND ${gActive} = 0 AND ${originActive} = 'reset')), ',',
+          toString(countIf(${inPeriodActive} AND ${gActive} = -1)), ',',
+          toString(${uniqueWindowExpr('app_active', gActive, weekStartYmd, throughYmd)}), ',',
+          toString(countIf(event = 'app_active' AND ${kstDate} BETWEEN toDate('${weekStartYmd}') AND toDate('${throughYmd}'))), ',',
+          toString(countIf(event = 'app_active' AND ${kstDate} BETWEEN toDate('${weekStartYmd}') AND toDate('${throughYmd}') AND ${gActive} IS NOT NULL)), ',',
+          toString(${uniqueWindowExpr('app_active', gActive, monthStartYmd, throughYmd)}), ',',
+          toString(countIf(event = 'app_active' AND ${kstDate} BETWEEN toDate('${monthStartYmd}') AND toDate('${throughYmd}'))), ',',
+          toString(countIf(event = 'app_active' AND ${kstDate} BETWEEN toDate('${monthStartYmd}') AND toDate('${throughYmd}') AND ${gActive} IS NOT NULL)), ',',
+          toString(${uniqueWindowExpr('app_active', gActive, rolling28StartYmd, throughYmd)}), ',',
+          toString(countIf(event = 'app_active' AND ${kstDate} BETWEEN toDate('${rolling28StartYmd}') AND toDate('${throughYmd}'))), ',',
+          toString(countIf(event = 'app_active' AND ${kstDate} BETWEEN toDate('${rolling28StartYmd}') AND toDate('${throughYmd}') AND ${gActive} IS NOT NULL)), ',',
+          toString(countIf(event = 'app_active' AND ${kstDate} = toDate('${throughYmd}') AND ${gActive} IS NOT NULL AND ${gActive} >= 0)), ',',
+          toString(countIf(event = 'app_active' AND ${kstDate} = toDate('${throughYmd}'))), ',',
+          toString(${uniqueWindowExpr('app_active', gActive, rolling7StartYmd, throughYmd)})
+        ) AS extra
+        FROM events
+        WHERE ${audienceWhere}
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, extra FROM (
+      SELECT 'ret_gap' AS kind,
+        multiIf(
+          ${gActive} = 0 AND ${originActive} = 'fresh', 'fresh',
+          ${gActive} = 0 AND ${originActive} = 'upgrade', 'upgrade',
+          ${gActive} = 0 AND ${originActive} = 'reset', 'reset',
+          ${gActive} = 1, 'consecutive',
+          ${gActive} BETWEEN 2 AND 7, 'weekly',
+          ${gActive} BETWEEN 8 AND 30, 'monthly',
+          ${gActive} BETWEEN 31 AND 90, 'dormant',
+          'long_dormant'
+        ) AS item_key,
+        count() AS cnt,
+        '' AS extra
+        FROM events
+        WHERE ${audienceWhere} AND ${inPeriodActive} AND ${gActive} IS NOT NULL AND ${gActive} >= 0
+        GROUP BY 2
+        LIMIT 10
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, extra FROM (
+      SELECT 'alive_sum' AS kind,
+        '' AS item_key,
+        countIf(${inPeriodAlive}) AS cnt,
+        concat(
+          toString(countIf(${inPeriodAlive} AND ${gAlive} IS NOT NULL)), ',',
+          toString(${periodUniqueAliveExpr}), ',',
+          toString(countIf(${inPeriodAlive} AND ${gAlive} = 0 AND ${originAlive} = 'fresh')), ',',
+          toString(countIf(${inPeriodAlive} AND ${gAlive} = 0 AND ${originAlive} = 'upgrade')), ',',
+          toString(countIf(${inPeriodAlive} AND ${gAlive} = 0 AND ${originAlive} = 'reset')), ',',
+          toString(${uniqueWindowExpr('app_alive', gAlive, weekStartYmd, throughYmd)}), ',',
+          toString(${uniqueWindowExpr('app_alive', gAlive, monthStartYmd, throughYmd)}), ',',
+          toString(${uniqueWindowExpr('app_alive', gAlive, rolling28StartYmd, throughYmd)}), ',',
+          toString(countIf(event = 'app_alive' AND ${kstDate} = toDate('${throughYmd}') AND ${gAlive} IS NOT NULL AND ${gAlive} >= 0))
+        ) AS extra
+        FROM events
+        WHERE ${audienceWhere}
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, extra FROM (
+      SELECT 'dn_ret' AS kind,
+        '' AS item_key,
+        count() * 0 AS cnt,
+        concat(${dnParts.join(", '|', ")}) AS extra
+        FROM events
+        WHERE ${audienceWhere} AND ${inPeriodActive}
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, extra FROM (
+      SELECT 'l7' AS kind,
+        toString(${ad7Expr}) AS item_key,
+        count() AS cnt,
+        '' AS extra
+        FROM events
+        WHERE ${audienceWhere} AND ${inPeriodActive} AND ${hdExpr} = 28 AND ${ad7Expr} BETWEEN 1 AND 7
+        GROUP BY 2
+        LIMIT 7
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, extra FROM (
+      SELECT 'l28' AS kind,
+        toString(${ad28Expr}) AS item_key,
+        count() AS cnt,
+        '' AS extra
+        FROM events
+        WHERE ${audienceWhere} AND ${inPeriodActive} AND ${hdExpr} = 28 AND ${ad28Expr} BETWEEN 1 AND 28
+        GROUP BY 2
+        LIMIT 28
+    )
+    UNION ALL
+    SELECT kind, item_key, cnt, extra FROM (
+      SELECT 'l_meta' AS kind,
+        '' AS item_key,
+        countIf(${hdExpr} = 28) AS cnt,
+        toString(countIf(${hdExpr} IS NOT NULL AND ${hdExpr} < 28)) AS extra
+        FROM events
+        WHERE ${audienceWhere} AND ${inPeriodActive}
+    )
+  ) LIMIT ${AUDIENCE_LIMIT}`;
+
   return {
     bounds,
     queries: {
@@ -471,6 +659,7 @@ export function buildShookshokQueries(
       workflowDetails,
       uxAndRelease,
       site,
+      audience,
     },
   };
 }

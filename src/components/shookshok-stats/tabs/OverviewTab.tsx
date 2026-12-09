@@ -36,6 +36,7 @@ import {
   formatShortDay,
   formatTime,
 } from '../shared';
+import { AudienceSection } from './AudienceSection';
 import styles from '../ShookshokStats.module.css';
 
 const chartTick = { fontSize: 13, fill: 'var(--ss-muted)' };
@@ -397,6 +398,8 @@ export function OverviewTab({
         </Panel>
       </div>
 
+      <AudienceSection data={data} onRetrySection={onRetrySection} retrying={retrying} />
+
       <details className={styles.definitions}>
         <summary>
           <ChevronDown size={16} className={styles.chevron} />
@@ -408,6 +411,7 @@ export function OverviewTab({
               <tr>
                 <th>{weekly ? '주' : '날짜'}</th>
                 <th>{weekly ? '주 평균 DAU' : 'DAU'}</th>
+                <th>설치 기반</th>
                 <th>활동 분</th>
                 <th>세션</th>
                 <th>앱 실행</th>
@@ -419,6 +423,7 @@ export function OverviewTab({
                 <tr key={d.date}>
                   <td>{weekly ? formatBucketRange(d) : formatDay(d.date)}</td>
                   <td>{formatNum(d.dau)}</td>
+                  <td>{formatNum(d.alive ?? null)}</td>
                   <td>{d.events ? formatNum(d.minutes) : <span className={styles.muted}>기록 없음</span>}</td>
                   <td>{formatNum(d.sessions)}</td>
                   <td>{formatNum(d.appStarted)}</td>
