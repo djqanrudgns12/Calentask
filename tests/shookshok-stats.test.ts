@@ -98,7 +98,7 @@ test('36종 표준 이벤트와 12대 도구 카탈로그가 누락 없이 정�
   assert.equal(formatShookshokDetailLabel('board', 'tpl:white-dot').label, '칠판 · 도트 백지');
 });
 
-test('buildShookshokQueries는 7개 타입 안전 HogQL 쿼리를 생성하고 raw boolean 비교를 쓰지 않는다', () => {
+test('buildShookshokQueries는 8개 타입 안전 HogQL 쿼리를 생성하고 raw boolean 비교를 쓰지 않는다', () => {
   const input = parseShookshokInput({
     days: 30,
     version: '1.8.4',
@@ -108,7 +108,7 @@ test('buildShookshokQueries는 7개 타입 안전 HogQL 쿼리를 생성하고 r
     environment: 'production',
   });
   const { queries } = buildShookshokQueries(input, new Date('2026-12-01T05:00:00Z'));
-  assert.deepEqual(Object.keys(queries), ['summary', 'daily', 'breakdown', 'hourly', 'workflowDetails', 'uxAndRelease', 'site']);
+  assert.deepEqual(Object.keys(queries), ['summary', 'daily', 'breakdown', 'hourly', 'workflowDetails', 'uxAndRelease', 'site', 'audience']);
 
   const { site, ...appQueries } = queries;
   for (const sql of Object.values(appQueries)) {
@@ -339,6 +339,16 @@ test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시
       if (section === 'site') {
         return { results: [['sum', '', 4, 3, '1,1,0,0']], last_refresh: new Date(clock).toISOString() };
       }
+      if (section === 'audience') {
+        return {
+          results: [
+            ['act_sum', '', 2, '2,2,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2'],
+            ['dn_ret', '', 0, '1:0:0|2:0:0|3:0:0|7:0:0|14:0:0|30:0:0'],
+            ['l_meta', '', 0, '2'],
+          ],
+          last_refresh: new Date(clock).toISOString(),
+        };
+      }
       return { results: [[2, 2, 0, 0, 10, 3, 1, 0, 20, new Date(clock).toISOString(), 2, 1, 2]], last_refresh: new Date(clock).toISOString() };
     },
   });
@@ -350,10 +360,11 @@ test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시
   assert.equal(partial.summary.minutes, 10);
   assert.equal(partial.sections.workflowDetails, 'error');
   assert.equal(partial.sections.hourly, 'ok');
+  assert.equal(partial.sections.audience, 'ok');
   assert.equal(partial.sectionErrors?.workflowDetails?.code, 'POSTHOG_QUERY_INVALID');
   assert.equal(partial.sections.site, 'ok');
   assert.equal(partial.site?.pageviews, 4);
-  assert.equal(forceCalls, 7);
+  assert.equal(forceCalls, 8);
 
   // HTTP 400 응답은 POSTHOG_QUERY_INVALID + retryable=false 로 분류된다
   await assert.rejects(
@@ -376,7 +387,7 @@ test('행 상한 소프트 클램핑, Tier 2 부분 실패 격리, 400 비재시
   );
 });
 
-test('computeConcurrency: 6 옵션은 7개 쿼리 중 최대 6개를 동시에 실행한다', async () => {
+test('computeConcurrency: 6 옵션은 8개 쿼리 중 최대 6개를 동시에 실행한다', async () => {
   let active = 0;
   let peak = 0;
   const concurrentEngine = createPosthogStatsEngine<
@@ -402,6 +413,12 @@ test('computeConcurrency: 6 옵션은 7개 쿼리 중 최대 6개를 동시에 �
         return { results: [], last_refresh: '2026-12-01T05:00:00Z' };
       }
       if (section === 'site') return { results: [['sum', '', 0, 0, '0,0,0,0']], last_refresh: '2026-12-01T05:00:00Z' };
+      if (section === 'audience') {
+        return {
+          results: [['act_sum', '', 0, '0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0']],
+          last_refresh: '2026-12-01T05:00:00Z',
+        };
+      }
       return { results: [[0, 0, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 0]], last_refresh: '2026-12-01T05:00:00Z' };
     },
   });

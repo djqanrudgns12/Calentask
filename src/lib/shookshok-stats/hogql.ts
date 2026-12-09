@@ -37,6 +37,12 @@ export function hogqlNum(prop: string, fallback = 0): string {
   return `coalesce(toFloat64OrNull(toString(${ref})), ${Number.isFinite(fallback) ? fallback : 0})`;
 }
 
+/** 정수 속성 (없거나 정수 파싱 불가 → NULL). 옛 판(v1)과 새 판(v2)을 구분할 때 쓴다. */
+export function hogqlIntOrNull(prop: string): string {
+  const ref = assertProp(prop);
+  return `toInt64OrNull(toString(${ref}))`;
+}
+
 /** 배열 속성 정렬 CSV (['arrow','pen']과 ['pen','arrow'] 정규화, 빈 배열/NULL → fallback) */
 export function hogqlSortedArrayCsv(prop: string, fallback = 'none'): string {
   const ref = assertProp(prop);

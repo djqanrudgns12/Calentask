@@ -1,6 +1,8 @@
 import {
+  RETURN_GAP_LABELS,
   formatArchLabel,
   formatChannelLabel,
+  formatDeferReasonLabel,
   formatSettingKeyLabel,
   formatShookshokDetailLabel,
   formatSiteDevice,
@@ -9,6 +11,8 @@ import {
   formatSitePlacement,
   formatSiteReferrer,
   formatSurfaceLabel,
+  formatUpdateActionLabel,
+  formatWaitedBucketLabel,
   SHOOKSHOK_TOOL_NAMES,
 } from '@/lib/shookshok-stats/catalog';
 import { formatPeriodRange, periodLabel, type ShookshokStatsData } from '@/lib/shookshok-stats/model';
@@ -18,10 +22,11 @@ const periodTag = (data: ShookshokStatsData) => (data.days === 'all' ? '전체' 
 
 export function exportShookshokCsv(data: ShookshokStatsData) {
   const rows: (string | number)[][] = [
-    ['날짜(한국 시간)', '일일 활성 설치(DAU)', '활동 분', '사용 세션', '앱 실행', '앱 오류', '기록 상태'],
+    ['날짜(한국 시간)', '일일 활성 설치(DAU)', '설치 기반(app_alive)', '활동 분', '사용 세션', '앱 실행', '앱 오류', '기록 상태'],
     ...data.daily.map(d => [
       d.date,
       d.dau ?? '',
+      d.alive ?? '',
       d.minutes ?? '',
       d.sessions ?? '',
       d.appStarted,
@@ -41,6 +46,13 @@ export function exportShookshokJson(data: ShookshokStatsData) {
 export async function exportShookshokXlsx(data: ShookshokStatsData) {
   const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
+
+  const aud = data.audience;
+  const noV2 = '아직 기록 없음(새 판부터)';
+  const formatUniqueVal = (n: number | null | undefined, cov?: { partial: boolean; legacyPct: number | null }) => {
+    if (n === null || n === undefined) return noV2;
+    return cov?.partial && cov.legacyPct !== null ? `${n} (부분(옛 판 ${cov.legacyPct}%))` : n;
+  };
 
   const summaryRows = [
     ['항목', '값'],
@@ -62,14 +74,45 @@ export async function exportShookshokXlsx(data: ShookshokStatsData) {
     ['실활동 일일 마커 (app_active)', data.summary.appActiveDays],
     ['앱 오류 (app_error)', data.summary.errors],
     ['전체 이벤트 수', data.summary.events],
+    ['고유 사용 기기 (v2)', aud ? (aud.hasV2Data ? formatUniqueVal(aud.uniqueActive, aud.coverage) : noV2) : '고유 이용자 섹션 조회 실패'],
+    ['설치 기반 고유 수 (app_alive)', aud ? (aud.alive.hasData ? formatUniqueVal(aud.alive.uniqueDevices, aud.alive.coverage) : noV2) : '고유 이용자 섹션 조회 실패'],
+    ['달력 이번 주 고유', aud ? (aud.hasV2Data ? formatUniqueVal(aud.calendarWeek.uniqueActive, aud.calendarWeek.coverage) : noV2) : '고유 이용자 섹션 조회 실패'],
+    ['달력 이번 달 고유', aud ? (aud.hasV2Data ? formatUniqueVal(aud.calendarMonth.uniqueActive, aud.calendarMonth.coverage) : noV2) : '고유 이용자 섹션 조회 실패'],
+    ['고착도 (DAU ÷ 28일 고유)', aud?.stickiness.pct !== null && aud?.stickiness.pct !== undefined ? `${aud.stickiness.pct}%` : noV2],
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryRows), '요약');
 
   const dailyRows = [
-    ['날짜(KST)', 'DAU', '활동 분', '세션', '앱 실행', '오류', '전체 이벤트'],
-    ...data.daily.map(d => [d.date, d.dau ?? 0, d.minutes ?? 0, d.sessions ?? 0, d.appStarted, d.errors, d.events]),
+    ['날짜(KST)', 'DAU', '설치 기반', '활동 분', '세션', '앱 실행', '오류', '전체 이벤트'],
+    ...data.daily.map(d => [d.date, d.dau ?? 0, d.alive ?? '', d.minutes ?? 0, d.sessions ?? 0, d.appStarted, d.errors, d.events]),
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dailyRows), '일별추이');
+
+  const audienceRows: (string | number)[][] = !aud
+    ? [['고유 이용자 섹션 조회에 실패해 이 시트를 채우지 못했습니다.']]
+    : !aud.hasV2Data
+      ? [['구분', '항목', '값', '비고'], ['요약', '고유 사용 기기 (v2)', noV2, '']]
+      : [
+          ['구분', '항목', '값', '비고'],
+          ['요약', '고유 사용 기기 (v2)', aud.uniqueActive ?? noV2, aud.coverage.partial ? `부분(옛 판 ${aud.coverage.legacyPct ?? 0}%)` : `${aud.coverage.pct ?? 100}%`],
+          ['요약', '설치 기반 고유 수 (app_alive)', aud.alive.uniqueDevices ?? noV2, aud.alive.coverage.partial ? `부분(옛 판 ${aud.alive.coverage.legacyPct ?? 0}%)` : ''],
+          ['요약', '달력 이번 주 고유', aud.calendarWeek.uniqueActive ?? noV2, aud.calendarWeek.weekStart],
+          ['요약', '달력 이번 달 고유', aud.calendarMonth.uniqueActive ?? noV2, aud.calendarMonth.monthStart],
+          ['요약', '고착도 (DAU ÷ 28일 고유)', aud.stickiness.pct !== null ? `${aud.stickiness.pct}%` : noV2, `${aud.stickiness.todayActive} / ${aud.stickiness.rolling28Unique ?? 0}`],
+          ['누적 시작 구분', '신규 설치 (fresh)', aud.origins.fresh, ''],
+          ['누적 시작 구분', '이전 판 업그레이드 (upgrade)', aud.origins.upgrade, ''],
+          ['누적 시작 구분', '수집 재활성 (reset)', aud.origins.reset, ''],
+          ...aud.returnBreakdown.map(r => ['재방문 간격', RETURN_GAP_LABELS[r.key] ?? r.key, r.count, '']),
+          ...aud.retention.map(r => [
+            'Dn 유지율',
+            `D${r.day}`,
+            r.rate !== null ? `${r.rate}%` : noV2,
+            r.cohortSize !== null ? `${r.retained ?? 0} / ${r.cohortSize}` : '',
+          ]),
+          ...aud.frequency.l7.map(b => ['L7 분포', `${b.days}일`, b.count, '']),
+          ...aud.frequency.l28.map(b => ['L28 분포', `${b.days}일`, b.count, '']),
+        ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(audienceRows), '고유이용자');
 
   const hourlyRows = [
     ['KST 시간대', '활성 설치·일', '활동 분', '세션'],
@@ -101,6 +144,21 @@ export async function exportShookshokXlsx(data: ShookshokStatsData) {
     ...data.channels.map(c => ['채널', formatChannelLabel(c.channel), c.os, formatArchLabel(c.arch), c.minutes, c.installDays]),
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(releaseRows), '버전및채널');
+
+  const um = data.updateMetrics;
+  const updateObsRows: (string | number)[][] = um
+    ? [
+        ['구분', '항목', '횟수', '설치·일', '비고'],
+        ['설치·검증·미리받기', '설치 프로그램 실행', um.launched, 0, `${um.launchedV2} v2 / ${um.launchedLegacy} legacy`],
+        ['설치·검증·미리받기', '재시작 검증 성공률', um.verified, 0, um.verifiedRate !== null ? `${um.verifiedRate}%` : noV2],
+        ['설치·검증·미리받기', '설치 실패율', um.failed, 0, um.failedRate !== null ? `${um.failedRate}%` : noV2],
+        ['설치·검증·미리받기', '미리 받기 완료', um.prefetchReady, 0, ''],
+        ...um.deferReasons.map(d => ['보류 사유', formatDeferReasonLabel(d.reason), d.count, d.installDays, d.reason]),
+        ...um.resumeWaits.map(w => ['재개 대기 시간', formatWaitedBucketLabel(w.bucket), w.count, w.installDays, w.bucket]),
+        ...um.storeActions.map(st => ['Store 행동', formatUpdateActionLabel(st.action), st.count, st.installDays, st.action]),
+      ]
+    : [[noV2]];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(updateObsRows), '업데이트관측');
 
   const uxRows = [
     ['분류', '항목', '횟수', '설치·일'],

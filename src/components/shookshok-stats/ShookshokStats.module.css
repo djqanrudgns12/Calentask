@@ -1046,3 +1046,150 @@ details[open] > summary > .chevron {
     height: 215px;
   }
 }
+
+/* 집계 계약 v2 고유 이용자·유지율·업데이트 관측 */
+.v2Wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.v2Cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 12px;
+}
+.v2Card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--ct-radius-card);
+  border: 1px solid var(--ss-line);
+  background: var(--ss-soft);
+}
+.v2CardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--ct-fs-meta);
+  color: var(--ss-sub);
+}
+.v2Card strong {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ss-ink);
+  font-variant-numeric: tabular-nums;
+}
+.v2Card small {
+  font-size: var(--ct-fs-meta);
+  color: var(--ss-muted);
+}
+.v2Partial {
+  padding: 1px 7px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ss-accent-soft);
+  color: var(--ss-accent);
+  font-size: var(--ct-fs-micro);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.v2Origins {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 9px 14px;
+  border-radius: var(--ct-radius-control);
+  border: 1px solid var(--ss-line);
+  background: var(--ss-soft);
+  font-size: var(--ct-fs-meta);
+  color: var(--ss-sub);
+}
+.v2OriginsLabel {
+  font-weight: 600;
+  color: var(--ss-ink);
+}
+.v2Origins strong {
+  color: var(--ss-ink);
+  font-variant-numeric: tabular-nums;
+}
+.v2Block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.v2BlockHead h3 {
+  margin: 0;
+  font-size: var(--ct-fs-body);
+  font-weight: 700;
+  color: var(--ss-ink);
+}
+.v2BlockHead small {
+  font-size: var(--ct-fs-meta);
+  color: var(--ss-muted);
+}
+.v2Hist {
+  list-style: none;
+  margin: 0;
+  padding: 10px 10px 6px;
+  border-radius: var(--ct-radius-card);
+  border: 1px solid var(--ss-line);
+  background: var(--ss-soft);
+  display: grid;
+  align-items: end;
+  gap: 5px;
+  height: 120px;
+}
+.v2HistL7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.v2HistL28 {
+  grid-template-columns: repeat(28, minmax(0, 1fr));
+  gap: 2px;
+}
+.v2Hist li {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.v2HistVal {
+  font-size: 10px;
+  color: var(--ss-muted);
+  font-variant-numeric: tabular-nums;
+}
+.v2HistBar {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--ss-accent);
+}
+.v2HistBar[data-empty='true'] {
+  background: var(--ss-line);
+}
+.v2HistDay {
+  font-size: 10px;
+  color: var(--ss-sub);
+  font-variant-numeric: tabular-nums;
+  height: 13px;
+}
+.v2Note {
+  margin: 0;
+  font-size: var(--ct-fs-meta);
+  color: var(--ss-muted);
+}
+.v2Kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.v2Subhead {
+  margin: 0 0 8px;
+  font-size: var(--ct-fs-meta);
+  font-weight: 700;
+  color: var(--ss-sub);
+}

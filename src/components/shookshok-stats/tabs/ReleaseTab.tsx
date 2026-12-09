@@ -2,19 +2,30 @@
 
 import { useMemo } from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import { formatArchLabel, formatChannelLabel } from '@/lib/shookshok-stats/catalog';
+import {
+  formatArchLabel,
+  formatChannelLabel,
+  formatDeferReasonLabel,
+  formatUpdateActionLabel,
+  formatWaitedBucketLabel,
+} from '@/lib/shookshok-stats/catalog';
 import { isValidShookshokVersion, type OptionalSectionId, type ShookshokStatsData } from '@/lib/shookshok-stats/model';
 import { Empty, Panel, SectionErrorState, VersionStrip, formatNum } from '../shared';
 import styles from '../ShookshokStats.module.css';
 
-const UPDATE_STEP_LABELS: Record<string, string> = {
-  popup_shown: '1. 업데이트 알림 표시',
-  install_started: '2. 설치 시작',
-  install_succeeded: '3. 설치 성공',
-  install_failed: '설치 실패',
-  snoozed: '나중에 알림',
-  release_notes: '릴리스 노트 열람',
-};
+const FUNNEL_STEPS = [
+  'popup_shown',
+  'popup_deferred',
+  'popup_resumed',
+  'prefetch_ready',
+  'install_started',
+  'install_launched',
+  'install_verified',
+  'install_failed',
+  'snoozed',
+  'release_notes',
+];
+const ALWAYS_SHOWN_STEPS = new Set(['popup_shown', 'install_started', 'install_launched']);
 
 export function ReleaseTab({
   data,
@@ -30,12 +41,17 @@ export function ReleaseTab({
   const updateSummary = useMemo(() => {
     const byAction = new Map<string, number>();
     for (const row of data.updateActions) {
-      byAction.set(row.action, (byAction.get(row.action) ?? 0) + row.count);
+      const k = row.action === 'install_succeeded' ? 'install_launched' : row.action;
+      byAction.set(k, (byAction.get(k) ?? 0) + row.count);
     }
     return byAction;
   }, [data.updateActions]);
 
   const maxUpdateCount = Math.max(1, ...Array.from(updateSummary.values()));
+  const um = data.updateMetrics;
+  const maxDefer = Math.max(1, ...(um?.deferReasons.map(d => d.count) ?? [1]));
+  const maxWait = Math.max(1, ...(um?.resumeWaits.map(w => w.count) ?? [1]));
+  const maxStore = Math.max(1, ...(um?.storeActions.map(s => s.count) ?? [1]));
 
   return (
     <div className={styles.twoColumns}>
@@ -158,14 +174,14 @@ export function ReleaseTab({
         ) : data.updateActions.length ? (
           <div className="space-y-4">
             <div className="space-y-2.5">
-              {['popup_shown', 'install_started', 'install_succeeded', 'install_failed', 'snoozed', 'release_notes'].map(step => {
+              {FUNNEL_STEPS.map(step => {
                 const count = updateSummary.get(step) ?? 0;
-                if (count === 0 && !['popup_shown', 'install_started', 'install_succeeded'].includes(step)) return null;
+                if (count === 0 && !ALWAYS_SHOWN_STEPS.has(step)) return null;
                 const pct = Math.round((count / maxUpdateCount) * 100);
                 return (
                   <div className={styles.funnelRow} key={step}>
                     <div className={styles.funnelHead}>
-                      <span>{UPDATE_STEP_LABELS[step] ?? step}</span>
+                      <span>{formatUpdateActionLabel(step)}</span>
                       <strong>{formatNum(count)}회</strong>
                     </div>
                     <div className={styles.track}>
@@ -189,7 +205,7 @@ export function ReleaseTab({
                 <tbody>
                   {data.updateActions.map((u, idx) => (
                     <tr key={`${u.action}-${u.updateChannel}-${u.errorCode}-${idx}`}>
-                      <td>{UPDATE_STEP_LABELS[u.action] ?? u.action}</td>
+                      <td>{formatUpdateActionLabel(u.action)}</td>
                       <td>{formatChannelLabel(u.updateChannel)}</td>
                       <td>{u.errorCode || <span className={styles.muted}>—</span>}</td>
                       <td>{formatNum(u.count)}회</td>
@@ -201,6 +217,135 @@ export function ReleaseTab({
           </div>
         ) : (
           <Empty>선택 기간에 업데이트 동작 이벤트가 없습니다.</Empty>
+        )}
+      </Panel>
+
+      <Panel title="업데이트 관측 · 성공/실패 비율 · 미리 받기" subtitle="install_launched(옛 install_succeeded 포함) 대비 재시작 검증·실패 비율과 미리 받기">
+        {data.sections.uxAndRelease === 'error' ? (
+          <SectionErrorState
+            section="uxAndRelease"
+            message={data.sectionErrors?.uxAndRelease?.message}
+            onRetry={onRetrySection}
+            retrying={retrying}
+          />
+        ) : um && (um.launched > 0 || um.prefetchReady > 0 || um.verified > 0 || um.failed > 0) ? (
+          <div className={styles.v2Kpis}>
+            <div className={styles.v2Card}>
+              <div className={styles.v2CardHead}>
+                <span>설치 프로그램 실행</span>
+              </div>
+              <strong>{formatNum(um.launched)}회</strong>
+              <small>v2 {formatNum(um.launchedV2)}회 · 옛 판 {formatNum(um.launchedLegacy)}회</small>
+            </div>
+            <div className={styles.v2Card}>
+              <div className={styles.v2CardHead}>
+                <span>재시작 검증 성공률</span>
+              </div>
+              <strong>{um.verifiedRate !== null ? `${um.verifiedRate}%` : '아직 기록 없음(새 판부터)'}</strong>
+              <small>검증 {formatNum(um.verified)}회 / 실행 {formatNum(um.launched)}회</small>
+            </div>
+            <div className={styles.v2Card}>
+              <div className={styles.v2CardHead}>
+                <span>설치 실패율</span>
+              </div>
+              <strong>{um.failedRate !== null ? `${um.failedRate}%` : '—'}</strong>
+              <small>실패 {formatNum(um.failed)}회 / 실행 {formatNum(um.launched)}회</small>
+            </div>
+            <div className={styles.v2Card}>
+              <div className={styles.v2CardHead}>
+                <span>미리 받기 완료</span>
+              </div>
+              <strong>{formatNum(um.prefetchReady)}회</strong>
+              <small>백그라운드 검증 완료(Ready)</small>
+            </div>
+          </div>
+        ) : (
+          <Empty>아직 기록 없음(새 판부터)</Empty>
+        )}
+      </Panel>
+
+      <Panel title="팝업 보류 사유 · 재개 대기 시간" subtitle="popup_deferred(reason) 및 popup_resumed(waited_bucket) 분포">
+        {data.sections.uxAndRelease === 'error' ? (
+          <SectionErrorState
+            section="uxAndRelease"
+            message={data.sectionErrors?.uxAndRelease?.message}
+            onRetry={onRetrySection}
+            retrying={retrying}
+          />
+        ) : um && (um.deferReasons.length > 0 || um.resumeWaits.length > 0) ? (
+          <div className="space-y-4">
+            <div>
+              <h3 className={styles.v2Subhead}>보류 사유 (popup_deferred)</h3>
+              {um.deferReasons.length ? (
+                <div className="space-y-2.5">
+                  {um.deferReasons.map(d => (
+                    <div className={styles.funnelRow} key={d.reason}>
+                      <div className={styles.funnelHead}>
+                        <span>{formatDeferReasonLabel(d.reason)}</span>
+                        <strong>{formatNum(d.count)}회</strong>
+                      </div>
+                      <div className={styles.track}>
+                        <div className={styles.fill} style={{ width: `${Math.max(3, Math.round((d.count / maxDefer) * 100))}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <Empty>아직 기록 없음(새 판부터)</Empty>
+              )}
+            </div>
+            <div>
+              <h3 className={styles.v2Subhead}>재개 대기 시간 (popup_resumed)</h3>
+              {um.resumeWaits.length ? (
+                <div className="space-y-2.5">
+                  {um.resumeWaits.map(w => (
+                    <div className={styles.funnelRow} key={w.bucket}>
+                      <div className={styles.funnelHead}>
+                        <span>{formatWaitedBucketLabel(w.bucket)}</span>
+                        <strong>{formatNum(w.count)}회</strong>
+                      </div>
+                      <div className={styles.track}>
+                        <div className={styles.fill} style={{ width: `${Math.max(3, Math.round((w.count / maxWait) * 100))}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <Empty>아직 기록 없음(새 판부터)</Empty>
+              )}
+            </div>
+          </div>
+        ) : (
+          <Empty>아직 기록 없음(새 판부터)</Empty>
+        )}
+      </Panel>
+
+      <Panel title="Microsoft Store 업데이트 행동" subtitle="StoreContext 확인 · 설치 시작 · 성공/실패 · Store 열기">
+        {data.sections.uxAndRelease === 'error' ? (
+          <SectionErrorState
+            section="uxAndRelease"
+            message={data.sectionErrors?.uxAndRelease?.message}
+            onRetry={onRetrySection}
+            retrying={retrying}
+          />
+        ) : um && um.storeActions.length ? (
+          <div className="space-y-2.5">
+            {um.storeActions.map(st => (
+              <div className={styles.funnelRow} key={st.action}>
+                <div className={styles.funnelHead}>
+                  <span>{formatUpdateActionLabel(st.action)}</span>
+                  <strong>
+                    {formatNum(st.count)}회 · {formatNum(st.installDays)} 설치·일
+                  </strong>
+                </div>
+                <div className={styles.track}>
+                  <div className={styles.fill} style={{ width: `${Math.max(3, Math.round((st.count / maxStore) * 100))}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty>아직 기록 없음(새 판부터)</Empty>
         )}
       </Panel>
     </div>
