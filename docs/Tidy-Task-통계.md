@@ -19,6 +19,7 @@ Calentask 프로젝트 → Settings → Environment Variables에 등록한다.
 | `POSTHOG_PERSONAL_API_KEY` | PostHog에서 발급한 개인 API 키 |
 | `POSTHOG_PROJECT_ID` | `615314` |
 | `TIDY_STATS_ALLOWED_USER_IDS` | 통계를 볼 본인 계정 UUID. 여러 계정이면 쉼표로 구분 |
+| `TIDY_STATS_GITHUB_TOKEN` | 선택. GitHub 릴리스 조회 한도(미인증 IP당 시간 60회)를 늘릴 읽기 전용 토큰. 없어도 동작한다 |
 
 Production에 저장한다. 미리보기 배포에서도 사용할 경우 Preview에도 등록한다. 환경변수 변경은 새 배포에 적용되므로 변경 후 재배포한다. 로컬은 프로젝트 루트 `.env.local`에 같은 이름을 등록하고 개발 서버를 다시 시작한다. 실제 키를 문서·커밋·채팅에 넣지 않는다.
 
@@ -53,10 +54,27 @@ Production에 저장한다. 미리보기 배포에서도 사용할 경우 Previe
 - 도구 순위는 활동 분 순이다. 요약에서는 설정·기타를 제외하고, 전체 도구 탭에서는 모두 표시한다.
 - 오류 패널도 내부·테스트 계정을 제외한다. 원본 PostHog 오류 차트에서 이 옵션이 꺼져 있다면 같은 조건으로 맞춘 뒤 비교한다.
 
+## 공식 홈페이지 유입(`홈페이지 유입` 탭)
+
+- **대상**: GitHub Pages 공식 홈페이지 `https://djqanrudgns12.github.io/Tidy-Task-Local/`. 브라우저 체험판(`/demo/`) 안의 조작은 세지 않는다.
+- **수집**(Tidy-Task-Local `landing/src/boot/site-stats.js`, 슉쇽 `site-stats.js`와 같은 계약): 페이지마다 `site_pageview`(`path`·`referrer_host`·`utm_source`·`utm_medium`·`utm_campaign`·`device`), 내려받기 단추를 누르면 `site_download_click`(`path`·`target`·`placement`·`release`·`device`). 공개 Project token으로 PostHog `615314`의 `/batch/`에 바로 보낸다(앱과 같은 경로). `$ip = 0.0.0.0`·GeoIP 끔·프로필 생성 끔, `environment = production`. 쿠키·localStorage 없이 탭마다 새로 만드는 `sessionStorage` 임시 ID(`site-…`)가 `distinct_id`다. 로봇·자동화 브라우저·DNT·GPC는 보내지 않는다. 토큰이 빌드에 없거나 처리방침 시행 전이면 아무것도 보내지 않는다.
+- **앱 지표와 분리**: 앱 쿼리 3개(`summary`·`daily`·`breakdown`)의 공통 조건에 `event NOT IN ('site_pageview', 'site_download_click')`. 전체 이벤트 수·마지막 이벤트·기록 없는 날짜에 섞이지 않는다.
+- **`site` 쿼리**(4번째, 선택 섹션): 운영·`{filters}`·기간 상하한·한국 날짜는 앱과 같고 **버전 필터는 적용하지 않는다**(버전을 바꿔도 같은 SQL이라 캐시를 함께 쓴다). 행 `[kind, key, c1..c6]`, 모든 수치 열은 `toUInt64`로 맞춰 `UNION ALL` 형 충돌을 막는다.
+  - `sum`: 조회·방문·누름·누른 방문·이전 동일 경과 기간 조회·방문. `day`: 한국 날짜별 조회·방문·누름·누른 방문.
+  - 분류 `page`(60)·`ref`(40)·`utm`(40)·`dev`(10)·`dl`(20)·`dlp`(20)·`rel`(30): 각 분기가 **상한+1행**을 읽어 상한을 넘으면 그 분류를 `truncated`로 표시하고 상한까지만 보여 준다(비중 열 숨김). 합계 지표는 잘리지 않는다. 바깥 `LIMIT`(`SITE_LIMIT`)은 모든 분기 합보다 커서 바깥에서 잘리지 않는다.
+- **지표 정의**: 페이지 조회 = `site_pageview` 횟수. 방문 = 임시 ID 고유 수(탭 단위, 사람 수 아님, 일별 합 ≠ 기간 값). 내려받기 단추 누름 = 클릭 횟수(내려받기 완료 아님). 방문→내려받기 = 누른 방문 / 방문(방문 0이면 계산 안 함).
+- **실패 처리**: `site`는 `optionalKeys`라 실패해도 앱 스냅샷은 성공한다. 응답은 `site: null` + `siteError` + `degraded: true`이고 0으로 채우지 않는다. 형식 오류도 같은 처리. 기록 없는 날은 `null`. Tidy 엔진은 `sectionErrorsMarkStale: false`로 **섹션 오류가 `stale`을 켜지 않게** 한다(브라우저가 `stale`이면 곧바로 재조회하므로, 켜 두면 계속 실패하는 사이트 섹션이 무한 재조회를 만든다). 실패한 사이트 섹션은 다음 자동 갱신(5분)에 그 쿼리만 다시 계산한다.
+
+## 설치 파일 내려받기(GitHub 누적)
+
+- `src/lib/tidy-stats/releases.ts`가 `GET /repos/djqanrudgns12/Tidy-Task-Local/releases`(100개씩, 최대 5쪽)로 **설치 파일(`.exe`·`.msi`)의 `download_count`**만 더한다. `latest.json`(업데이트 확인 목록)·`.sig`는 제외하고 초안은 뺀다. 시험판은 표시만 한다.
+- **해석 주의**: 앱 안 업데이트(Tauri updater)가 같은 `-setup.exe`를 내려받으므로 새 설치 + 업데이트 + GitHub 직접 받기가 섞인 누적값이다. 날짜별 값이 없어 **기간·버전 필터와 무관**하다. Microsoft Store 설치는 포함되지 않는다. 홈페이지 `내려받기 단추 누름`과 서로 빼거나 더하지 않는다.
+- 인스턴스당 10분 보관, `ETag`로 조건부 요청(304는 한도 미사용), 동시 요청 합류, 수동 갱신(`force`)은 보관값을 건너뛴다. 403/429는 한도 초과 오류로 알리고, 하루 안의 마지막 정상값이 있으면 그 값을 확인 시각과 함께 보여 준다. 실패를 0으로 바꾸지 않는다. PostHog 집계와 동시에 받고, 실패해도 통계 응답 전체를 막지 않는다.
+
 ## 갱신·실패 처리
 
 - **신선도 기준 5분**(`FRESH_MS`). PostHog가 실제로 계산한 시각(`last_refresh`)으로 판단한다. 응답의 `ageMs`·`calculatedAt`이 그 값이다.
-- **쿼리 3개**: `summary`(이전 기간은 `active_minute`만 읽음), `daily`, `breakdown`(도구·버전·기능·오류 통합, 1000행에 닿으면 잘린 결과로 보고 실패). 동시 계산은 인스턴스당 2개(PostHog 팀 제한 3보다 작게), 대기 없이 빈 슬롯부터 채운다.
+- **쿼리 4개**: `summary`(이전 기간은 `active_minute`만 읽음), `daily`, `breakdown`(도구·버전·기능·오류 통합, 1000행에 닿으면 잘린 결과로 보고 실패), `site`(홈페이지, 선택 섹션 — 실패해도 앱 지표는 표시). 동시 계산은 인스턴스당 2개(PostHog 팀 제한 3보다 작게), 대기 없이 빈 슬롯부터 채운다.
 - **서버 조회 순서**(`engine.ts`, SQL별): 인스턴스 L1 캐시(LRU 64개)가 5분 이내면 즉시 → 같은 SQL 계산이 진행 중이면 합류 → PostHog 공유 캐시를 `force_cache`로 확인(계산하지 않음, 모든 인스턴스 공유) → 그래도 오래됐으면 `force_blocking` 재집계.
 - **조회 방식**(`mode`): `swr`=화면에 보여 줄 것이 없을 때. 6시간 이내 저장 집계를 즉시 주고 응답 뒤(`after`) 재집계, 응답에 `stale`·`revalidating` 표시. `fresh`=이미 화면에 데이터가 있을 때, 최신 집계까지 대기. `force`=수동 갱신, 캐시를 무시하고 재집계(진행 중 재집계에는 합류).
 - 브라우저는 `swr` 응답이 `stale`이면 곧바로 `fresh`로 이어서 받는다. 저장 집계는 `저장된 집계 · 최신 집계 받는 중`으로 표시한다.
@@ -68,7 +86,7 @@ Production에 저장한다. 미리보기 배포에서도 사용할 경우 Previe
 - 기간·버전 전환 중에는 이전 집계를 흐리게 유지한다(내보내기 잠금). 기간 버튼·메뉴에 150ms 머무르면 미리 받는다.
 - API는 POST·`private, no-store`이며 PWA 서비스 워커의 GET 캐시에 들어가지 않는다. `Server-Timing` 헤더로 인증·집계 시간과 경로(cache/posthog/stale-while-revalidate)를 확인할 수 있다.
 - 메모리 캐시·동시 실행 제한은 인스턴스 단위다. 여러 Vercel 인스턴스의 전역 제한은 PostHog가 수행한다. 429를 정상 오류로 처리한다.
-- 실패한 일부 쿼리를 빈 결과로 합치지 않는다. 모든 쿼리가 성공한 스냅샷만 제공한다(성공한 쿼리는 캐시에 남아 재시도가 빨라진다).
+- 실패한 일부 쿼리를 빈 결과로 합치지 않는다. 앱 쿼리 3개가 모두 성공한 스냅샷만 제공한다(성공한 쿼리는 캐시에 남아 재시도가 빨라진다). 홈페이지(`site`)만 예외로, 실패하면 그 섹션만 `null`+오류로 둔다.
 - 키·원본 서버 오류·설치 ID는 응답이나 로그에 출력하지 않는다.
 
 ## 검증 명령
@@ -80,7 +98,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-`verify-tidy-stats.ts`는 실제 로컬 환경변수로 읽기 전용 집계 3개를 실행하고, 쿼리 사이 불변식(일별 합 = 종합, 버전별 합 = 종합, 버전 필터 일치), `force_cache` 공유 캐시 적중, 실행기 전체 경로 소요 시간을 확인한다. UI의 로그인·서버 권한 검증과는 별도의 검증이다.
+`verify-tidy-stats.ts`는 실제 로컬 환경변수로 읽기 전용 집계 4개를 실행하고, 쿼리 사이 불변식(일별 합 = 종합, 버전별 합 = 종합, 버전 필터 일치, 홈페이지 일별 합 = 기간·페이지별/기기별/대상별 합 = 기간), `force_cache` 공유 캐시 적중, 실행기 전체 경로 소요 시간을 확인한다. UI의 로그인·서버 권한 검증과는 별도의 검증이다.
 
 배포 후 본인 계정에서 메뉴, 오늘/7일/30일/90일, 버전 필터, 수동 갱신, CSV를 확인한다. PostHog와 비교할 때 날짜·시간대·버전·내부 계정 제외 조건을 일치시킨다. 배포 전 사용자 키가 브라우저 번들에 없는지도 검사한다.
 

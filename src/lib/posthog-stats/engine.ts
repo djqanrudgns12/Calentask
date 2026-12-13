@@ -74,6 +74,7 @@ export function createPosthogStatsEngine<
   assemble,
   optionalKeys,
   staleIfError = false,
+  sectionErrorsMarkStale = true,
   computeConcurrency = 3,
   now = Date.now,
   sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)),
@@ -90,6 +91,12 @@ export function createPosthogStatsEngine<
   ) => TData;
   optionalKeys?: readonly TOptional[];
   staleIfError?: boolean;
+  /**
+   * 선택 섹션 오류가 있으면 스냅샷 전체를 stale로 표시할지. 기본 true(슉쇽).
+   * false면 stale은 실제 집계 신선도만 뜻하고, 섹션 오류는 degraded·sectionErrors로만 알린다.
+   * (Tidy처럼 브라우저가 stale을 받으면 곧바로 다시 조회하는 화면에서, 계속 실패하는 보조 섹션이 무한 재조회를 만들지 않게 한다.)
+   */
+  sectionErrorsMarkStale?: boolean;
   computeConcurrency?: number;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -331,7 +338,7 @@ export function createPosthogStatsEngine<
         calculatedAt: new Date(oldest).toISOString(),
         ageMs: Math.max(0, at - oldest),
         cached: parts.some(p => p.entry !== null && (p.cached || p.entry.result.is_cached === true)),
-        stale: validEntries.some(e => !isFresh(e)) || hasErrors,
+        stale: validEntries.some(e => !isFresh(e)) || (sectionErrorsMarkStale && hasErrors),
         revalidating: parts.some(p => p.revalidating),
         ...(hasErrors ? { degraded: true, sectionErrors } : {}),
         ...(optionalSet.size > 0 ? { queryTimings } : {}),
