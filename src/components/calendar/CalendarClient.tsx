@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useSwipeable } from 'react-swipeable'
+import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe'
 import { toast } from 'sonner'
 import { useCalendarStore, type ViewMode } from '@/store/useCalendarStore'
 import { useSyncConnections, useUserProfile } from '@/hooks/useCalendarQueries'
@@ -221,31 +221,26 @@ export function CalendarClient({
       : viewMode
 
   const slideDirection = 'left'
-  // 동일한 그룹 내에서의 이동(예: monthly -> weekly 사이드바 클릭 등)일 경우 애니메이션 방향 계산 보완
-  const swipeHandlers = useSwipeable({
-    onSwipedLeft: (e) => {
-      // 스마트 스와이프 예외 로직: 가로 스크롤 영역이나 지정된 예외 요소에서의 스와이프 무시
-      if ((e.event.target as HTMLElement).closest('.no-swipe, .overflow-x-auto, .overflow-x-scroll, .touch-pan-x, [data-no-swipe="true"]')) return;
-
+  // 모바일 폭에서만, 의도가 분명한 가로 스와이프로만 큰 화면을 넘긴다.
+  // 세그먼트 탭·가로 스크롤·드래그 대상·입력 요소에서 시작한 동작, 세로 스크롤로 시작한 동작,
+  // 짧거나 느리거나 대각선인 동작, 대화상자가 열린 상태의 동작은 넘기지 않는다(판정: lib/horizontalSwipe).
+  const viewSwipeRef = useHorizontalSwipe<HTMLDivElement>({
+    mediaQuery: '(max-width: 767px)',
+    ignoreWhenOverlayOpen: true,
+    onSwipeLeft: () => {
       const currentIndex = majorViews.indexOf(currentMajorView)
       if (currentIndex !== -1 && currentIndex < majorViews.length - 1) {
-        const nextView = majorViews[currentIndex + 1];
+        const nextView = majorViews[currentIndex + 1]
         setViewMode(nextView === 'CALENDAR_GROUP' ? lastCalendarViewRef.current : nextView)
       }
     },
-    onSwipedRight: (e) => {
-      // 스마트 스와이프 예외 로직
-      if ((e.event.target as HTMLElement).closest('.no-swipe, .overflow-x-auto, .overflow-x-scroll, .touch-pan-x, [data-no-swipe="true"]')) return;
-
+    onSwipeRight: () => {
       const currentIndex = majorViews.indexOf(currentMajorView)
       if (currentIndex > 0) {
-        const prevView = majorViews[currentIndex - 1];
+        const prevView = majorViews[currentIndex - 1]
         setViewMode(prevView === 'CALENDAR_GROUP' ? lastCalendarViewRef.current : prevView)
       }
     },
-    preventScrollOnSwipe: false, // 스크롤을 막지 않아 캘린더 세로 스크롤 허용
-    trackMouse: false, // 데스크톱에서는 동작하지 않음
-    delta: 50 // 터치 민감도 50px
   })
 
 
@@ -765,7 +760,7 @@ export function CalendarClient({
                 ? 'overflow-hidden p-0'
                 : 'overflow-y-auto overflow-x-hidden'
           }`}
-          {...swipeHandlers}
+          ref={viewSwipeRef}
         >
           <AnimatePresence mode="popLayout" initial={false} custom={slideDirection}>
             <motion.div
