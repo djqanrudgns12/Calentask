@@ -30,7 +30,7 @@ async function main() {
     results[name] = result.results;
     console.log(`${name}: 정상 (${result.results.length}행, ${ms(started)})`);
   }
-  const data = assembleStats(input, bounds, { summary: results.summary, daily: results.daily, breakdown: results.breakdown },
+  const data = assembleStats(input, bounds, { summary: results.summary, daily: results.daily, breakdown: results.breakdown, site: results.site },
     { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false });
 
   // 2) 쿼리 사이의 불변식: 같은 조건의 합계는 서로 일치해야 한다.
@@ -39,6 +39,19 @@ async function main() {
   check(sum(data.daily.map(d => d.events)) === data.summary.events, '일별 이벤트 합계 = 종합 이벤트 수');
   check(sum(data.versions.map(v => v.minutes)) === data.summary.minutes, '버전별 활동 분 합계 = 종합 활동 분(전체 버전)');
   check(data.summary.active >= Math.max(0, ...data.daily.map(d => d.active ?? 0)), '기간 고유 설치 ≥ 하루 최대 고유 설치');
+  // 홈페이지(site): 앱 지표와 분리돼 있고, 합계가 서로 맞아야 한다.
+  check(!!data.site, `홈페이지 집계 조립 (${data.siteError ?? ''})`);
+  const site = data.site!;
+  check(sum(site.daily.map(d => d.pageviews)) === site.pageviews, '일별 홈페이지 조회 합계 = 기간 조회');
+  check(sum(site.daily.map(d => d.downloadClicks)) === site.downloadClicks, '일별 내려받기 누름 합계 = 기간 누름');
+  if (!site.truncated.includes('page')) check(site.pages.reduce((a, r) => a + r.count, 0) === site.pageviews, '페이지별 조회 합계 = 기간 조회');
+  if (!site.truncated.includes('dev')) check(site.devices.reduce((a, r) => a + r.count, 0) === site.pageviews, '기기별 조회 합계 = 기간 조회');
+  if (!site.truncated.includes('dl')) check(site.downloadTargets.reduce((a, r) => a + r.count, 0) === site.downloadClicks, '대상별 누름 합계 = 기간 누름');
+  check(site.visits >= Math.max(0, ...site.daily.map(d => d.visits ?? 0)), '기간 방문 ≥ 하루 최대 방문');
+  // 조회 전송이 실패하고 누름만 도착한 탭이 있으면 어긋날 수 있어 경고만 한다.
+  if (site.downloadVisits > site.visits) console.warn('경고: 누른 방문이 방문보다 많습니다(조회 이벤트 유실 가능성).');
+  console.log('홈페이지 불변식 정상:', { pageviews: site.pageviews, visits: site.visits, downloadClicks: site.downloadClicks, truncated: site.truncated });
+
   console.log('불변식 정상:', { activeInstalls: data.summary.active, observedMinutes: data.summary.minutes, tools: data.tools.length, versions: data.versions.length, actions: data.actions.length, errors: data.errors.length });
 
   // 3) 버전 필터: 버전 분포는 전체 버전을 유지하고 나머지는 선택 버전만 센다.

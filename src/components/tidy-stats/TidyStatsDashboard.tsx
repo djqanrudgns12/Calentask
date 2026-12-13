@@ -1,7 +1,7 @@
 'use client';
 
-import { memo, useMemo, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, Dice5, Info, Layers3, ListTodo, ShieldCheck, Timer, Vote, Volume2, Armchair, Utensils, StickyNote, AlertCircle, ChevronDown, CalendarDays, TrendingUp, TrendingDown, Minus, MonitorSmartphone, Sparkles, MousePointerClick, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { memo, useMemo, useState } from 'react';
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, Dice5, Info, Layers3, ListTodo, ShieldCheck, Timer, Vote, Volume2, Armchair, Utensils, StickyNote, AlertCircle, ChevronDown, CalendarDays, MonitorSmartphone, Sparkles, MousePointerClick, TriangleAlert } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ACTIONS, PERIODS, TOOL_NAMES, type Breakdown, type Daily, type StatsData } from '@/lib/tidy-stats/model';
 import { useTidyStats } from './useTidyStats';
@@ -9,6 +9,8 @@ import { useReducedMotion } from 'framer-motion';
 import { AnimatedNumber } from './AnimatedNumber';
 import { AutoRefreshStatus, LoadingStatus, RefreshButton, SyncBadge } from './RefreshControls';
 import { StatsSkeleton } from './StatsSkeleton';
+import { Delta, Empty, Kpi, Panel, Status } from './parts';
+import { SiteTab } from './SiteTab';
 import styles from './TidyStatsDashboard.module.css';
 import motion from './TidyStatsMotion.module.css';
 
@@ -18,7 +20,7 @@ const time = (value: string | null | undefined) => value && Number.isFinite(Date
 const day = (value: string) => new Date(value).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' });
 const shortDay = (value: string) => { const [, m, d] = String(value).split('-'); return `${Number(m)}/${Number(d)}`; };
 const chartTick = { fontSize: 13, fill: 'var(--ts-muted)' };
-const tabs = [['overview', '전체 요약'], ['tools', '도구별 사용'], ['versions', '버전별 현황'], ['quality', '수집 점검']] as const;
+const tabs = [['overview', '전체 요약'], ['tools', '도구별 사용'], ['versions', '버전별 현황'], ['site', '홈페이지 유입'], ['quality', '수집 점검']] as const;
 const versionColors = [
   'var(--ct-cat-cobalt)',
   'var(--ct-cat-eucalyptus)',
@@ -45,8 +47,12 @@ export default function TidyStatsDashboard() {
 
   function exportCsv() {
     if (!data) return;
-    const rows: (string | number)[][] = [['날짜(한국 시간)', '활성 설치 수', '처음 관측된 설치 수', '활동이 관측된 분', '기록 상태'],
-      ...data.daily.map(d => [d.date, d.active ?? '', d.firstSeen ?? '', d.minutes ?? '', d.events ? '이벤트 관측' : '기록 없음·수집 여부 확인 필요'])];
+    // 홈페이지 열은 조회 실패면 '조회 실패', 그날 기록이 없으면 빈 칸이다(0으로 채우지 않는다).
+    const siteDay = new Map(data.site?.daily.map(d => [d.date, d]) ?? []);
+    const siteCell = (date: string, key: 'pageviews' | 'visits' | 'downloadClicks') => data.site ? siteDay.get(date)?.[key] ?? '' : '조회 실패';
+    const rows: (string | number)[][] = [['날짜(한국 시간)', '활성 설치 수', '처음 관측된 설치 수', '활동이 관측된 분', '기록 상태', '홈페이지 조회', '홈페이지 방문', '내려받기 단추 누름'],
+      ...data.daily.map(d => [d.date, d.active ?? '', d.firstSeen ?? '', d.minutes ?? '', d.events ? '이벤트 관측' : '기록 없음·수집 여부 확인 필요',
+        siteCell(d.date, 'pageviews'), siteCell(d.date, 'visits'), siteCell(d.date, 'downloadClicks')])];
     const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
@@ -144,6 +150,8 @@ export default function TidyStatsDashboard() {
         {!data.versions.length && <Empty>활동이 관측된 버전이 없습니다.</Empty>}
       </Panel>}
 
+      {tab === 'site' && <SiteTab data={data} />}
+
       {tab === 'quality' && <div className={styles.twoColumns}>
         <Panel title="수집과 갱신" subtitle="연결 상태와 실제 이벤트 기록을 구분해서 확인합니다.">
           <dl className={styles.stateList}><Status label="조회 연결" value="PostHog 응답 확인" /><Status label="집계 조건" value="운영 배포본 · 내부/테스트 계정 제외" /><Status label="마지막 이벤트 발생" value={time(s!.lastEvent)} /><Status label="집계 기준 시각" value={time(data.calculatedAt)} /><Status label="마지막 조회 시각" value={time(data.queriedAt)} /><Status label="세부 도구 지원 설치" value={`${n(s!.supportedInstalls)} / 활성 ${n(s!.active)}대`} /><Status label="기록 없는 날짜" value={`${missingDays} / ${days}일`} /></dl>
@@ -168,20 +176,6 @@ export default function TidyStatsDashboard() {
   </section>;
 }
 
-function Panel({ title, subtitle, right, children }: { title: string; subtitle?: string; right?: ReactNode; children: ReactNode }) {
-  return <article className={styles.panel}><div className={styles.panelHead}><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{right}</div>{children}</article>;
-}
-function Kpi({ label, icon: Icon, value, unit, help, footer, accent }: { label: string; icon: LucideIcon; value: number | null; unit: string; help: string; footer: ReactNode; accent?: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  return <article className={styles.kpi}><div className={styles.kpiLabel}><span className={`${styles.kpiIcon} ${accent ? styles.kpiIconAccent : ''}`}><Icon size={16} /></span>{label}<button className={styles.helpButton} aria-label={`${label} 집계 기준`} aria-expanded={expanded} onClick={() => setExpanded(v => !v)}><Info size={16} /></button></div><div className={styles.kpiValue}><strong className={accent ? styles.accent : ''}><AnimatedNumber value={value} format={n} /></strong><span>{value === null ? '' : unit}</span></div><p className={styles.kpiFooter}>{footer}</p>{expanded && <p className={styles.kpiHelp}>{help}</p>}</article>;
-}
-function Delta({ value }: { value: number }) {
-  const dir = value > 0 ? 'up' : value < 0 ? 'down' : 'flat';
-  const Icon = { up: TrendingUp, down: TrendingDown, flat: Minus }[dir];
-  return <span className={styles.delta} data-dir={dir}><Icon size={14} aria-hidden />{value > 0 ? '+' : ''}{value}%</span>;
-}
-function Empty({ children }: { children: ReactNode }) { return <div className={styles.empty}>{children}</div>; }
-function Status({ label, value }: { label: string; value: string }) { return <div className={styles.stateRow}><dt>{label}</dt><dd>{value}</dd></div>; }
 function ToolIcon({ id }: { id: string }) {
   const Icon = id.startsWith('timer') ? Timer : ({ dice: Dice5, vote: Vote, thermometer: Volume2, seating: Armchair, meal: Utensils, tiny_note: StickyNote, tidy_task: ListTodo, clock: Clock3 }[id] ?? Layers3);
   return <span className={styles.toolIcon}><Icon size={17} /></span>;

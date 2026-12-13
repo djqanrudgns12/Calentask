@@ -122,7 +122,7 @@ export function tidyStatsWarmup(client: QueryClient, loadView: () => Promise<unk
 
 const subscribeFocus = (cb: () => void) => focusManager.subscribe(cb);
 const subscribeOnline = (cb: () => void) => onlineManager.subscribe(cb);
-const signature = (d: StatsData) => JSON.stringify([d.summary, d.daily, d.tools, d.versions, d.actions, d.errors]);
+const signature = (d: StatsData) => JSON.stringify([d.summary, d.daily, d.tools, d.versions, d.actions, d.errors, d.site, d.siteError, d.releases?.releases, d.releasesError]);
 
 export function useTidyStats() {
   const client = useQueryClient();
