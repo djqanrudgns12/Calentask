@@ -20,13 +20,14 @@ const chartTick = { fontSize: 13, fill: 'var(--ts-muted)' };
 const PAGE_NAMES: Record<string, string> = {
   '/': '홈', '/features/': '기능 소개', '/guides/': '사용 안내', '/guides/memo-dday/': '안내 · 메모와 D-Day',
   '/guides/classroom-toolkit/': '안내 · 교실 도구', '/guides/install-update/': '안내 · 설치와 업데이트',
-  '/guides/troubleshooting/': '안내 · 문제 해결', '/privacy/': '개인정보 처리방침', '/404': '없는 주소(404)', other: '기타 주소',
+  '/guides/troubleshooting/': '안내 · 문제 해결', '/guides/class-timer/': '안내 · 수업 타이머', '/guides/random-picker/': '안내 · 발표자 뽑기',
+  '/guides/seating-chart/': '안내 · 자리 배치', '/guides/class-vote/': '안내 · 학급 투표', '/privacy/': '개인정보 처리방침', '/404': '없는 주소(404)', other: '기타 주소',
 };
 const REFERRER_NAMES: Record<string, string> = { direct: '직접 방문·북마크·앱', internal: '홈페이지 안에서 이동', other: '기타' };
 const DEVICE_NAMES: Record<string, string> = { desktop: '컴퓨터', mobile: '휴대폰', tablet: '태블릿', unknown: '알 수 없음' };
 const TARGET_NAMES: Record<string, string> = { 'win-exe': 'Windows 설치 파일(.exe)', releases: 'GitHub 릴리스 목록', 'win-store': 'Microsoft Store', unknown: '분류 없음' };
 const PLACEMENT_NAMES: Record<string, string> = {
-  nav: '상단 메뉴', hero: '첫 화면', install: '설치 장', finale: '마지막 안내', guide: '설치 안내 페이지',
+  nav: '상단 메뉴', film: '소개 영상', hero: '첫 화면', install: '설치 장', finale: '마지막 안내', guide: '설치 안내 페이지',
   body: '본문', footer: '바닥글', other: '기타',
 };
 const DIMENSION_NAMES: Record<SiteDimension, string> = {
