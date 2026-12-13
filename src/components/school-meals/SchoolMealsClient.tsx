@@ -21,7 +21,7 @@ import {
   rectSortingStrategy,
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable'
-import { useSwipeable } from 'react-swipeable'
+import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe'
 import { updateUserProfile } from '@/app/actions/profile'
 import { useUserProfile } from '@/hooks/useCalendarQueries'
 import { Badge } from '@/components/ui/badge'
@@ -172,11 +172,10 @@ export function SchoolMealsClient() {
   const handlePrevDay = () => setCurrentDate((prev) => subDays(prev, 1))
   const handleNextDay = () => setCurrentDate((prev) => addDays(prev, 1))
 
-  const swipeHandlers = useSwipeable({
-    onSwipedLeft: () => handleNextDay(),
-    onSwipedRight: () => handlePrevDay(),
-    preventScrollOnSwipe: true,
-    trackMouse: false,
+  // 날짜 넘기기 스와이프. 영역에 data-no-swipe를 달아 바깥의 큰 화면 넘기기와 겹치지 않게 한다.
+  const daySwipeRef = useHorizontalSwipe<HTMLDivElement>({
+    onSwipeLeft: handleNextDay,
+    onSwipeRight: handlePrevDay,
   })
 
   const deleteTargetSchool = schoolConfigs.find((c) => c.id === deleteTargetId)
@@ -194,7 +193,7 @@ export function SchoolMealsClient() {
 
   return (
     <PageShell archetype="utility" innerClassName="flex flex-col gap-4 pb-10">
-      <div {...swipeHandlers} className="flex flex-col gap-4">
+      <div ref={daySwipeRef} data-no-swipe="true" className="flex flex-col gap-4">
         {/* 날짜 제어 패널 */}
         <SurfacePanel className="overflow-hidden">
           <PanelHeader
