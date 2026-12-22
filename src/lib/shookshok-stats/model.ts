@@ -33,6 +33,8 @@ export type Period = typeof PERIODS[number];
 
 /** 전체 기간의 시작일(KST). 운영 앱 이벤트의 첫 KST 날짜다(사이트 이벤트는 2026-12-08부터지만 같은 상수를 쓴다). */
 export const ALL_TIME_START_KST = '2026-12-01';
+/** 안내 사이트 방문 통계의 첫 KST 날짜. 이전 기간 비교는 이 날짜 뒤에서만 한다. */
+export const SITE_START_KST = '2026-12-08';
 
 /** 기간 일수가 이 값 이하면 일 단위, 넘으면 KST ISO 주(월요일 시작) 단위로 그래프·표를 묶는다. */
 export const DAILY_GRANULARITY_MAX_DAYS = 92;
@@ -332,7 +334,7 @@ export type ShookshokStatsData = SnapshotMeta & {
   dayCount: number;
   /** 그래프·표 묶음 단위. 기간 일수가 DAILY_GRANULARITY_MAX_DAYS를 넘으면 'week'. daily 배열 자체는 늘 일 단위다. */
   granularity: TrendGranularity;
-  /** 이전 동일 기간 비교가 있는지. 전체 기간은 false이고 비교값은 null이다. */
+  /** 이전 동일 기간 비교가 있는지. 전체 기간이거나 이전 기간이 수집 시작 전과 겹치면 false이고 비교값은 null이다. */
   comparable: boolean;
   version: string;
   channel: ChannelFilter;
@@ -1280,7 +1282,9 @@ export function assembleShookshokStats(
   const appAutostart = numeric(r[11]);
   const appActiveDays = numeric(r[12]);
 
-  const comparable = bounds.previousFrom !== null;
+  // 이전 기간 전체에 기록이 있을 때만 비교한다. 수집 시작 전과 겹치면 며칠치 기록과 비교하게 되어 증감이 크게 부풀려진다.
+  const comparableSince = (startKst: string) => bounds.previousFrom !== null && Date.parse(bounds.previousFrom) >= kstMidnightMs(startKst);
+  const comparable = comparableSince(ALL_TIME_START_KST);
   const daily = fillShookshokDays(bounds.from, bounds.dayCount, results.daily);
   const peakDau = daily.reduce((max, d) => Math.max(max, d.dau ?? 0), 0);
   // 평균 DAU의 분모는 모든 기간에서 같은 정의: 기간(시작일~오늘 KST) 안에서 DAU가 관측된 날 수.
@@ -1298,7 +1302,7 @@ export function assembleShookshokStats(
   const ux = splitUxAndRelease(results.uxAndRelease);
   let site: ShookshokSiteStats | null = null;
   try {
-    site = splitShookshokSite(bounds.from, bounds.dayCount, results.site, comparable);
+    site = splitShookshokSite(bounds.from, bounds.dayCount, results.site, comparableSince(SITE_START_KST));
   } catch {
     // 보조 섹션의 응답 형식 오류는 핵심 지표를 막지 않고 사이트 섹션 오류로만 표시한다.
     site = null;

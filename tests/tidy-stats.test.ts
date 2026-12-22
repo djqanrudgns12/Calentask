@@ -3,7 +3,7 @@ import test from 'node:test';
 import { buildQueries } from '../src/lib/tidy-stats/queries';
 import {
   ACTIONS, ALL_TIME_START_KST, AUDIENCE_COLUMNS, BREAKDOWN_LIMIT, FRESH_MS, OPTIONAL_SECTIONS, RELEASE_LIMIT, SITE_DIMENSIONS, assembleStats, comparePct, fillDays, isAllowedUser,
-  parseInput, periodBounds, siteCollection, siteLimit, splitAudience, splitBreakdown, splitHourly, splitRelease, splitSite, summarizeDaily, supportsSince, toTrend,
+  parseInput, periodBounds, siteCollection, siteLimit, splitAudience, splitBreakdown, splitHourly, splitRelease, splitSite, summarizeDaily, supportsSince, toTrend, averageHourly,
 } from '../src/lib/tidy-stats/model';
 import { buildSheets, toCsv } from '../src/components/tidy-stats/exportTidyReport';
 import { createReleaseSource, parseReleases } from '../src/lib/tidy-stats/releases';
@@ -319,6 +319,41 @@ test('홈페이지 쿼리만 실패하면 스냅샷은 성공하고 stale이 아
 });
 
 // ── 고도화: 전체 기간·추이 묶기·시간대·이용자·업데이트·섹션 재시도·내보내기 ──
+test('이전 기간이 수집 시작 전과 겹치면 비교하지 않는다(90일 화면의 +579% 재발 방지)', () => {
+  const now = new Date('2026-12-23T03:00:00Z');
+  assert.equal(periodBounds(90, now).previousFrom, null);   // 이전 90일 가운데 기록은 엿새뿐
+  assert.equal(periodBounds(30, now).previousFrom, '2026-10-24T15:00:00.000Z');
+  // 시작일에 딱 맞으면 비교하고, 하루라도 모자라면 비교하지 않는다.
+  assert.equal(periodBounds(7, new Date('2026-10-01T03:00:00Z')).previousFrom, '2026-09-17T15:00:00.000Z');
+  assert.equal(periodBounds(7, new Date('2026-09-30T03:00:00Z')).previousFrom, null);
+  const meta = { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false };
+  const at = (days: 7 | 90, iso: string) => assembleStats({ days, version: 'all' }, periodBounds(days, new Date(iso)), rows, meta);
+  assert.equal(at(90, '2026-12-23T03:00:00Z').summary.previousActive, null);
+  assert.notEqual(at(7, '2026-12-23T03:00:00Z').summary.previousActive, null);
+  // 홈페이지는 이전 기간이 누락 구간(12/21~22)과 겹치지 않을 때부터 비교한다.
+  assert.equal(at(7, '2026-12-23T03:00:00Z').site?.previousPageviews, null);
+  assert.equal(at(7, '2027-01-04T03:00:00Z').site?.previousPageviews, null);      // 이전 기간 12/22~28
+  assert.equal(at(7, '2027-01-05T03:00:00Z').site?.previousPageviews, 6);         // 이전 기간 12/23~29
+});
+test('최근 7일·28일은 모든 탭이 한국 자정 기준 같은 구간을 쓰고, 이전 구간은 같은 경과 시점까지만 센다', () => {
+  const { queries } = buildQueries({ days: 7, version: 'all' }, new Date('2026-12-22T03:00:00Z'));
+  const week = "toDateTime('2026-12-15 15:00:00', 'UTC')", before = "toDateTime('2026-12-08 15:00:00', 'UTC')", elapsed = 'timestamp <= toDateTime(now()) - INTERVAL 7 DAY';
+  assert.ok(queries.release.includes(`countIf(seen >= ${week})`));
+  assert.doesNotMatch(queries.release, /INTERVAL 7 DAY/);
+  assert.ok(queries.audience.includes(`countIf(timestamp >= ${before} AND timestamp < ${week} AND ${elapsed}) AS before7`));
+  for (const part of [`timestamp >= ${week}`, `timestamp < ${week} AND ${elapsed}`, `timestamp >= ${before}`]) assert.ok(queries.summary.includes(part), part);
+});
+test('평균에서 집계 중인 오늘을 빼고, 요일별 횟수가 다른 기간은 하루 평균으로 비교한다', () => {
+  const daily = fillDays('2026-12-20T15:00:00Z', 3, [['2026-12-21', 40, 0, 90, 9, 9, 0], ['2026-12-22', 44, 0, 90, 9, 9, 0], ['2026-12-23', 1, 0, 1, 1, 1, 0]]);
+  assert.equal(summarizeDaily(daily).averageActive, 42);
+  assert.equal(summarizeDaily(daily.slice(2)).averageActive, 1);   // 오늘뿐이면 오늘 값
+  assert.equal(toTrend(daily, 'week', ['active'] as const, ['active'], '2026-12-23')[0].active, 42);
+  assert.equal(toTrend(daily, 'week', ['active', 'minutes'] as const, ['active'], '2026-12-23')[0].minutes, 181);   // 합계에는 오늘도 넣는다
+  // 월요일 두 번·화요일 한 번: 합계는 월요일이 크지만 하루 평균은 화요일이 크다.
+  const span = fillDays('2026-12-13T15:00:00Z', 8, [['2026-12-14', 9, 0, 50, 9, 5, 0], ['2026-12-15', 9, 0, 80, 9, 8, 0], ['2026-12-21', 9, 0, 50, 9, 5, 0]]);
+  const cells = averageHourly(splitHourly([[1, 9, 100, 10, 9], [2, 9, 80, 8, 9]]), span);
+  assert.deepEqual([cells[9].minutes, cells[33].minutes, cells[9].sessions, cells[9].installs, cells[10].minutes], [50, 80, 5, 9, null]);
+});
 test('모든 쿼리는 PostHog(HogQL)에서 실제 실행이 확인된 함수만 쓴다', () => {
   // toUInt64는 HogQL이 지원하지 않아 홈페이지 섹션이 늘 실패했다. 새 함수를 쓰려면 PostHog에서 먼저 실행해 보고 여기에 더한다.
   const verified = new Set(['uniqExactIf', 'uniqExact', 'countIf', 'count', 'maxIf', 'minIf', 'max', 'sum', 'sumIf', 'argMax', 'toFloat', 'toInt', 'toString', 'toDate', 'toDateTime', 'toTimeZone', 'toUnixTimestamp',

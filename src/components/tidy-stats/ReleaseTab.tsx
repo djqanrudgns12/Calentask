@@ -31,7 +31,7 @@ export function ReleaseTab({ data, strip, onSelectVersion, intent, ...retry }: {
           {r.failures.length > 0 && <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>실패 이유</th><th>횟수</th><th>설치</th></tr></thead>
             <tbody>{r.failures.map(f => <tr key={f.code}><td>{UPDATE_FAILURES[f.code] ?? f.code}</td><td>{n(f.count)}회</td><td>{n(f.installs)}대</td></tr>)}</tbody></table></div>}
         </> : <Empty>선택 기간에 앱 안 업데이트 기록이 없습니다.</Empty>}
-        <p className={styles.footnote}>[지금 업데이트]를 누른 설치만 셉니다. 방금 시작했거나 아직 다시 켜지 않은 설치는 새 버전이 관측되지 않은 상태로 남습니다. 실패한 뒤 다시 성공한 설치는 양쪽에 모두 포함됩니다.</p>
+        <p className={styles.footnote}>[지금 업데이트]를 누른 설치만 셉니다. 방금 시작했거나 도중에 취소했거나 아직 다시 켜지 않은 설치는 새 버전이 관측되지 않은 상태로 남습니다. 실패한 뒤 다시 성공한 설치는 양쪽에 모두 포함됩니다.</p>
       </Panel>
     </div>}
     <Panel title="버전별 사용 현황" subtitle="기간 중 업데이트한 설치본은 여러 버전에 포함될 수 있습니다. 모든 버전을 표시합니다.">

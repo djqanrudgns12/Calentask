@@ -20,7 +20,7 @@ export function buildQueries(input: Pick<StatsInput, 'days' | 'version'>, now = 
   const version = input.version === 'all' ? '' : ` AND properties.app_version = '${input.version}'`;
   const current = `timestamp >= ${date(bounds.from)}`;
   const where = `${base} AND ${current}${version}`;
-  // 전체 기간은 비교할 이전 기간이 없다. 이전 기간 열은 0이 되고, 조립할 때 null로 바꾼다.
+  // 비교할 이전 기간이 없으면(전체 기간, 수집 시작 전과 겹침) 이전 기간 열은 0이 되고, 조립할 때 null로 바꾼다.
   const previous = bounds.previousFrom === null ? '1 = 0' : `timestamp < ${date(bounds.from)} AND timestamp <= ${queryNow} - INTERVAL ${bounds.dayCount} DAY`;
   const scanFrom = date(bounds.previousFrom ?? bounds.from);
   const actions = ACTIONS.map(a => `'${a[0]}'`).join(', ');
@@ -102,10 +102,14 @@ export function buildQueries(input: Pick<StatsInput, 'days' | 'version'>, now = 
   // 이용자·유지율. 설치마다 '며칠 전에 썼는지(오늘=0)' 목록을 한 번 만들고 모든 값을 그 위에서 센다.
   // 오늘 기준 고정 구간이라 기간·버전 선택과 무관하고, 같은 날에는 항상 같은 SQL이라 캐시를 함께 쓴다.
   const allTime = date(kstMidnight(ALL_TIME_START_KST).toISOString());
+  // 최근 N일(오늘 포함, 한국 자정 기준)의 시작. 모든 탭의 '최근 7일·28일'이 같은 구간을 쓴다.
+  const startOf = (days: number) => date(new Date(Date.parse(bounds.until) - days * 86400_000).toISOString());
+  // 바로 앞 N일 가운데 지금과 같은 경과 시점까지. 종합(summary)의 이전 기간과 같은 정의라 두 탭의 증감이 어긋나지 않는다.
+  const before = (days: number) => `countIf(timestamp >= ${startOf(days * 2)} AND timestamp < ${startOf(days)} AND timestamp <= ${queryNow} - INTERVAL ${days} DAY) AS before${days}`;
   const audience: Record<string, string> = {
     total: 'count()', today: 'countIf(has(ages, 0))', yesterday: 'countIf(has(ages, 1))',
-    week: 'countIf(newest < 7)', previousWeek: 'countIf(arrayExists(a -> a >= 7 AND a < 14, ages))', newInWeek: 'countIf(oldest < 7)',
-    month: 'countIf(newest < 28)', previousMonth: 'countIf(arrayExists(a -> a >= 28 AND a < 56, ages))', installDays28: 'sum(used28)',
+    week: 'countIf(newest < 7)', previousWeek: 'countIf(before7 > 0)', newInWeek: 'countIf(oldest < 7)',
+    month: 'countIf(newest < 28)', previousMonth: 'countIf(before28 > 0)', installDays28: 'sum(used28)',
   };
   RECENCY_STARTS.forEach((from, i) => {
     const to = RECENCY_STARTS[i + 1];
@@ -120,15 +124,16 @@ export function buildQueries(input: Pick<StatsInput, 'days' | 'version'>, now = 
   for (let d = 1; d <= 28; d++) { if (d <= 7) audience[`l7_${d}`] = `countIf(used7 = ${d})`; audience[`l28_${d}`] = `countIf(used28 = ${d})`; }
   queries.audience = `SELECT ${AUDIENCE_COLUMNS.map(name => audience[name]).join(', ')}
       FROM (SELECT distinct_id, groupUniqArray(dateDiff('day', toDate(${kst}), toDate('${bounds.through}'))) AS ages,
-        arrayMax(ages) AS oldest, arrayMin(ages) AS newest, arrayCount(a -> a < 7, ages) AS used7, arrayCount(a -> a < 28, ages) AS used28
+        arrayMax(ages) AS oldest, arrayMin(ages) AS newest, arrayCount(a -> a < 7, ages) AS used7, arrayCount(a -> a < 28, ages) AS used28,
+        ${before(7)}, ${before(28)}
         FROM events WHERE ${base} AND timestamp >= ${allTime} AND event = 'active_minute' GROUP BY distinct_id) LIMIT 2`;
 
   // 업데이트·수집 점검. 업데이트 전후로 버전이 달라지므로 버전 필터를 적용하지 않는다.
   const release = (kind: string, item: string, columns: string[]) => `SELECT '${kind}' AS kind, ${item} AS item, ${[0, 1, 2, 3].map(i => `${u(columns[i] ?? '0')} AS c${i + 1}`).join(', ')}`;
   queries.release = `SELECT kind, item, c1, c2, c3, c4 FROM (
-    SELECT * FROM (${release('cur', 'latest', ['count()', `countIf(seen > ${queryNow} - INTERVAL 7 DAY)`])}
+    SELECT * FROM (${release('cur', 'latest', ['count()', `countIf(seen >= ${startOf(7)})`])}
       FROM (SELECT distinct_id, argMax(coalesce(nullIf(toString(properties.app_version), ''), '미확인'), timestamp) AS latest, max(timestamp) AS seen
-        FROM events WHERE ${base} AND timestamp >= ${date(new Date(Date.parse(bounds.until) - 28 * 86400_000).toISOString())} AND event = 'active_minute' GROUP BY distinct_id)
+        FROM events WHERE ${base} AND timestamp >= ${startOf(28)} AND event = 'active_minute' GROUP BY distinct_id)
       GROUP BY 2 ORDER BY c1 DESC, item LIMIT ${RELEASE_LIMITS.cur})
     UNION ALL
     ${release('upd', `''`, ['countIf(started > 0)', 'countIf(started > 0 AND seen > begun)', 'countIf(failed > 0)'])}

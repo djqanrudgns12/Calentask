@@ -48,7 +48,7 @@ export default function TidyStatsDashboard() {
   const facts = useMemo(() => daily ? summarizeDaily(daily) : null, [daily]);
   const today = facts?.today;
   const weekly = data?.granularity === 'week';
-  const trend = useMemo(() => daily ? toTrend(daily, weekly ? 'week' : 'day', ['active', 'minutes', 'sessions'] as const, ['active']) : [], [daily, weekly]);
+  const trend = useMemo(() => daily ? toTrend(daily, weekly ? 'week' : 'day', ['active', 'minutes', 'sessions'] as const, ['active'], data?.through) : [], [daily, weekly, data?.through]);
   const metric = CHART_METRICS.find(([id]) => id === chartMetric)!;
   const siteStopped = !!data?.site && siteCollection(data.site, data.calculatedAt) === 'stopped';
   // 탭 이름 옆 숫자: 확인이 필요한 항목 수. 0이면 표시하지 않는다.
@@ -104,14 +104,14 @@ export default function TidyStatsDashboard() {
     {!data && (query.isPending || query.isFetching) && !state.fatal && <><LoadingStatus paused={query.isPaused} online={online} retries={query.failureCount} /><StatsSkeleton /></>}
     {data && <div className={`${motion.content} ${motion.fadeIn}`} data-dimmed={state.isPlaceholder}>
       <div className={styles.kpis}>
-        <Kpi label="활성 설치" icon={MonitorSmartphone} value={observed ? s!.active : null} unit="대" help="선택 기간에 실제 입력이 있었던 설치본 수입니다. 같은 설치본은 기간 내 한 번만 셉니다. 사람 수와 다릅니다." footer={change === null ? (data.days === 'all' ? `${data.dayCount}일 동안의 고유 설치` : `오늘 ${n(today?.active)}대 관측`) : <><Delta value={change} />이전 동일 경과 기간 대비</>} accent />
+        <Kpi label="활성 설치" icon={MonitorSmartphone} value={observed ? s!.active : null} unit="대" help="선택 기간에 실제 입력이 있었던 설치본 수입니다. 같은 설치본은 기간 내 한 번만 셉니다. 사람 수와 다릅니다." footer={change === null ? (data.days === 'all' ? `${data.dayCount}일 동안의 고유 설치` : s!.previousActive === null ? '이전 기간이 통계 시작 전이라 비교 안 함' : `오늘 ${n(today?.active)}대 관측`) : <><Delta value={change} />이전 동일 경과 기간 대비</>} accent />
         <Kpi label="새로 관측된 설치" icon={Sparkles} value={observed ? s!.firstSeen : null} unit="대" help="통계에서 처음 관측된 설치본입니다. 다운로드나 설치한 날짜를 의미하지 않습니다." footer="기간 내 첫 통계 기록" />
         <Kpi label="활동이 관측된 시간" icon={Clock3} value={observed ? s!.minutes : null} unit="분" help="클릭·입력이 있었던 분을 설치별로 합한 값입니다. 연속 사용 시간이나 앱을 켜 둔 시간과 다릅니다." footer={s!.active ? `활성 설치당 평균 ${n(Math.round(s!.minutes / s!.active))}분` : '입력이 있었던 분의 합계'} />
         <Kpi label="사용 세션" icon={MousePointerClick} value={observed ? s!.sessions : null} unit="회" help="앱의 첫 실제 사용 또는 30분 동안 활동이 없다가 다시 사용한 시점에 새 세션을 셉니다." footer="새로운 사용 흐름이 시작된 횟수" />
       </div>
       {observed && facts && <div className={styles.strip} aria-label="보조 지표">
         <span>오늘 활성 <strong>{n(today?.active)}대</strong></span>
-        {data.days !== 1 && <span title="사용이 관측된 날만 평균에 넣습니다">쓴 날 평균 <strong>{n(facts.averageActive)}대</strong></span>}
+        {data.days !== 1 && <span title="사용이 관측된 날만 평균에 넣고, 집계 중인 오늘은 뺍니다">쓴 날 평균 <strong>{n(facts.averageActive)}대</strong></span>}
         {data.days !== 1 && facts.peak && <span>가장 많이 쓴 날 <strong>{day(facts.peak.date)} {n(facts.peak.active)}대</strong></span>}
         <span>세션당 활동 <strong>{s!.sessions ? `${n(s!.minutes / s!.sessions)}분` : '—'}</strong></span>
         <span>오류 영향 <strong>{n(s!.errors)}대</strong>{pct(s!.errors, s!.active) !== null && ` (${pct(s!.errors, s!.active)}%)`}</span>
