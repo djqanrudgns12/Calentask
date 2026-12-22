@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildQueries } from '../src/lib/tidy-stats/queries';
-import { BREAKDOWN_LIMIT, FRESH_MS, SITE_DIMENSIONS, SITE_LIMIT, assembleStats, fillDays, isAllowedUser, parseInput, periodBounds, splitBreakdown, splitSite } from '../src/lib/tidy-stats/model';
+import {
+  ACTIONS, ALL_TIME_START_KST, AUDIENCE_COLUMNS, BREAKDOWN_LIMIT, FRESH_MS, OPTIONAL_SECTIONS, RELEASE_LIMIT, SITE_DIMENSIONS, assembleStats, comparePct, fillDays, isAllowedUser,
+  parseInput, periodBounds, siteCollection, siteLimit, splitAudience, splitBreakdown, splitHourly, splitRelease, splitSite, summarizeDaily, supportsSince, toTrend,
+} from '../src/lib/tidy-stats/model';
+import { buildSheets, toCsv } from '../src/components/tidy-stats/exportTidyReport';
 import { createReleaseSource, parseReleases } from '../src/lib/tidy-stats/releases';
 import { retryAfter, runQuery, StatsError, type QueryResult, type RefreshMode } from '../src/lib/tidy-stats/transport';
 import { createStatsEngine, type Runner } from '../src/lib/tidy-stats/engine';
@@ -25,13 +29,14 @@ test('허용 계정은 정확히 일치해야 하고 빈 설정 및 rudgnswh12 �
   assert.equal(isAllowedUser('owner', ' one, owner ', null), false);
 });
 test('미관측 날짜는 null로 유지하고 관측된 0과 구분한다', () => {
-  const rows = fillDays('2026-09-26T15:00:00Z', 7, [['2026-09-28', 0, 1, 0, 3]]);
+  const rows = fillDays('2026-09-26T15:00:00Z', 7, [['2026-09-28', 0, 1, 0, 3, 0, 2]]);
   assert.equal(rows[0].active, null); assert.equal(rows[1].active, 0);
+  assert.equal(rows[0].sessions, null); assert.equal(rows[1].sessions, 0); assert.equal(rows[0].errors, null); assert.equal(rows[1].errors, 2);
   assert.equal(rows.length, 7); assert.equal(rows[6].date, '2026-10-03');
 });
 test('모든 집계에 운영 필터와 시간 상한·하한이 있고 도구 집계는 window_used를 쓰지 않는다', () => {
   const { queries } = buildQueries(parseInput({ days: 30, version: '5.6.3' }));
-  assert.deepEqual(Object.keys(queries), ['summary', 'daily', 'breakdown', 'site']);
+  assert.deepEqual(Object.keys(queries), ['summary', 'daily', 'breakdown', 'site', 'hourly', 'audience', 'release']);
   for (const sql of Object.values(queries)) {
     assert.match(sql, /properties.environment = 'production'/);
     assert.match(sql, /\{filters\}/);
@@ -113,12 +118,17 @@ test('일시 오류만 재시도 대상이고 Retry-After를 해석한다', asyn
 });
 
 // ── 실행기: 가짜 PostHog로 캐시·중복 제거·백그라운드 재집계를 확인한다 ──
-const kind = (sql: string) => sql.includes("'sum' AS kind") ? 'site' : sql.includes('GROUP BY 1, 2') ? 'breakdown' : sql.includes("'Asia/Seoul'") ? 'daily' : 'summary';
+const kind = (sql: string) => sql.includes("'sum' AS kind") ? 'site' : sql.includes("'cov' AS kind") ? 'release' : sql.includes('AS ages') ? 'audience' : sql.includes('toDayOfWeek') ? 'hourly'
+  : sql.includes('GROUP BY 1, 2') ? 'breakdown' : sql.includes("'Asia/Seoul'") ? 'daily' : 'summary';
+const audienceRow = (values: Record<string, number>) => AUDIENCE_COLUMNS.map(name => values[name] ?? 0);
 const rows = {
   summary: [[5, 3, 1, 100, 10, 0, 500, 2, '2026-09-28T01:00:00Z']],
-  daily: [['2026-09-28', 5, 1, 100, 500]],
+  daily: [['2026-09-28', 5, 1, 100, 500, 10, 0]],
   breakdown: [['active_minute', '5.6.3', 100, 5, 0], ['tool_active_minute', 'dice', 10, 2, 0], ['todo_created', '', 3, 2, 7], ['app_error', 'E1', 1, 1, 0]],
-  site: [['sum', '', 12, 4, 2, 1, 6, 3], ['day', '2026-09-28', 12, 4, 2, 1, 0, 0], ['page', '/', 9, 4, 0, 0, 0, 0]],
+  site: [['sum', '', 12, 4, 2, 1, 6, 3], ['last', '', 12, 1790564400, 12, 0, 0, 0], ['day', '2026-09-28', 12, 4, 2, 1, 1, 0], ['page', '/', 9, 4, 0, 0, 0, 0]],
+  hourly: [[1, 9, 60, 6, 5], [1, 10, 40, 4, 3]],
+  audience: [audienceRow({ total: 5, today: 5, week: 5, month: 5, installDays28: 9, recency0: 5, cohort1: 4, onDay1: 2, since1: 3, l7_1: 5, l28_1: 5 })],
+  release: [['cur', '5.6.3', 5, 5, 0, 0], ['upd', '', 2, 1, 1, 0], ['fail', 'check_failed', 1, 1, 0, 0], ['cov', 'active_minute', 100, 5, 100, 1790564400]],
 };
 function fakePostHog(start = Date.parse('2026-09-28T03:00:00Z')) {
   let clock = start;
@@ -152,9 +162,10 @@ const input = (mode: 'swr' | 'fresh' | 'force', days: 1 | 7 = 7, version = 'all'
 test('동시에 들어온 같은 조회는 쿼리마다 한 번만 계산한다', async () => {
   const p = fakePostHog();
   const [a, b] = await Promise.all([p.engine.getSnapshot(config, input('fresh')), p.engine.getSnapshot(config, input('fresh'))]);
-  assert.equal(p.computes(), 4);
+  assert.equal(p.computes(), 7);
   assert.deepEqual(a.summary, b.summary);
-  assert.equal(a.site?.pageviews, 12); assert.equal(a.siteError, null); assert.equal(a.degraded, false);
+  assert.equal(a.site?.pageviews, 12); assert.deepEqual(a.problems, {}); assert.equal(a.degraded, false);
+  assert.equal(a.audience?.total, 5); assert.equal(a.release?.updateStarted, 2); assert.equal(a.hourly?.length, 168);
   assert.equal(a.summary.active, 5); assert.equal(a.tools[0].key, 'dice'); assert.equal(a.actions[0].items, 7);
   assert.equal(a.stale, false); assert.equal(a.revalidating, false);
 });
@@ -167,7 +178,7 @@ test('5분 안의 재조회는 인스턴스 캐시로 응답하고, 지나면 �
   assert.equal(p.calls.length, before); assert.equal(cached.cached, true); assert.equal(cached.ageMs, FRESH_MS - 1_000);
   p.tick(2_000);
   const refreshed = await p.engine.getSnapshot(config, input('fresh'));
-  assert.equal(p.probes(), 8); assert.equal(p.computes(), 8);   // 첫 조회·만료 후 조회 모두 공유 캐시를 먼저 본다
+  assert.equal(p.probes(), 14); assert.equal(p.computes(), 14);   // 첫 조회·만료 후 조회 모두 공유 캐시를 먼저 본다
   assert.equal(refreshed.ageMs, 0); assert.equal(refreshed.stale, false);
 });
 test('다른 인스턴스가 계산한 최신 결과는 공유 캐시에서 계산 없이 받는다', async () => {
@@ -177,7 +188,7 @@ test('다른 인스턴스가 계산한 최신 결과는 공유 캐시에서 계�
   for (const [sql, result] of other.shared) p.shared.set(sql, result);
   p.tick(60_000);
   const data = await p.engine.getSnapshot(config, input('fresh'));
-  assert.equal(p.computes(), 0); assert.equal(p.probes(), 4);
+  assert.equal(p.computes(), 0); assert.equal(p.probes(), 7);
   assert.equal(data.cached, true); assert.equal(data.ageMs, 60_000);
 });
 test('swr은 오래된 집계를 즉시 주고 뒤에서 재집계하며, 이어진 fresh 조회는 그 계산에 합류한다', async () => {
@@ -187,28 +198,28 @@ test('swr은 오래된 집계를 즉시 주고 뒤에서 재집계하며, 이어
   p.hold();
   const stale = await p.engine.getSnapshot(config, input('swr'), p.schedule);
   assert.equal(stale.stale, true); assert.equal(stale.revalidating, true); assert.equal(stale.ageMs, FRESH_MS + 60_000);
-  assert.equal(p.scheduled.length, 4);
+  assert.equal(p.scheduled.length, 7);
   const follow = p.engine.getSnapshot(config, input('fresh'));
   p.release();
   const fresh = await follow;
   await Promise.all(p.scheduled);
-  assert.equal(p.computes(), 8);   // 첫 계산 4 + 백그라운드 4. 후속 조회는 새로 계산하지 않는다.
+  assert.equal(p.computes(), 14);   // 첫 계산 7 + 백그라운드 7. 후속 조회는 새로 계산하지 않는다.
   assert.equal(fresh.stale, false); assert.equal(fresh.ageMs, 0);
 });
 test('캐시가 없으면 swr도 계산을 기다리고, 수동 갱신은 최신 캐시가 있어도 재집계한다', async () => {
   const p = fakePostHog();
   const first = await p.engine.getSnapshot(config, input('swr'), p.schedule);
-  assert.equal(first.revalidating, false); assert.equal(p.scheduled.length, 0); assert.equal(p.computes(), 4);
+  assert.equal(first.revalidating, false); assert.equal(p.scheduled.length, 0); assert.equal(p.computes(), 7);
   p.tick(10_000);
   const forced = await p.engine.getSnapshot(config, input('force'));
-  assert.equal(p.computes(), 8); assert.equal(forced.cached, false); assert.equal(forced.ageMs, 0);
+  assert.equal(p.computes(), 14); assert.equal(forced.cached, false); assert.equal(forced.ageMs, 0);
 });
 test('일부 쿼리 실패는 스냅샷 전체 실패이며, 재시도는 실패한 쿼리만 다시 계산한다', async () => {
   const p = fakePostHog();
   p.failures.set('daily', [new StatsError('POSTHOG_ERROR', 'x')]);
   await assert.rejects(() => p.engine.getSnapshot(config, input('fresh')), { code: 'POSTHOG_ERROR' });
   const retried = await p.engine.getSnapshot(config, input('fresh'));
-  assert.equal(p.computes(), 5); assert.equal(retried.summary.active, 5);
+  assert.equal(p.computes(), 8); assert.equal(retried.summary.active, 5);
 });
 test('429·네트워크 오류는 제한된 횟수만 재시도하고 권한 오류는 즉시 실패한다', async () => {
   const p = fakePostHog();
@@ -230,10 +241,10 @@ test('버전별 조회는 서로 다른 캐시 항목을 쓰고, 같은 조건 �
   const p = fakePostHog();
   await p.engine.getSnapshot(config, input('fresh', 7, 'all'));
   await p.engine.getSnapshot(config, input('fresh', 7, '5.6.3'));
-  // 버전 필터는 앱 쿼리 3개에만 들어가므로 새로 3개. 홈페이지 쿼리는 버전과 무관해 캐시를 함께 쓴다.
-  assert.equal(p.computes(), 7);
+  // 버전 필터는 앱 쿼리 4개(종합·일별·통합·시간대)에만 들어가므로 새로 4개. 홈페이지·이용자·업데이트는 버전과 무관해 캐시를 함께 쓴다.
+  assert.equal(p.computes(), 11);
   await p.engine.getSnapshot(config, input('fresh', 7, '5.6.3'));
-  assert.equal(p.computes(), 7);
+  assert.equal(p.computes(), 11);
 });
 
 // ── 공식 홈페이지 유입(site)·GitHub 설치 파일 내려받기 ──
@@ -252,50 +263,170 @@ test('앱 지표는 홈페이지 이벤트를 빼고, 홈페이지 쿼리는 운
   for (const [kind, limit] of Object.entries(SITE_DIMENSIONS)) {
     assert.match(queries.site, new RegExp(`'${kind}' AS kind[\\s\\S]*?LIMIT ${limit + 1}\\)`), kind);
   }
-  assert.match(queries.site, new RegExp(`LIMIT ${SITE_LIMIT}$`));
-  assert.ok(SITE_LIMIT > 1 + 90 + Object.values(SITE_DIMENSIONS).reduce((a, b) => a + b + 1, 0));
+  assert.match(queries.site, new RegExp(`LIMIT ${siteLimit(30)}$`));
+  for (const days of [1, 90, 400]) assert.ok(siteLimit(days) > 2 + days + Object.values(SITE_DIMENSIONS).reduce((a, b) => a + b + 1, 0));
 });
 test('홈페이지 집계: 기록 없는 날은 null, 상한을 넘은 분류는 잘림으로 표시하고 상한까지만 보여 준다', () => {
   const pages = Array.from({ length: SITE_DIMENSIONS.page + 1 }, (_, i) => ['page', `/p${i}/`, 100 - i, 1, 0, 0, 0, 0]);
   const site = splitSite('2026-09-26T15:00:00Z', 3, [
     ['sum', '', 20, 8, 3, 2, 10, 5],
-    ['day', '2026-09-28', 20, 8, 3, 2, 0, 0],
+    ['last', '', 23, 1790564400, 0, 0, 0, 0],
+    ['day', '2026-09-28', 20, 8, 3, 2, 1, 1],
     ['utm', 'kakao|social|winter', 4, 2, 0, 0, 0, 0],
     ['dl', 'win-exe', 3, 2, 0, 0, 0, 0],
     ...pages,
   ]);
   assert.deepEqual(site.daily.map(d => [d.date, d.pageviews]), [['2026-09-27', null], ['2026-09-28', 20], ['2026-09-29', null]]);
+  // 누름은 종류별로 나뉘고 합이 전체와 같다. 기록 없는 날은 종류별 값도 null이다.
+  assert.deepEqual(site.daily.map(d => [d.exeClicks, d.storeClicks, d.otherClicks]), [[null, null, null], [1, 1, 1], [null, null, null]]);
+  assert.deepEqual([site.received, site.lastEvent, site.recent48h], [23, '2026-09-28T03:00:00.000Z', 0]);
   assert.equal(site.observedDays, 1); assert.equal(site.firstObservedDay, '2026-09-28');
   assert.deepEqual([site.pageviews, site.visits, site.downloadClicks, site.downloadVisits, site.previousPageviews, site.previousVisits], [20, 8, 3, 2, 10, 5]);
   assert.deepEqual(site.campaigns, [{ source: 'kakao', medium: 'social', campaign: 'winter', count: 4, visits: 2 }]);
   assert.equal(site.pages.length, SITE_DIMENSIONS.page); assert.deepEqual(site.truncated, ['page']);
   assert.equal(site.pages[0].key, '/p0/');
   // 종합 행 누락·중복, 열 개수 오류, 알 수 없는 행, 음수·NULL은 0으로 넘기지 않고 실패한다.
-  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['page', '/', 1, 1, 0, 0, 0, 0]]));
-  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 0, 0, 0, 0], ['sum', '', 1, 1, 0, 0, 0, 0]]));
-  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 0, 0]]));
-  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 0, 0, 0, 0], ['zzz', '', 1, 1, 0, 0, 0, 0]]));
-  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', null, 1, 0, 0, 0, 0]]));
+  const last = ['last', '', 0, 0, 0, 0, 0, 0];
+  assert.equal(splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 0, 0, 0, 0, 0, 0], last]).lastEvent, null);
+  assert.equal(splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 0, 0, 0, 0], last], false).previousVisits, null);
+  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['page', '/', 1, 1, 0, 0, 0, 0], last]));
+  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 0, 0, 0, 0]]));
+  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 1, 1, 0, 0], last, ['day', '2026-09-28', 1, 1, 1, 1, 1, 1]]));
+  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 0, 0, 0, 0], ['sum', '', 1, 1, 0, 0, 0, 0], last]));
+  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 0, 0], last]));
+  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', 1, 1, 0, 0, 0, 0], last, ['zzz', '', 1, 1, 0, 0, 0, 0]]));
+  assert.throws(() => splitSite('2026-09-26T15:00:00Z', 3, [['sum', '', null, 1, 0, 0, 0, 0], last]));
 });
 test('홈페이지 섹션이 실패하거나 형식이 틀려도 앱 지표는 그대로 주고 사이트만 오류로 둔다', () => {
   const bounds = periodBounds(7, new Date('2026-09-28T03:00:00Z'));
   const meta = { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false };
   const failed = assembleStats({ days: 7, version: 'all' }, bounds, { summary: rows.summary, daily: rows.daily, breakdown: rows.breakdown, site: null },
     { ...meta, degraded: true, sectionErrors: { site: { code: 'POSTHOG_ERROR', message: '조회 실패' } } });
-  assert.equal(failed.summary.active, 5); assert.equal(failed.site, null); assert.equal(failed.siteError, '조회 실패'); assert.equal(failed.degraded, true);
+  assert.equal(failed.summary.active, 5); assert.equal(failed.site, null); assert.equal(failed.problems.site, '조회 실패'); assert.equal(failed.degraded, true);
   assert.equal('sectionErrors' in failed, false);   // 원본 진단 정보는 응답에 싣지 않는다
   const malformed = assembleStats({ days: 7, version: 'all' }, bounds, { summary: rows.summary, daily: rows.daily, breakdown: rows.breakdown, site: [['sum', '']] }, meta);
-  assert.equal(malformed.summary.active, 5); assert.equal(malformed.site, null); assert.match(malformed.siteError ?? '', /형식/);
+  assert.equal(malformed.summary.active, 5); assert.equal(malformed.site, null); assert.match(malformed.problems.site ?? '', /형식/);
 });
 test('홈페이지 쿼리만 실패하면 스냅샷은 성공하고 stale이 아니어서 무한 재조회를 만들지 않으며, 다음 조회에서 사이트만 다시 계산한다', async () => {
   const p = fakePostHog();
   p.failures.set('site', [new StatsError('POSTHOG_ERROR', '사이트 조회 실패')]);
   const first = await p.engine.getSnapshot(config, input('fresh'));
-  assert.equal(first.summary.active, 5); assert.equal(first.site, null); assert.equal(first.siteError, '사이트 조회 실패');
+  assert.equal(first.summary.active, 5); assert.equal(first.site, null); assert.deepEqual(first.problems, { site: '사이트 조회 실패' }); assert.equal(first.audience?.total, 5);
   assert.equal(first.stale, false); assert.equal(first.degraded, true);
   const next = await p.engine.getSnapshot(config, input('fresh'));
   assert.equal(next.site?.pageviews, 12); assert.equal(next.degraded, false);
-  assert.equal(p.computes(), 5);   // 첫 조회 4 + 사이트 재계산 1. 앱 쿼리는 캐시를 쓴다.
+  assert.equal(p.computes(), 8);   // 첫 조회 7 + 사이트 재계산 1. 나머지 쿼리는 캐시를 쓴다.
+});
+
+// ── 고도화: 전체 기간·추이 묶기·시간대·이용자·업데이트·섹션 재시도·내보내기 ──
+test('모든 쿼리는 PostHog(HogQL)에서 실제 실행이 확인된 함수만 쓴다', () => {
+  // toUInt64는 HogQL이 지원하지 않아 홈페이지 섹션이 늘 실패했다. 새 함수를 쓰려면 PostHog에서 먼저 실행해 보고 여기에 더한다.
+  const verified = new Set(['uniqExactIf', 'uniqExact', 'countIf', 'count', 'maxIf', 'minIf', 'max', 'sum', 'sumIf', 'argMax', 'toFloat', 'toInt', 'toString', 'toDate', 'toDateTime', 'toTimeZone', 'toUnixTimestamp',
+    'toDayOfWeek', 'toHour', 'dateDiff', 'now', 'if', 'coalesce', 'nullIf', 'concat', 'has', 'groupUniqArray', 'arrayMax', 'arrayMin', 'arrayCount', 'arrayExists']);
+  for (const days of [1, 90, 'all'] as const) {
+    for (const [name, sql] of Object.entries(buildQueries({ days, version: '6.1.1' }).queries)) {
+      const used = [...sql.replace(/'[^']*'/g, "''").matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\(/g)].map(m => m[1]);
+      assert.deepEqual([...new Set(used)].filter(f => !verified.has(f)), [], `${name} (${days})`);
+    }
+  }
+});
+test('전체 기간은 수집 시작일부터 오늘까지이고, 이전 기간과 비교하지 않으며, 92일을 넘으면 주 단위로 묶는다', () => {
+  const all = periodBounds('all', new Date('2026-12-22T03:00:00Z'));
+  assert.deepEqual([all.from, all.through, all.previousFrom, all.dayCount, all.granularity], ['2026-09-17T15:00:00.000Z', '2026-12-22', null, 96, 'week']);
+  assert.equal(periodBounds('all', new Date(`${ALL_TIME_START_KST}T03:00:00Z`)).dayCount, 1);
+  assert.deepEqual([periodBounds(90).granularity, periodBounds(90).dayCount], ['day', 90]);
+  const { queries } = buildQueries({ days: 'all', version: 'all' }, new Date('2026-12-22T03:00:00Z'));
+  assert.doesNotMatch(queries.summary, /INTERVAL/);
+  assert.match(queries.daily, /LIMIT 97$/);
+  const meta = { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false };
+  const data = assembleStats({ days: 'all', version: 'all' }, all, rows, meta);
+  assert.equal(data.summary.previousActive, null); assert.equal(data.site?.previousPageviews, null); assert.equal(data.daily.length, 96);
+  assert.equal(comparePct(5, null), null); assert.equal(comparePct(5, 0), null); assert.equal(comparePct(6, 4), 50);
+});
+test('주 단위 추이: 고유 설치는 기록 있는 날의 평균, 횟수는 합계, 미관측 주는 null, 첫·마지막 주는 기간 안 날짜만', () => {
+  const daily = fillDays('2026-12-17T15:00:00Z', 12, [['2026-12-18', 4, 0, 10, 9, 2, 0], ['2026-12-21', 6, 0, 30, 9, 3, 0], ['2026-12-22', 3, 0, 5, 9, 1, 0]]);
+  const week = toTrend(daily, 'week', ['active', 'minutes'] as const, ['active']);
+  assert.deepEqual(week.map(w => [w.start, w.end, w.spanDays, w.active, w.minutes]), [
+    ['2026-12-18', '2026-12-20', 3, 4, 10], ['2026-12-21', '2026-12-27', 7, 4.5, 35], ['2026-12-28', '2026-12-29', 2, null, null],
+  ]);
+  assert.equal(toTrend(daily, 'day', ['active'] as const, ['active']).length, 12);
+  const facts = summarizeDaily(daily);
+  assert.deepEqual([facts.averageActive, facts.peak, facts.usedDays, facts.today?.active], [4.3, { date: '2026-12-21', active: 6 }, 3, null]);
+});
+test('시간대 집계는 7×24칸이고 기록 없는 칸은 null이며, 잘못된 요일·시각은 실패한다', () => {
+  const cells = splitHourly([[1, 9, 60, 6, 5], [7, 23, 0, 1, 0]]);
+  assert.equal(cells.length, 168);
+  assert.deepEqual(cells[9], { weekday: 1, hour: 9, minutes: 60, sessions: 6, installs: 5 });
+  assert.equal(cells[167].minutes, 0); assert.equal(cells[0].minutes, null);
+  for (const bad of [[0, 9, 1, 1, 1], [8, 9, 1, 1, 1], [1, 24, 1, 1, 1], [1, 9, 1, 1]]) assert.throws(() => splitHourly([bad]));
+});
+test('이용자 집계: 열 순서가 이름과 맞고, 아직 끝나지 않은 날은 유지율 분모에서 빠지며, 서로 맞지 않는 값은 실패한다', () => {
+  const { queries } = buildQueries({ days: 7, version: '6.1.1' }, new Date('2026-12-22T03:00:00Z'));
+  const columns = queries.audience.slice('SELECT '.length, queries.audience.indexOf('\n      FROM (')).split(/, (?=countIf|count\(|sum)/);
+  assert.equal(columns.length, AUDIENCE_COLUMNS.length);
+  assert.equal(columns[AUDIENCE_COLUMNS.indexOf('cohort7')], 'countIf(oldest > 7)');   // 오늘이 7일째인 설치는 제외
+  assert.equal(columns[AUDIENCE_COLUMNS.indexOf('onDay7')], 'countIf(oldest > 7 AND has(ages, oldest - 7))');
+  assert.equal(columns[AUDIENCE_COLUMNS.indexOf('l28_28')], 'countIf(used28 = 28)');
+  assert.doesNotMatch(queries.audience, /app_version/);
+  assert.equal(queries.audience, buildQueries({ days: 'all', version: 'all' }, new Date('2026-12-22T03:00:00Z')).queries.audience);   // 조건이 달라도 같은 캐시
+  const a = splitAudience(rows.audience);
+  assert.deepEqual(a.retention[0], { day: 1, cohort: 4, onDay: 2, since: 3 }); assert.equal(a.l28.length, 28); assert.equal(a.recency.length, 4);
+  assert.throws(() => splitAudience([]));
+  assert.throws(() => splitAudience([audienceRow({ total: 5 }).slice(1)]));
+  assert.throws(() => splitAudience([audienceRow({ total: 5, cohort1: 1, onDay1: 2, since1: 2 })]));
+  assert.throws(() => splitAudience([audienceRow({ total: 1, week: 3, month: 2 })]));
+});
+test('업데이트·수신 집계: 버전 필터 없이 읽고, 흐름이 맞지 않거나 알 수 없는 행이면 실패한다', () => {
+  const { queries } = buildQueries({ days: 7, version: '6.1.1' });
+  assert.doesNotMatch(queries.release, /app_version = /);
+  assert.match(queries.release, new RegExp(`LIMIT ${RELEASE_LIMIT}$`));
+  const r = splitRelease(rows.release);
+  assert.deepEqual([r.updateStarted, r.updateSeen, r.updateFailed], [2, 1, 1]);
+  assert.deepEqual(r.coverage, [{ event: 'active_minute', count: 100, installs: 5, total: 100, lastSeen: '2026-09-28T03:00:00.000Z' }]);
+  assert.deepEqual(splitRelease([['upd', '', 0, 0, 0, 0], ['cur', '6.0.0', 3, 1, 0, 0], ['cur', '6.1.1', 3, 1, 0, 0]]).current.map(v => v.version), ['6.1.1', '6.0.0']);
+  assert.throws(() => splitRelease([['cur', '6.1.1', 1, 1, 0, 0]]));
+  assert.throws(() => splitRelease([['upd', '', 1, 2, 0, 0]]));
+  assert.throws(() => splitRelease([['upd', '', 1, 1, 0, 0], ['zzz', '', 1, 1, 0, 0]]));
+});
+test('홈페이지 수집 상태: 최근 기록이 있으면 정상, 시행 이틀 안이면 대기, 그 뒤로 48시간 비면 중단 의심', () => {
+  assert.equal(siteCollection({ recent48h: 1 }, '2026-12-30T00:00:00Z'), 'ok');
+  assert.equal(siteCollection({ recent48h: 0 }, '2026-12-22T14:00:00Z'), 'waiting');
+  assert.equal(siteCollection({ recent48h: 0 }, '2026-12-22T15:00:00Z'), 'stopped');
+});
+test('나중에 생긴 기능은 지원 버전이 관측됐을 때만 0으로 본다', () => {
+  const versions = [{ key: '5.6.5', installs: 1, minutes: 1 }];
+  assert.equal(supportsSince({ version: 'all', versions }, '5.6.3'), true);
+  assert.equal(supportsSince({ version: 'all', versions }, '6.0.0'), false);
+  assert.equal(supportsSince({ version: '6.10.0', versions }, '6.9.0'), true);
+  assert.equal(supportsSince({ version: '5.6.2', versions }, '5.6.3'), false);
+  assert.equal(supportsSince({ version: 'all', versions: [{ key: '미확인', installs: 1, minutes: 1 }] }, '5.6.3'), false);
+});
+test('섹션 재시도는 허용된 이름만 받고, 그 섹션만 다시 계산한다', async () => {
+  assert.deepEqual(parseInput({ mode: 'force', retrySections: ['site'] }).retrySections, ['site']);
+  for (const bad of [[], ['summary'], ['site', 'site'], 'site', [1], null]) assert.throws(() => parseInput({ retrySections: bad }), JSON.stringify(bad));
+  const p = fakePostHog();
+  p.failures.set('audience', [new StatsError('POSTHOG_ERROR', '이용자 조회 실패')]);
+  const first = await p.engine.getSnapshot(config, input('fresh'));
+  assert.deepEqual(first.problems, { audience: '이용자 조회 실패' }); assert.equal(first.audience, null); assert.equal(first.site?.pageviews, 12);
+  const before = p.computes();
+  const retried = await p.engine.getSnapshot(config, parseInput({ days: 7, mode: 'force', retrySections: ['audience'] }));
+  assert.equal(p.computes(), before + 1); assert.equal(retried.audience?.total, 5); assert.deepEqual(retried.problems, {});
+});
+test('내보내기는 실패를 조회 실패로, 미관측을 빈 칸으로 적고 0으로 채우지 않는다', () => {
+  const bounds = periodBounds(7, new Date('2026-09-28T03:00:00Z'));
+  const meta = { queriedAt: '', calculatedAt: '2026-09-28T03:00:00Z', ageMs: 0, cached: false, stale: false, revalidating: false };
+  const ok = assembleStats({ days: 7, version: 'all' }, bounds, rows, meta);
+  const csv = toCsv(ok).split('\r\n');
+  assert.equal(csv.length, 8); assert.match(csv[1], /^"2026-09-22","","","","","","기록 없음/); assert.match(csv[7], /^"2026-09-28","5","1","100","10","0","이벤트 관측","12","4","1","0","1","2"$/);
+  const sheets = buildSheets(ok);
+  assert.equal(new Set(sheets.map(s => s.name)).size, sheets.length);
+  for (const { name } of sheets) assert.ok(name.length <= 31 && !/[:\\/?*[\]]/.test(name), name);
+  assert.equal(sheets.find(s => s.name === '기능')!.rows.length, ACTIONS.length + 1);
+  assert.ok(sheets.find(s => s.name === '기능')!.rows.some(row => row[2] === 'dday_created' && row[3] === '미관측'));
+  const down = assembleStats({ days: 7, version: 'all' }, bounds, { ...rows, site: null, hourly: null, audience: null, release: null }, meta);
+  assert.equal(Object.keys(down.problems).length, OPTIONAL_SECTIONS.length);
+  assert.match(toCsv(down), /"조회 실패"/);
+  for (const name of ['요일·시간대', '이용자', '업데이트', '홈페이지', '이벤트 수신']) assert.equal(buildSheets(down).find(s => s.name === name)!.rows[0][0], '조회 실패', name);
 });
 
 const release = (tag: string, at: string, assets: [string, number][], extra: Record<string, unknown> = {}) =>

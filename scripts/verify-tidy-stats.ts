@@ -3,7 +3,7 @@ import { loadEnvConfig } from '@next/env';
 import { buildQueries } from '../src/lib/tidy-stats/queries';
 import { runQuery } from '../src/lib/tidy-stats/transport';
 import { createStatsEngine } from '../src/lib/tidy-stats/engine';
-import { assembleStats, parseInput, splitBreakdown } from '../src/lib/tidy-stats/model';
+import { assembleStats, parseInput, periodLabel, splitBreakdown } from '../src/lib/tidy-stats/model';
 
 function check(condition: boolean, message: string) {
   if (!condition) throw new Error(`검증 실패: ${message}`);
@@ -19,7 +19,7 @@ async function main() {
   if (!allowed?.length) throw new Error('열람 허용 계정 설정이 필요합니다.');
   const config = { key, project };
 
-  // 1) 쿼리 3개를 강제 재집계로 실행하고 형식을 확인한다. 불변식이 수집 중인 오늘 이벤트에 흔들리지 않게 이틀 전에 끝난 기간을 쓴다.
+  // 1) 쿼리 7개를 강제 재집계로 실행하고 형식을 확인한다. 불변식이 수집 중인 오늘 이벤트에 흔들리지 않게 이틀 전에 끝난 기간을 쓴다.
   const past = new Date(Date.now() - 2 * 86400_000);
   const input = parseInput({ days: 30 });
   const { bounds, queries } = buildQueries(input, past);
@@ -30,7 +30,8 @@ async function main() {
     results[name] = result.results;
     console.log(`${name}: 정상 (${result.results.length}행, ${ms(started)})`);
   }
-  const data = assembleStats(input, bounds, { summary: results.summary, daily: results.daily, breakdown: results.breakdown, site: results.site },
+  const data = assembleStats(input, bounds, { summary: results.summary, daily: results.daily, breakdown: results.breakdown, site: results.site,
+    hourly: results.hourly, audience: results.audience, release: results.release },
     { queriedAt: '', calculatedAt: '', ageMs: 0, cached: false, stale: false, revalidating: false });
 
   // 2) 쿼리 사이의 불변식: 같은 조건의 합계는 서로 일치해야 한다.
@@ -40,10 +41,11 @@ async function main() {
   check(sum(data.versions.map(v => v.minutes)) === data.summary.minutes, '버전별 활동 분 합계 = 종합 활동 분(전체 버전)');
   check(data.summary.active >= Math.max(0, ...data.daily.map(d => d.active ?? 0)), '기간 고유 설치 ≥ 하루 최대 고유 설치');
   // 홈페이지(site): 앱 지표와 분리돼 있고, 합계가 서로 맞아야 한다.
-  check(!!data.site, `홈페이지 집계 조립 (${data.siteError ?? ''})`);
+  check(!Object.keys(data.problems).length, `보조 섹션 조립 (${JSON.stringify(data.problems)})`);
   const site = data.site!;
   check(sum(site.daily.map(d => d.pageviews)) === site.pageviews, '일별 홈페이지 조회 합계 = 기간 조회');
   check(sum(site.daily.map(d => d.downloadClicks)) === site.downloadClicks, '일별 내려받기 누름 합계 = 기간 누름');
+  check(site.daily.every(d => d.downloadClicks === null || (d.exeClicks ?? 0) + (d.storeClicks ?? 0) + (d.otherClicks ?? 0) === d.downloadClicks), '종류별 누름 합계 = 그날 전체 누름');
   if (!site.truncated.includes('page')) check(site.pages.reduce((a, r) => a + r.count, 0) === site.pageviews, '페이지별 조회 합계 = 기간 조회');
   if (!site.truncated.includes('dev')) check(site.devices.reduce((a, r) => a + r.count, 0) === site.pageviews, '기기별 조회 합계 = 기간 조회');
   if (!site.truncated.includes('dl')) check(site.downloadTargets.reduce((a, r) => a + r.count, 0) === site.downloadClicks, '대상별 누름 합계 = 기간 누름');
@@ -51,6 +53,18 @@ async function main() {
   // 조회 전송이 실패하고 누름만 도착한 탭이 있으면 어긋날 수 있어 경고만 한다.
   if (site.downloadVisits > site.visits) console.warn('경고: 누른 방문이 방문보다 많습니다(조회 이벤트 유실 가능성).');
   console.log('홈페이지 불변식 정상:', { pageviews: site.pageviews, visits: site.visits, downloadClicks: site.downloadClicks, truncated: site.truncated });
+
+  // 요일·시간대, 이용자, 업데이트·수신 현황도 종합 지표와 맞아야 한다.
+  check(sum(data.hourly!.map(c => c.minutes)) === data.summary.minutes, '요일·시간대 활동 분 합계 = 종합 활동 분');
+  check(sum(data.hourly!.map(c => c.sessions)) === data.summary.sessions, '요일·시간대 세션 합계 = 종합 세션');
+  const audience = data.audience!;
+  check(audience.recency.reduce((a, b) => a + b.installs, 0) === audience.total, '마지막 사용 구간 합계 = 관측된 전체 설치');
+  check(audience.l7.reduce((a, b) => a + b.installs, 0) === audience.week, '7일 사용일 분포 합계 = 최근 7일 설치');
+  check(audience.l28.reduce((a, b) => a + b.installs, 0) === audience.month, '28일 사용일 분포 합계 = 최근 28일 설치');
+  check(audience.l28.reduce((a, b) => a + b.installs * b.days, 0) === audience.installDays28, '28일 사용일 분포의 연인원 = 설치·일');
+  const minutes = data.release!.coverage.find(e => e.event === 'active_minute');
+  check((minutes?.count ?? 0) === data.summary.minutes, '수신 현황의 활동 분 횟수 = 종합 활동 분');
+  console.log('이용자·시간대·수신 불변식 정상:', { total: audience.total, week: audience.week, month: audience.month, events: data.release!.coverage.length });
 
   console.log('불변식 정상:', { activeInstalls: data.summary.active, observedMinutes: data.summary.minutes, tools: data.tools.length, versions: data.versions.length, actions: data.actions.length, errors: data.errors.length });
 
@@ -79,16 +93,17 @@ async function main() {
     console.log(`실행기 ${mode}: ${ms(started)} (저장 ${snapshot.cached}, 오래됨 ${snapshot.stale}, 경과 ${Math.round(snapshot.ageMs / 1000)}초)`);
   }
   // 기간 선택 및 수동 갱신에서도 날짜 비교 정밀도 오류가 재발하지 않아야 한다.
-  for (const days of [1, 30, 90] as const) {
+  for (const days of [1, 30, 90, 'all'] as const) {
     started = performance.now();
     const snapshot = await engine.getSnapshot(config, parseInput({ days, mode: 'fresh' }));
-    check(snapshot.days === days && snapshot.daily.length === days, `${days}일 조회의 날짜 범위`);
-    console.log(`실행기 ${days}일: 정상 (${ms(started)})`);
+    check(snapshot.days === days && snapshot.daily.length === snapshot.dayCount && (days === 'all' || snapshot.dayCount === days), `${periodLabel(days)} 조회의 날짜 범위`);
+    check(!Object.keys(snapshot.problems).length, `${periodLabel(days)} 보조 섹션 (${JSON.stringify(snapshot.problems)})`);
+    console.log(`실행기 ${periodLabel(days)}: 정상 (${ms(started)})`);
   }
   started = performance.now();
   const forced = await engine.getSnapshot(config, parseInput({ days: 7, mode: 'force' }));
   check(!forced.stale && !forced.revalidating, '수동 갱신은 완료된 최신 집계를 반환');
   console.log(`실행기 수동 갱신: 정상 (${ms(started)})`);
-  console.log('PostHog 실제 키·Query 권한·집계 3개·불변식·공유 캐시 검증 완료');
+  console.log('PostHog 실제 키·Query 권한·집계 7개·불변식·공유 캐시 검증 완료');
 }
 main().catch(error => { console.error(error instanceof Error ? error.message : '검증 실패'); process.exitCode = 1; });
