@@ -62,6 +62,12 @@ async function main() {
   check(audience.l7.reduce((a, b) => a + b.installs, 0) === audience.week, '7일 사용일 분포 합계 = 최근 7일 설치');
   check(audience.l28.reduce((a, b) => a + b.installs, 0) === audience.month, '28일 사용일 분포 합계 = 최근 28일 설치');
   check(audience.l28.reduce((a, b) => a + b.installs * b.days, 0) === audience.installDays28, '28일 사용일 분포의 연인원 = 설치·일');
+  // '최근 7일'은 종합(7일·모든 버전)·이용자·버전 탭에서 같은 값이어야 한다.
+  check(data.release!.current.reduce((a, b) => a + b.recentInstalls, 0) === audience.week, '버전별 최근 7일 설치 합계 = 최근 7일 활성 설치');
+  if (data.days === 7 && data.version === 'all') {
+    check(data.summary.active === audience.week, '종합 7일 활성 설치 = 이용자 탭 최근 7일');
+    check(data.summary.previousActive === audience.previousWeek, '종합 이전 기간 = 이용자 탭 이전 7일');
+  }
   const minutes = data.release!.coverage.find(e => e.event === 'active_minute');
   check((minutes?.count ?? 0) === data.summary.minutes, '수신 현황의 활동 분 횟수 = 종합 활동 분');
   console.log('이용자·시간대·수신 불변식 정상:', { total: audience.total, week: audience.week, month: audience.month, events: data.release!.coverage.length });

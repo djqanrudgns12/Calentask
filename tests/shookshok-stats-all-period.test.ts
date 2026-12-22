@@ -132,13 +132,13 @@ test('전체 기간 조립: 이전 기간 비교는 null(비교 없음), 평균 
   assert.equal(comparePct(data.summary.avgDau, data.summary.prevAvgDau), null);
   assert.equal(formatPeriodRange(data.from, data.through), '2026-12-01 ~ 2026-12-09');
 
-  // 숫자 기간은 비교값이 숫자로 남는다(이전 관측이 없으면 0 → 증감 표시 없음)
-  const week = assembleShookshokStats(
+  // 이전 기간이 모두 수집 시작 뒤면 비교값이 숫자로 남는다(이전 관측이 없으면 0 → 증감 표시 없음)
+  const weekAt = (now: Date) => assembleShookshokStats(
     parseShookshokInput({ days: 7 }),
-    periodBounds(7, NOW),
+    periodBounds(7, now),
     {
       summary: [[5, 16, 8, 2, 80, 22, 14, 2, 160, '2026-12-09T04:55:00Z', 12, 10, 11]],
-      daily: [['2026-12-09', 16, 80, 22, 12, 2, 160]],
+      daily: [['2026-12-22', 16, 80, 22, 12, 2, 160]],
       breakdown: [],
       hourly: null,
       workflowDetails: null,
@@ -147,13 +147,19 @@ test('전체 기간 조립: 이전 기간 비교는 null(비교 없음), 평균 
     },
     META,
   );
+  const week = weekAt(new Date('2026-12-22T05:00:00Z'));
   assert.equal(week.comparable, true);
   assert.equal(week.dayCount, 7);
   assert.equal(week.summary.prevAvgDau, 4);
   assert.equal(week.site?.prevPageviews, 10);
   assert.equal(comparePct(week.summary.avgDau, week.summary.prevAvgDau), 300);
   assert.equal(comparePct(5, 0), null);
-  assert.equal(formatPeriodRange(week.from, week.through), '2026-12-03 ~ 2026-12-09');
+  assert.equal(formatPeriodRange(week.from, week.through), '2026-12-16 ~ 2026-12-22');
+  // 이전 기간이 수집 시작(앱 12/1, 사이트 12/8) 전과 겹치면 며칠치와 비교하지 않는다.
+  const early = weekAt(NOW);
+  assert.deepEqual([early.comparable, early.summary.prevAvgDau, early.site?.prevPageviews], [false, null, null]);
+  const appOnly = weekAt(new Date('2026-12-14T05:00:00Z'));   // 이전 기간 12/1~7
+  assert.deepEqual([appOnly.comparable, appOnly.summary.prevAvgDau, appOnly.site?.prevPageviews], [true, 4, null]);
 });
 
 test('92일 이하는 일 단위, 92일 초과는 KST ISO 주(월요일 시작) 단위로 묶는다', () => {

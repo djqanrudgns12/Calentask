@@ -183,12 +183,12 @@ export function useTidyStats() {
       const result = await refetch({ cancelRefetch: true });
       if (result.isError || !result.data) { setRefreshState('failed'); return; }
       const failed = sections?.some(key => result.data.problems[key]);
-      if (failed) { setRefreshState('failed'); setNotice('다시 불러오지 못했습니다. 잠시 뒤 자동으로 한 번 더 시도합니다.'); return; }
+      if (failed) { setRefreshState('failed'); setNotice(automatic ? '다시 불러오지 못했습니다. 다음 자동 갱신 때 한 번 더 시도합니다.' : '다시 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); return; }
       const changed = !before || signature(before) !== signature(result.data);
       setRefreshState(changed ? 'done' : 'unchanged');
       setNotice(changed ? '최신 집계를 반영했습니다.' : '최신 집계를 확인했습니다 · 변동 없음');
     } finally { forced.delete(id); forcedSections.delete(id); }
-  }, [client, cooldownUntil, days, refreshState, refetch, version]);
+  }, [automatic, client, cooldownUntil, days, refreshState, refetch, version]);
 
   const refresh = useCallback(() => run(), [run]);
   const retrySections = useCallback((sections: OptionalSection[]) => run(sections), [run]);

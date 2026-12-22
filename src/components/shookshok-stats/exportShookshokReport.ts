@@ -192,7 +192,7 @@ export async function exportShookshokXlsx(data: ShookshokStatsData) {
           site.pageviews,
           site.visits,
           site.prevPageviews === null || site.prevVisits === null
-            ? '이전 기간 비교 없음 (전체 기간)'
+            ? '이전 기간 비교 없음 (전체 기간이거나 기록 시작 전과 겹침)'
             : `이전 기간 조회 ${site.prevPageviews} · 방문 ${site.prevVisits}`,
         ],
         ['요약', '내려받기 클릭', site.downloadClicks, site.downloadVisits, '방문 = 클릭한 방문'],

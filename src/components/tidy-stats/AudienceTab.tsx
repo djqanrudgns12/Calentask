@@ -17,9 +17,9 @@ export function AudienceTab({ data, ...retry }: { data: StatsData } & RetrySecti
   return <>
     <p className={styles.scopeNote}><Info size={15} />오늘을 기준으로 한 고정 구간입니다. 위의 기간·버전 선택과 관계없이 모든 버전을 셉니다.</p>
     <div className={styles.kpis}>
-      <Kpi label="최근 7일 활성 설치" icon={CalendarCheck2} value={a.week} unit="대" accent help="오늘을 포함한 최근 7일에 한 번이라도 쓴 설치 수입니다. 오늘은 아직 집계 중입니다."
+      <Kpi label="최근 7일 활성 설치" icon={CalendarCheck2} value={a.week} unit="대" accent help="오늘을 포함한 최근 7일에 한 번이라도 쓴 설치 수입니다. 오늘은 아직 집계 중이라, 이전 7일도 지금과 같은 경과 시점까지만 세어 비교합니다."
         footer={weekChange === null ? '비교할 이전 7일 기록 없음' : <><Delta value={weekChange} />이전 7일 {n(a.previousWeek)}대</>} />
-      <Kpi label="최근 28일 활성 설치" icon={CalendarRange} value={a.month} unit="대" help="오늘을 포함한 최근 28일에 한 번이라도 쓴 설치 수입니다."
+      <Kpi label="최근 28일 활성 설치" icon={CalendarRange} value={a.month} unit="대" help="오늘을 포함한 최근 28일에 한 번이라도 쓴 설치 수입니다. 이전 28일도 지금과 같은 경과 시점까지만 셉니다."
         footer={monthChange === null ? '비교할 이전 28일 기록 없음' : <><Delta value={monthChange} />이전 28일 {n(a.previousMonth)}대</>} />
       <Kpi label="설치당 사용일" icon={Repeat} value={averageDays} unit="일" help="최근 28일에 쓴 설치가 평균 며칠을 썼는지입니다. 주말·방학이 끼면 낮아집니다. 고착도는 이 값을 28일로 나눈 비율입니다."
         footer={`28일 중 · 고착도 ${pctText(a.installDays28, a.month * 28)}`} />

@@ -104,7 +104,7 @@ export type SiteStats = {
   downloadClicks: number;
   /** 내려받기 단추를 한 번 이상 누른 방문 수 */
   downloadVisits: number;
-  /** 이전 동일 경과 기간의 조회·방문. 전체 기간은 비교할 이전 기간이 없어 null */
+  /** 이전 동일 경과 기간의 조회·방문. 이전 기간이 홈페이지 기록 시작 전이나 누락 구간과 겹치면 null */
   previousPageviews: number | null; previousVisits: number | null;
   /** 수신 상태(조회 기간과 무관, 시행일부터): 전체 이벤트 수, 마지막 이벤트 시각, 최근 48시간 이벤트 수 */
   received: number; lastEvent: string | null; recent48h: number;
@@ -234,7 +234,7 @@ export type PeriodBounds = {
   from: string;
   /** 오늘(한국 날짜) */
   through: string;
-  /** 바로 앞 같은 길이 기간의 시작. 전체 기간은 비교할 이전 기간이 없어 null */
+  /** 바로 앞 같은 길이 기간의 시작. 전체 기간이거나 그 기간이 수집 시작 전과 겹치면 비교할 수 없어 null */
   previousFrom: string | null;
   until: string; dayCount: number; granularity: TrendGranularity;
 };
@@ -245,8 +245,11 @@ export function periodBounds(days: Period, now = new Date()): PeriodBounds {
   const midnight = kstMidnight(through).getTime();
   const start = days === 'all' ? Math.min(kstMidnight(ALL_TIME_START_KST).getTime(), midnight) : midnight - (days - 1) * 86400_000;
   const dayCount = Math.round((midnight - start) / 86400_000) + 1;
+  // 이전 기간 전체에 기록이 있을 때만 비교한다. 수집 시작 전과 겹치면 며칠치 기록과 비교하게 되어 증감이 크게 부풀려진다.
+  const previousStart = start - dayCount * 86400_000;
+  const comparable = days !== 'all' && previousStart >= kstMidnight(ALL_TIME_START_KST).getTime();
   return { from: new Date(start).toISOString(), through,
-    previousFrom: days === 'all' ? null : new Date(start - dayCount * 86400_000).toISOString(),
+    previousFrom: comparable ? new Date(previousStart).toISOString() : null,
     until: new Date(midnight + 86400_000).toISOString(),
     dayCount, granularity: dayCount > DAILY_GRANULARITY_MAX_DAYS ? 'week' : 'day' };
 }
@@ -272,9 +275,9 @@ export type TrendRange = { start: string; end: string; spanDays: number };
 const sumOrNull = (values: (number | null)[]) => values.some(v => v !== null) ? values.reduce<number>((a, v) => a + (v ?? 0), 0) : null;
 /**
  * 일별 행을 추이 단위로 묶는다. 주 단위에서 averaged 열은 '기록이 있는 날의 평균'(고유 수라 더할 수 없음), 나머지는 합계다.
- * 한 주가 전부 미관측이면 null을 유지한다.
+ * 한 주가 전부 미관측이면 null을 유지한다. openDate(집계 중인 오늘)는 같은 주에 끝난 날이 있으면 평균에서 뺀다.
  */
-export function toTrend<T extends { date: string }, K extends keyof T & string>(rows: T[], granularity: TrendGranularity, keys: readonly K[], averaged: readonly K[] = []): (TrendRange & { date: string } & Record<K, number | null>)[] {
+export function toTrend<T extends { date: string }, K extends keyof T & string>(rows: T[], granularity: TrendGranularity, keys: readonly K[], averaged: readonly K[] = [], openDate = ''): (TrendRange & { date: string } & Record<K, number | null>)[] {
   const groups: T[][] = [];
   let week = '';
   for (const row of rows) {
@@ -285,22 +288,37 @@ export function toTrend<T extends { date: string }, K extends keyof T & string>(
   }
   return groups.map(days => {
     const values = Object.fromEntries(keys.map(key => {
-      const list = days.map(d => d[key] as number | null);
-      const total = sumOrNull(list);
-      const observed = list.filter(v => v !== null).length;
-      return [key, total !== null && averaged.includes(key) && days.length > 1 ? Math.round(total / observed * 10) / 10 : total];
+      const total = sumOrNull(days.map(d => d[key] as number | null));
+      if (total === null || !averaged.includes(key) || days.length === 1) return [key, total];
+      const observed = days.filter(d => d[key] !== null);
+      const closed = observed.filter(d => d.date !== openDate);
+      const base = closed.length ? closed : observed;
+      return [key, Math.round(base.reduce((a, d) => a + (d[key] as number), 0) / base.length * 10) / 10];
     })) as Record<K, number | null>;
     return { date: days[0].date, start: days[0].date, end: days[days.length - 1].date, spanDays: days.length, ...values };
   });
 }
 
-/** 일별 값에서 바로 계산하는 보조 지표. 사용이 관측된 날(활성 1대 이상)만 평균에 넣는다. */
+/**
+ * 요일·시간대 칸을 '그 요일 하루 평균'으로 바꾼다. 30일이면 어떤 요일은 5번, 어떤 요일은 4번 들어가 합계끼리는 비교할 수 없다.
+ * 활성 설치는 기간 안 고유 수라 나누지 않는다. 나누는 수는 기록이 있는 날 수다.
+ */
+export function averageHourly(cells: HourCell[], daily: Pick<Daily, 'date' | 'events'>[]): HourCell[] {
+  const times = Array<number>(7).fill(0);
+  for (const d of daily) if (d.events > 0) times[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7]++;
+  const per = (value: number | null, weekday: number) => value === null ? null : Math.round(value / Math.max(1, times[weekday - 1]) * 10) / 10;
+  return cells.map(c => ({ ...c, minutes: per(c.minutes, c.weekday), sessions: per(c.sessions, c.weekday) }));
+}
+
+/** 일별 값에서 바로 계산하는 보조 지표. 평균에는 사용이 관측된 날(활성 1대 이상)만 넣고, 아직 끝나지 않은 오늘은 뺀다. */
 export function summarizeDaily(daily: Daily[]) {
   const used = daily.filter(d => (d.active ?? 0) > 0);
+  const closed = used.filter(d => d !== daily.at(-1));
+  const base = closed.length ? closed : used;
   const peak = used.reduce<Daily | null>((best, d) => !best || (d.active ?? 0) > (best.active ?? 0) ? d : best, null);
   return {
     today: daily.at(-1) ?? null, usedDays: used.length,
-    averageActive: used.length ? Math.round(used.reduce((a, d) => a + (d.active ?? 0), 0) / used.length * 10) / 10 : null,
+    averageActive: base.length ? Math.round(base.reduce((a, d) => a + (d.active ?? 0), 0) / base.length * 10) / 10 : null,
     peak: peak ? { date: peak.date, active: peak.active ?? 0 } : null,
   };
 }
@@ -492,7 +510,9 @@ export function assembleStats(input: Pick<StatsInput, 'days' | 'version'>, bound
     try { return build(rows); }
     catch { problems[name] = `${SECTION_NAMES[name]} 집계 응답 형식을 확인하지 못했습니다.`; return null; }
   };
-  const site = section('site', rows => splitSite(bounds.from, bounds.dayCount, rows, bounds.previousFrom !== null));
+  // 홈페이지는 앱보다 늦게 시작했고 첫 이틀이 빠졌다. 이전 기간이 그때와 겹치면 비교하지 않는다.
+  const siteComparable = bounds.previousFrom !== null && kstDateOf(bounds.previousFrom) > SITE_KNOWN_GAP.to;
+  const site = section('site', rows => splitSite(bounds.from, bounds.dayCount, rows, siteComparable));
   const hourly = section('hourly', splitHourly);
   const audience = section('audience', splitAudience);
   const release = section('release', splitRelease);

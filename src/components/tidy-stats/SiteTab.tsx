@@ -39,6 +39,7 @@ export function SiteTab({ data, ...retry }: { data: StatsData } & RetrySection) 
   const trend = useMemo(() => site ? toTrend(site.daily, data.granularity, ['pageviews', 'visits', 'downloadClicks'] as const) : [], [site, data.granularity]);
   const firstSeen = useMemo(() => new Map(data.daily.map(d => [d.date, d.firstSeen])), [data.daily]);
   const today = site?.daily.at(-1);
+  const noCompare = data.days === 'all' ? '전체 기간 합계' : '이전 기간 기록이 온전하지 않아 비교 안 함';
   const collection = site ? siteCollection(site, data.calculatedAt) : null;
   const gap = siteDays.some(d => d.date >= SITE_KNOWN_GAP.from && d.date <= SITE_KNOWN_GAP.to);
 
@@ -56,9 +57,9 @@ export function SiteTab({ data, ...retry }: { data: StatsData } & RetrySection) 
       </div>
       <div className={styles.kpis}>
         <Kpi label="페이지 조회" icon={Eye} value={site.pageviews} unit="회" accent help="홈페이지의 페이지가 열린 횟수입니다. 같은 사람이 여러 페이지를 보거나 새로 고치면 그만큼 셉니다. 검색 로봇·자동화 브라우저·추적 거부(DNT·GPC) 브라우저는 세지 않습니다."
-          footer={site.previousPageviews === null ? '전체 기간 합계' : viewChange === null ? `이전 동일 경과 기간 ${n(site.previousPageviews)}회` : <><Delta value={viewChange} />이전 동일 경과 기간 대비</>} />
+          footer={site.previousPageviews === null ? noCompare : viewChange === null ? `이전 동일 경과 기간 ${n(site.previousPageviews)}회` : <><Delta value={viewChange} />이전 동일 경과 기간 대비</>} />
         <Kpi label="방문" icon={Users} value={site.visits} unit="회" help="브라우저 탭마다 새로 만드는 임시 ID의 고유 수입니다. 탭을 닫았다 다시 오면 새 방문입니다. 사람 수와 다르고, 일별 방문을 더한 값은 기간 방문과 다릅니다."
-          footer={site.previousVisits === null ? '전체 기간 합계' : `이전 동일 경과 기간 ${n(site.previousVisits)}회`} />
+          footer={site.previousVisits === null ? noCompare : `이전 동일 경과 기간 ${n(site.previousVisits)}회`} />
         <Kpi label="내려받기 단추 누름" icon={MousePointerClick} value={site.downloadClicks} unit="회" help="설치 파일·릴리스 목록으로 가는 단추를 누른 횟수입니다. 내려받기가 끝났는지는 알 수 없습니다. 실제 파일 내려받기는 아래 GitHub 누적 수를 보세요."
           footer={`누른 방문 ${n(site.downloadVisits)}회`} />
         <Kpi label="방문 → 내려받기" icon={Download} value={visitRate} unit="%" help="내려받기 단추를 한 번 이상 누른 방문 ÷ 전체 방문입니다. 방문이 없으면 계산하지 않습니다."
