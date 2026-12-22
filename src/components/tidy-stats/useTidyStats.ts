@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { focusManager, keepPreviousData, onlineManager, queryOptions, useQuery, useQueryClient, type QueryClient, type QueryState } from '@tanstack/react-query';
-import { FRESH_MS, type FetchMode, type Period, type StatsData } from '@/lib/tidy-stats/model';
+import { FRESH_MS, type FetchMode, type OptionalSection, type Period, type StatsData } from '@/lib/tidy-stats/model';
 
 import { DashboardError, type RefreshState } from '../analytics-kit/clientTypes';
 
@@ -29,10 +29,12 @@ const keyId = (key: StatsKey) => key.join('|');
 const prefs: { days: Period; version: string; automatic: boolean } = { days: 7, version: 'all', automatic: true };
 /** 수동 갱신 중인 키. 이 조회의 재시도까지 force로 보낸다. */
 const forced = new Set<string>();
+/** 보조 섹션만 다시 부르는 중인 키. 나머지 쿼리는 저장된 최신 집계를 그대로 쓴다. */
+const forcedSections = new Map<string, OptionalSection[]>();
 /** 마지막 성공 시점의 누적 실패 수. 연속 실패 수 = 현재 누적 실패 수 - 이 값. */
 const failureBaseline = new Map<string, number>();
 
-async function fetchStats(days: Period, version: string, mode: FetchMode, signal: AbortSignal): Promise<StatsData> {
+async function fetchStats(days: Period, version: string, mode: FetchMode, signal: AbortSignal, retrySections?: OptionalSection[]): Promise<StatsData> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener('abort', abort, { once: true });
@@ -43,7 +45,7 @@ async function fetchStats(days: Period, version: string, mode: FetchMode, signal
       response = await fetch('/api/tidy-stats', {
         method: 'POST', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ days, version, mode }),
+        body: JSON.stringify({ days, version, mode, ...(retrySections?.length ? { retrySections } : {}) }),
       });
     } catch (error) {
       if (signal.aborted) throw error;   // 화면 전환 등으로 React Query가 취소한 조회
@@ -76,7 +78,7 @@ export function statsOptions(days: Period, version: string) {
       const id = keyId(queryKey);
       // 화면에 보여 줄 것이 없으면 저장된 집계부터(swr), 이미 있으면 최신 집계까지 기다린다(fresh).
       const mode: FetchMode = forced.has(id) ? 'force' : client.getQueryData(queryKey) ? 'fresh' : 'swr';
-      const data = await fetchStats(days, version, mode, signal);
+      const data = await fetchStats(days, version, mode, signal, forcedSections.get(id));
       failureBaseline.set(id, client.getQueryState(queryKey)?.errorUpdateCount ?? 0);
       return data;
     },
@@ -122,7 +124,7 @@ export function tidyStatsWarmup(client: QueryClient, loadView: () => Promise<unk
 
 const subscribeFocus = (cb: () => void) => focusManager.subscribe(cb);
 const subscribeOnline = (cb: () => void) => onlineManager.subscribe(cb);
-const signature = (d: StatsData) => JSON.stringify([d.summary, d.daily, d.tools, d.versions, d.actions, d.errors, d.site, d.siteError, d.releases?.releases, d.releasesError]);
+const signature = (d: StatsData) => JSON.stringify([d.summary, d.daily, d.tools, d.versions, d.actions, d.errors, d.site, d.hourly, d.audience, d.release, d.problems, d.releases?.releases, d.releasesError]);
 
 export function useTidyStats() {
   const client = useQueryClient();
@@ -167,23 +169,29 @@ export function useTidyStats() {
     return () => clearTimeout(timer);
   }, [refreshState]);
 
-  const refresh = useCallback(async () => {
+  const run = useCallback(async (sections?: OptionalSection[]) => {
     if (refreshState === 'running') return;
-    if (Date.now() < cooldownUntil) { setNotice(`${Math.ceil((cooldownUntil - Date.now()) / 1000)}초 후 다시 갱신할 수 있습니다.`); return; }
+    if (!sections && Date.now() < cooldownUntil) { setNotice(`${Math.ceil((cooldownUntil - Date.now()) / 1000)}초 후 다시 갱신할 수 있습니다.`); return; }
     const id = keyId(statsKey(days, version));
     const before = client.getQueryData<StatsData>(statsKey(days, version));
-    setCooldownUntil(Date.now() + COOLDOWN_MS);
+    if (!sections) setCooldownUntil(Date.now() + COOLDOWN_MS);
     setNotice(''); setRefreshState('running');
     forced.add(id);
+    if (sections) forcedSections.set(id, sections);
     try {
       // 진행 중인 자동 조회가 있으면 취소하고 강제 재집계로 바꾼다(서버는 진행 중 계산에 합류한다).
       const result = await refetch({ cancelRefetch: true });
       if (result.isError || !result.data) { setRefreshState('failed'); return; }
+      const failed = sections?.some(key => result.data.problems[key]);
+      if (failed) { setRefreshState('failed'); setNotice('다시 불러오지 못했습니다. 잠시 뒤 자동으로 한 번 더 시도합니다.'); return; }
       const changed = !before || signature(before) !== signature(result.data);
       setRefreshState(changed ? 'done' : 'unchanged');
       setNotice(changed ? '최신 집계를 반영했습니다.' : '최신 집계를 확인했습니다 · 변동 없음');
-    } finally { forced.delete(id); }
+    } finally { forced.delete(id); forcedSections.delete(id); }
   }, [client, cooldownUntil, days, refreshState, refetch, version]);
+
+  const refresh = useCallback(() => run(), [run]);
+  const retrySections = useCallback((sections: OptionalSection[]) => run(sections), [run]);
 
   const prefetch = useCallback((d: Period, v: string) => { void client.prefetchQuery(statsOptions(d, v)); }, [client]);
   // 마우스를 잠시 올리거나 키보드로 초점을 옮기면 미리 불러온다. 스쳐 지나가는 경우는 무시한다.
@@ -200,7 +208,7 @@ export function useTidyStats() {
   const nextRefreshAt = delay === false || !settledAt ? null : settledAt + delay;
 
   return {
-    data, days, version, automatic, visible, online, notice, query, refresh, refreshState, cooldownUntil, nextRefreshAt,
+    data, days, version, automatic, visible, online, notice, setNotice, query, refresh, retrySections, refreshState, cooldownUntil, nextRefreshAt,
     /** 기간·버전 전환 중 이전 조건의 집계를 보여 주는 상태 */
     isPlaceholder: !!data && isPlaceholderData,
     /** 저장된 집계를 보여 주면서 최신 집계를 받는 중 */

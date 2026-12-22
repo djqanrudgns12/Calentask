@@ -468,6 +468,9 @@
   letter-spacing: 0;
 }
 .liveChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: var(--ct-fs-micro);
   font-weight: 600;
   color: var(--ts-accent);
@@ -736,6 +739,10 @@
   border: 1px solid var(--ts-line);
   border-radius: var(--ct-radius-panel);
 }
+.tableWrap + .tableWrap,
+.chartSummary + .tableWrap {
+  margin-top: 14px;
+}
 .table {
   width: 100%;
   text-align: left;
@@ -888,6 +895,298 @@ details[open] > summary > .chevron {
     padding: 22px 20px 48px;
   }
 }
+/* 탭 안의 패널 묶음은 같은 간격으로 쌓는다. */
+.tabBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.dashboard .tabBody > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.tabBadge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ts-warn-soft);
+  color: var(--ts-warn);
+  font-size: var(--ct-fs-micro);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 보조 지표 띠 */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 12px 18px;
+  margin-bottom: 26px;
+  background: var(--ts-soft);
+  border: 1px solid var(--ts-line);
+  border-radius: var(--ct-radius-panel);
+  color: var(--ts-sub);
+  font-size: var(--ct-fs-meta);
+}
+.strip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.strip strong {
+  color: var(--ts-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.scopeNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ts-sub);
+  font-size: var(--ct-fs-meta);
+}
+.scopeNote svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.footnote {
+  margin-top: 14px;
+  color: var(--ts-sub);
+  font-size: var(--ct-fs-meta);
+  line-height: 1.65;
+}
+.footnote svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
+.alertBody {
+  flex: 1;
+  min-width: 0;
+}
+.alert .button {
+  flex-shrink: 0;
+}
+.tableScroll {
+  max-height: 460px;
+  overflow: auto;
+}
+.tableScroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.code {
+  display: block;
+  color: var(--ts-muted);
+  font-size: var(--ct-fs-micro);
+}
+
+/* 기능 묶음 */
+.actionGroup + .actionGroup {
+  margin-top: 20px;
+}
+.actionGroup h3 {
+  margin-bottom: 10px;
+  color: var(--ts-sub);
+  font-size: var(--ct-fs-control-sm);
+  font-weight: 700;
+}
+
+/* 가로 막대 목록·유지율 */
+.barList {
+  display: grid;
+  gap: 14px;
+}
+.barList li > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: var(--ct-fs-body);
+}
+.barList strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.barList small {
+  margin-left: 8px;
+  color: var(--ts-sub);
+  font-size: var(--ct-fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.barList + .tableWrap {
+  margin-top: 18px;
+}
+.rate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+.rate i {
+  flex: 0 1 90px;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--ts-soft);
+  overflow: hidden;
+}
+.rate b {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--ts-bar);
+}
+.rate strong {
+  min-width: 48px;
+}
+
+/* 사용일 수 분포 */
+.histogram {
+  display: grid;
+  gap: 8px;
+  height: 190px;
+}
+.histogram[data-dense="true"] {
+  gap: 2px;
+}
+.histogram li {
+  display: grid;
+  grid-template-rows: 18px minmax(0, 1fr) 20px;
+  /* 막대 너비가 아래 날짜 글자 길이를 따라가지 않게 칸 너비를 고정한다. */
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: end;
+  min-width: 0;
+}
+.histogramValue,
+.histogramDay {
+  color: var(--ts-sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.histogram[data-dense="true"] .histogramValue {
+  font-size: 12px;
+  letter-spacing: -0.04em;
+}
+.histogramBar {
+  width: 100%;
+  max-width: 40px;
+  border-radius: 4px 4px 0 0;
+  background: var(--ts-bar);
+}
+.histogramBar[data-empty="true"] {
+  background: var(--ts-line);
+}
+
+/* 요일·시간대 격자: 한 색의 진하기로 양을 나타내고, 고른 칸의 값은 위 줄에 글자로 보여 준다. */
+.readout {
+  margin-bottom: 12px;
+  color: var(--ts-sub);
+  font-size: var(--ct-fs-body);
+  font-variant-numeric: tabular-nums;
+}
+.readout strong {
+  color: var(--ts-ink);
+  font-weight: 700;
+}
+.heatWrap {
+  overflow-x: auto;
+}
+.heat {
+  width: 100%;
+  min-width: 480px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+.heat th {
+  color: var(--ts-sub);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+.heat tr > th:first-child {
+  width: 28px;
+}
+.heat td {
+  height: 28px;
+  border-radius: 4px;
+}
+.heat td[data-empty="true"] {
+  box-shadow: inset 0 0 0 1px var(--ts-line);
+}
+.heat td:not([data-empty="true"]):hover {
+  outline: 2px solid var(--ts-ink);
+  outline-offset: -1px;
+}
+.heatLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.heatLegend i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+.heatLegend i:nth-of-type(1) {
+  margin-left: 4px;
+  background: color-mix(in srgb, var(--ts-chart) 15%, var(--ts-soft));
+}
+.heatLegend i:nth-of-type(2) {
+  background: color-mix(in srgb, var(--ts-chart) 40%, var(--ts-soft));
+}
+.heatLegend i:nth-of-type(3) {
+  background: color-mix(in srgb, var(--ts-chart) 70%, var(--ts-soft));
+}
+.heatLegend i:nth-of-type(4) {
+  margin-right: 4px;
+  background: var(--ts-chart);
+}
+
+/* 조회 섹션 상태 */
+.sectionList {
+  display: grid;
+  gap: 2px;
+}
+.sectionList li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--ts-line);
+}
+.sectionList li:last-child {
+  border-bottom: 0;
+}
+.sectionList li > div {
+  flex: 1;
+  min-width: 0;
+}
+.sectionList svg {
+  flex-shrink: 0;
+  color: var(--ts-up);
+}
+.sectionList li[data-state="warn"] > svg {
+  color: var(--ts-warn);
+}
+.sectionList strong {
+  display: block;
+  font-weight: 600;
+}
+.sectionList small {
+  color: var(--ts-sub);
+  font-size: var(--ct-fs-meta);
+}
+
 @media (max-width: 540px) {
   .dashboard {
     padding: 18px 14px 96px;
@@ -929,6 +1228,9 @@ details[open] > summary > .chevron {
   }
 }
 @container tidy-statistics (max-width: 520px) {
+  .rate i {
+    display: none;
+  }
   .heading {
     margin-bottom: 18px;
     gap: 14px;

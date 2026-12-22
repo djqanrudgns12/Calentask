@@ -1,26 +1,30 @@
 'use client';
 
-import { memo, useMemo, useState } from 'react';
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, Dice5, Info, Layers3, ListTodo, ShieldCheck, Timer, Vote, Volume2, Armchair, Utensils, StickyNote, AlertCircle, ChevronDown, CalendarDays, MonitorSmartphone, Sparkles, MousePointerClick, TriangleAlert } from 'lucide-react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ACTIONS, PERIODS, TOOL_NAMES, type Breakdown, type Daily, type StatsData } from '@/lib/tidy-stats/model';
+import { useMemo, useState } from 'react';
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, Clock3, Dice5, Info, Layers3, ListTodo, ShieldCheck, Timer, Vote, Volume2, Armchair, Utensils, StickyNote, AlertCircle, ChevronDown, CalendarDays, CalendarHeart, MonitorSmartphone, Sparkles, MousePointerClick, TriangleAlert, Users } from 'lucide-react';
+import { ACTIONS, ACTION_GROUPS, PERIODS, TOOL_NAMES, comparePct, periodLabel, siteCollection, summarizeDaily, supportsSince, toTrend, type Breakdown, type StatsData } from '@/lib/tidy-stats/model';
 import { useTidyStats } from './useTidyStats';
-import { useReducedMotion } from 'framer-motion';
 import { AnimatedNumber } from './AnimatedNumber';
 import { AutoRefreshStatus, LoadingStatus, RefreshButton, SyncBadge } from './RefreshControls';
 import { StatsSkeleton } from './StatsSkeleton';
-import { Delta, Empty, Kpi, Panel, Status } from './parts';
+import { Delta, Empty, Kpi, Panel } from './parts';
+import { TrendChart } from './TrendChart';
+import { HourlyPanel } from './HourlyPanel';
+import { AudienceTab } from './AudienceTab';
+import { ReleaseTab, versionValid } from './ReleaseTab';
 import { SiteTab } from './SiteTab';
+import { QualityTab } from './QualityTab';
+import { exportCsv, exportJson, exportXlsx } from './exportTidyReport';
+import { day, n, pct, time } from './format';
 import styles from './TidyStatsDashboard.module.css';
 import motion from './TidyStatsMotion.module.css';
 
-const n = (value: number | null | undefined) => value == null ? '—' : value.toLocaleString('ko-KR');
-const time = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value))
-  ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '관측 기록 없음';
-const day = (value: string) => new Date(value).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' });
-const shortDay = (value: string) => { const [, m, d] = String(value).split('-'); return `${Number(m)}/${Number(d)}`; };
-const chartTick = { fontSize: 13, fill: 'var(--ts-muted)' };
-const tabs = [['overview', '전체 요약'], ['tools', '도구별 사용'], ['versions', '버전별 현황'], ['site', '홈페이지 유입'], ['quality', '수집 점검']] as const;
+const tabs = [['overview', '전체 요약'], ['tools', '도구별 사용'], ['audience', '이용자·유지율'], ['versions', '버전·업데이트'], ['site', '홈페이지 유입'], ['quality', '수집 점검']] as const;
+type TabId = typeof tabs[number][0];
+type ChartMetric = 'active' | 'minutes' | 'sessions';
+const CHART_METRICS: [ChartMetric, string, string, string][] = [
+  ['active', '활성 설치', '대', '하루에 실제 활동이 있었던 설치'], ['minutes', '활동 분', '분', '클릭·입력이 있었던 분의 합계'], ['sessions', '세션', '회', '새로 시작된 사용 세션'],
+];
 const versionColors = [
   'var(--ct-cat-cobalt)',
   'var(--ct-cat-eucalyptus)',
@@ -29,43 +33,51 @@ const versionColors = [
   'var(--ct-cat-berry)',
   'var(--ct-text-muted)',
 ];
-const versionValid = (v: string) => /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v);
 
 export default function TidyStatsDashboard() {
   const state = useTidyStats();
   const { data, query, days, version, automatic, visible, online } = state;
-  const [tab, setTab] = useState<typeof tabs[number][0]>('overview');
-  const [chartMetric, setChartMetric] = useState<'active' | 'minutes'>('active');
+  const [tab, setTab] = useState<TabId>('overview');
+  const [chartMetric, setChartMetric] = useState<ChartMetric>('active');
+  const [exporting, setExporting] = useState(false);
   const s = data?.summary;
   const observed = !!s?.events;
   const daily = data?.daily;
   const missingDays = useMemo(() => daily?.filter(d => !d.events).length ?? 0, [daily]);
-  const change = s && s.previousActive > 0 ? Math.round((s.active - s.previousActive) / s.previousActive * 100) : null;
-  const today = daily?.at(-1);
+  const change = s ? comparePct(s.active, s.previousActive) : null;
+  const facts = useMemo(() => daily ? summarizeDaily(daily) : null, [daily]);
+  const today = facts?.today;
+  const weekly = data?.granularity === 'week';
+  const trend = useMemo(() => daily ? toTrend(daily, weekly ? 'week' : 'day', ['active', 'minutes', 'sessions'] as const, ['active']) : [], [daily, weekly]);
+  const metric = CHART_METRICS.find(([id]) => id === chartMetric)!;
+  const siteStopped = !!data?.site && siteCollection(data.site, data.calculatedAt) === 'stopped';
+  // 탭 이름 옆 숫자: 확인이 필요한 항목 수. 0이면 표시하지 않는다.
+  const warnings: Partial<Record<TabId, number>> = data ? {
+    audience: data.problems.audience ? 1 : 0, versions: data.problems.release ? 1 : 0, site: data.problems.site || siteStopped ? 1 : 0,
+    quality: Object.keys(data.problems).length + (siteStopped ? 1 : 0) + (data.releasesError ? 1 : 0),
+  } : {};
+  const retry = { onRetry: (sections: Parameters<typeof state.retrySections>[0]) => void state.retrySections(sections), retrying: state.refreshState === 'running' };
   const versionKeys = data?.versions;
   const versions = useMemo(() => [...new Set([...(versionKeys?.map(v => v.key).filter(versionValid) ?? []), ...(version !== 'all' ? [version] : [])])], [versionKeys, version]);
 
-  function exportCsv() {
-    if (!data) return;
-    // 홈페이지 열은 조회 실패면 '조회 실패', 그날 기록이 없으면 빈 칸이다(0으로 채우지 않는다).
-    const siteDay = new Map(data.site?.daily.map(d => [d.date, d]) ?? []);
-    const siteCell = (date: string, key: 'pageviews' | 'visits' | 'downloadClicks') => data.site ? siteDay.get(date)?.[key] ?? '' : '조회 실패';
-    const rows: (string | number)[][] = [['날짜(한국 시간)', '활성 설치 수', '처음 관측된 설치 수', '활동이 관측된 분', '기록 상태', '홈페이지 조회', '홈페이지 방문', '내려받기 단추 누름'],
-      ...data.daily.map(d => [d.date, d.active ?? '', d.firstSeen ?? '', d.minutes ?? '', d.events ? '이벤트 관측' : '기록 없음·수집 여부 확인 필요',
-        siteCell(d.date, 'pageviews'), siteCell(d.date, 'visits'), siteCell(d.date, 'downloadClicks')])];
-    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a');
-    anchor.href = url; anchor.download = `Tidy-Task-통계-${data.through}-${days}일.csv`; anchor.click(); URL.revokeObjectURL(url);
+  async function saveXlsx() {
+    if (!data || exporting) return;
+    setExporting(true);
+    try { await exportXlsx(data); }
+    catch { state.setNotice('Excel 파일을 만들지 못했습니다. 잠시 후 다시 시도하거나 CSV로 받아 주세요.'); }
+    finally { setExporting(false); }
   }
+  const locked = !data || state.isPlaceholder;
 
   return <section className={styles.dashboard} aria-label="Tidy Task 통계" aria-busy={query.isFetching}>
     <div className={motion.progressDock} aria-hidden><div className={motion.progress} data-active={query.isFetching} /></div>
     <header className={styles.heading}>
       <div><div className={styles.eyebrow}><BarChart3 size={15} /> TIDY TASK ANALYTICS</div>
-        <h1>사용 현황</h1><p>필요한 숫자부터, 도구별 흐름까지.</p></div>
+        <h1>사용 현황</h1><p>앱 사용, 이용자 유지율, 업데이트, 홈페이지 유입을 한곳에서 봅니다.</p></div>
       <div className={styles.headingActions}>
-        <button className={styles.button} onClick={exportCsv} disabled={!data || state.isPlaceholder}><ArrowDownToLine size={16} />내보내기</button>
+        <button className={styles.button} onClick={() => void saveXlsx()} disabled={locked || exporting} title="모든 통계를 시트별로 나눈 Excel 파일"><ArrowDownToLine size={16} />{exporting ? '만드는 중…' : 'Excel'}</button>
+        <button className={styles.button} onClick={() => data && exportCsv(data)} disabled={locked} title="일별 수치 표">CSV</button>
+        <button className={styles.button} onClick={() => data && exportJson(data)} disabled={locked} title="지금 화면의 집계 원본">JSON</button>
         <RefreshButton className={styles.primaryButton} state={state.refreshState} online={online} cooldownUntil={state.cooldownUntil} onClick={() => void state.refresh()} />
       </div>
     </header>
@@ -74,7 +86,7 @@ export default function TidyStatsDashboard() {
       <div className={styles.filters}>
         {/* 조회 중에도 조건을 바꿀 수 있다. 마우스를 올리면 해당 기간을 미리 불러온다. */}
         <div className={styles.periods} role="group" aria-label="조회 기간">{PERIODS.map(period =>
-          <button key={period} aria-pressed={days === period} onClick={() => state.setDays(period)} {...state.intent(period, version)}>{period === 1 ? '오늘' : `${period}일`}</button>)}</div>
+          <button key={period} aria-pressed={days === period} onClick={() => state.setDays(period)} {...state.intent(period, version)}>{periodLabel(period)}</button>)}</div>
         <select aria-label="앱 버전" className={styles.select} value={version} onChange={e => state.setVersion(e.target.value)}>
           <option value="all">모든 버전</option>{versions.map(v => <option key={v} value={v}>{v}</option>)}
         </select>
@@ -84,7 +96,7 @@ export default function TidyStatsDashboard() {
         hasData={!!data} failed={query.isError} nextRefreshAt={state.nextRefreshAt} dataUpdatedAt={query.dataUpdatedAt} onToggle={state.toggleAutomatic} />
     </div>
     <div className={styles.meta} aria-live="polite">
-      <span><CalendarDays size={15} />{data ? <><b>{data.days === 1 ? `${day(data.through)} 하루` : `${day(data.from)} ~ ${day(data.through)}`}</b>· 한국 시간</> : `최근 ${days}일 · 한국 시간`}</span>
+      <span><CalendarDays size={15} />{data ? <><b>{data.days === 1 ? `${day(data.through)} 하루` : `${day(data.from)} ~ ${day(data.through)}`}</b>· 한국 시간</> : `${days === 'all' ? '전체 기간' : days === 1 ? '오늘' : `최근 ${days}일`} · 한국 시간`}</span>
       <span><Clock3 size={15} />{data ? `${time(data.calculatedAt)} 집계${data.cached ? ' · 저장된 집계' : ''}` : '운영 데이터를 확인하고 있습니다.'}<SyncBadge placeholder={state.isPlaceholder} revalidating={state.isRevalidating} /></span>
     </div>
     {state.notice && <p key={state.notice} role="status" className={`${styles.notice} ${motion.notice}`}>{state.notice}</p>}
@@ -92,29 +104,39 @@ export default function TidyStatsDashboard() {
     {!data && (query.isPending || query.isFetching) && !state.fatal && <><LoadingStatus paused={query.isPaused} online={online} retries={query.failureCount} /><StatsSkeleton /></>}
     {data && <div className={`${motion.content} ${motion.fadeIn}`} data-dimmed={state.isPlaceholder}>
       <div className={styles.kpis}>
-        <Kpi label="활성 설치" icon={MonitorSmartphone} value={observed ? s!.active : null} unit="대" help="선택 기간에 실제 입력이 있었던 설치본 수입니다. 같은 설치본은 기간 내 한 번만 셉니다. 사람 수와 다릅니다." footer={change === null ? `오늘 ${n(today?.active)}대 관측` : <><Delta value={change} />이전 동일 경과 기간 대비</>} accent />
+        <Kpi label="활성 설치" icon={MonitorSmartphone} value={observed ? s!.active : null} unit="대" help="선택 기간에 실제 입력이 있었던 설치본 수입니다. 같은 설치본은 기간 내 한 번만 셉니다. 사람 수와 다릅니다." footer={change === null ? (data.days === 'all' ? `${data.dayCount}일 동안의 고유 설치` : `오늘 ${n(today?.active)}대 관측`) : <><Delta value={change} />이전 동일 경과 기간 대비</>} accent />
         <Kpi label="새로 관측된 설치" icon={Sparkles} value={observed ? s!.firstSeen : null} unit="대" help="통계에서 처음 관측된 설치본입니다. 다운로드나 설치한 날짜를 의미하지 않습니다." footer="기간 내 첫 통계 기록" />
         <Kpi label="활동이 관측된 시간" icon={Clock3} value={observed ? s!.minutes : null} unit="분" help="클릭·입력이 있었던 분을 설치별로 합한 값입니다. 연속 사용 시간이나 앱을 켜 둔 시간과 다릅니다." footer={s!.active ? `활성 설치당 평균 ${n(Math.round(s!.minutes / s!.active))}분` : '입력이 있었던 분의 합계'} />
         <Kpi label="사용 세션" icon={MousePointerClick} value={observed ? s!.sessions : null} unit="회" help="앱의 첫 실제 사용 또는 30분 동안 활동이 없다가 다시 사용한 시점에 새 세션을 셉니다." footer="새로운 사용 흐름이 시작된 횟수" />
       </div>
+      {observed && facts && <div className={styles.strip} aria-label="보조 지표">
+        <span>오늘 활성 <strong>{n(today?.active)}대</strong></span>
+        {data.days !== 1 && <span title="사용이 관측된 날만 평균에 넣습니다">쓴 날 평균 <strong>{n(facts.averageActive)}대</strong></span>}
+        {data.days !== 1 && facts.peak && <span>가장 많이 쓴 날 <strong>{day(facts.peak.date)} {n(facts.peak.active)}대</strong></span>}
+        <span>세션당 활동 <strong>{s!.sessions ? `${n(s!.minutes / s!.sessions)}분` : '—'}</strong></span>
+        <span>오류 영향 <strong>{n(s!.errors)}대</strong>{pct(s!.errors, s!.active) !== null && ` (${pct(s!.errors, s!.active)}%)`}</span>
+        <span>홈페이지 <strong>{data.site ? `조회 ${n(data.site.pageviews)} · 내려받기 누름 ${n(data.site.downloadClicks)}` : '조회 실패'}</strong></span>
+      </div>}
       {!observed && <div className={styles.alert}><Info size={18} /><div><strong>선택한 조건에 관측 기록이 없습니다.</strong><br />기간이나 버전을 바꿔 보세요. 사용이 없었는지, 수집이 누락됐는지는 이 결과만으로 구분할 수 없습니다.</div></div>}
-      <nav className={styles.tabs} aria-label="통계 분류">{tabs.map(([id, label]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}</button>)}</nav>
+      <nav className={styles.tabs} aria-label="통계 분류">{tabs.map(([id, label]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}{!!warnings[id] && <span className={styles.tabBadge} aria-label={`확인할 항목 ${warnings[id]}개`}>{warnings[id]}</span>}</button>)}</nav>
 
-      <div key={tab} className={motion.fadeIn}>
+      <div key={tab} className={`${styles.tabBody} ${motion.fadeIn}`}>
       {tab === 'overview' && <>
         <div className={styles.overview}>
-          <Panel title="일별 사용 추이" subtitle={chartMetric === 'active' ? '하루에 실제 활동이 있었던 설치' : '클릭·입력이 있었던 분의 합계'} right={<div className={styles.smallTabs}>
-            <button aria-pressed={chartMetric === 'active'} onClick={() => setChartMetric('active')}>활성 설치</button><button aria-pressed={chartMetric === 'minutes'} onClick={() => setChartMetric('minutes')}>활동 분</button></div>}>
-            <div className={styles.chartSummary}><strong><AnimatedNumber value={(chartMetric === 'active' ? today?.active : today?.minutes) ?? null} format={n} /><small>{chartMetric === 'active' ? '대' : '분'}</small></strong><span className={styles.liveChip}>오늘 · 집계 중</span></div>
-            <DailyChart daily={data.daily} metric={chartMetric} days={days} />
-            <div className={styles.chartFooter}><span>기록 없는 날은 선을 연결하지 않습니다.</span>{missingDays > 0 && <button onClick={() => setTab('quality')}>미관측 {missingDays}일 확인<ArrowRight size={14} /></button>}</div>
-          </Panel>
+          {/* 하루만 볼 때는 점 하나뿐인 추이 대신 시각별 막대를 앞에 둔다. */}
+          {data.days === 1 ? <HourlyPanel data={data} {...retry} /> : <Panel title={weekly ? '주별 사용 추이' : '일별 사용 추이'} subtitle={weekly ? (chartMetric === 'active' ? '월요일에 시작하는 주마다 기록이 있는 날의 평균 활성 설치' : `월요일에 시작하는 주의 ${metric[1]} 합계`) : metric[3]} right={<div className={styles.smallTabs}>
+            {CHART_METRICS.map(([id, label]) => <button key={id} aria-pressed={chartMetric === id} onClick={() => setChartMetric(id)}>{label}</button>)}</div>}>
+            <div className={styles.chartSummary}><strong><AnimatedNumber value={today?.[chartMetric] ?? null} format={n} /><small>{metric[2]}</small></strong><span className={styles.liveChip}>오늘 · 집계 중</span></div>
+            <TrendChart points={trend} metric={chartMetric} label={weekly && chartMetric === 'active' ? '하루 평균 활성 설치' : metric[1]} unit={metric[2]} />
+            <div className={styles.chartFooter}><span>기록 없는 {weekly ? '주는' : '날은'} 선을 연결하지 않습니다.</span>{missingDays > 0 && <button onClick={() => setTab('quality')}>미관측 {missingDays}일 확인<ArrowRight size={14} /></button>}</div>
+          </Panel>}
           <Panel title="도구 사용 순위" subtitle="활동이 관측된 분 기준 · 5.6.3 이상">
             <div className={styles.coverage}><Layers3 size={15} /><span>상세 집계 지원 <strong>{n(s!.supportedInstalls)} / {n(s!.active)}대</strong></span></div>
             <ToolRanking tools={data.tools} limit={5} coreOnly />
             <button className={styles.panelLink} onClick={() => setTab('tools')}>도구·기능 전체 보기<ArrowRight size={16} /></button>
           </Panel>
         </div>
+        {data.days !== 1 && <HourlyPanel data={data} {...retry} />}
         <div className={styles.bottom}>
           <Panel title="버전별 활동 비중" subtitle="활동 분 기준 · 선택 기간의 모든 버전" right={<button className={styles.textButton} onClick={() => setTab('versions')}>자세히<ArrowRight size={14} /></button>}>
             <VersionStrip data={data} />
@@ -129,39 +151,25 @@ export default function TidyStatsDashboard() {
         <details className={styles.definitions}><summary><ChevronDown size={16} className={styles.chevron} />일별 수치를 표로 보기</summary><DailyTable data={data} /></details>
       </>}
 
-      {tab === 'tools' && <div className={styles.twoColumns}>
+      {tab === 'tools' && <>
         <Panel title="도구별 활동" subtitle="설정·기타를 포함한 전체 도구 · 활동 분 순">
           <div className={styles.coverage}><Info size={15} /><span>5.6.3 이상 지원 설치 <strong>{n(s!.supportedInstalls)}대</strong>의 관측분입니다.</span></div>
           <ToolRanking tools={data.tools} />
         </Panel>
         <Panel title="실행한 기능" subtitle="단순 화면 열기가 아닌 실제 동작 기준">
-          <div className={styles.actionGrid}>{ACTIONS.map(([event, label, unit, modern, items]) => {
+          {ACTION_GROUPS.map(group => <section key={group} className={styles.actionGroup}><h3>{group}</h3><div className={styles.actionGrid}>{ACTIONS.filter(a => a[5] === group).map(([event, label, unit, since, items]) => {
             const row = data.actions.find(a => a.event === event);
-            const value = row ? (items ? row.items : row.count) : (observed && (!modern || s!.supportedInstalls > 0 || data.tools.length) ? 0 : null);
-            return <div className={styles.action} key={event}><span>{label}{modern && <em className={styles.tag}>5.6.3+</em>}</span><strong>{n(value)}</strong><small>{value === null ? '미관측' : unit}</small></div>;
-          })}</div>
-          <details className={styles.definitions}><summary><Info size={15} />실행 횟수는 이렇게 셉니다.</summary><p>주사위는 굴린 횟수입니다. 타이머 시작·완료는 서로 다른 기간에 발생할 수 있어 완료율로 계산하지 않습니다. 업데이트 설치 시작은 성공을 뜻하지 않습니다. 새 기능의 0은 집계 지원 설치본에서 관측된 실행이 없다는 뜻입니다.</p></details>
+            const value = row ? (items ? row.items : row.count) : observed && supportsSince(data, since) ? 0 : null;
+            return <div className={styles.action} key={event}><span>{label}{since && <em className={styles.tag}>{since}+</em>}</span><strong>{n(value)}</strong><small>{value === null ? '미관측' : unit}{!!row?.installs && ` · ${n(row.installs)}대`}</small></div>;
+          })}</div></section>)}
+          <details className={styles.definitions}><summary><Info size={15} />실행 횟수는 이렇게 셉니다.</summary><p>주사위는 굴린 횟수입니다. 타이머 시작·완료는 서로 다른 기간에 발생할 수 있어 완료율로 계산하지 않습니다. 업데이트 설치 시작은 성공을 뜻하지 않습니다. 버전 표시가 붙은 기능은 그 버전부터 집계합니다. 0은 지원하는 버전이 관측됐지만 실행이 없었다는 뜻이고, 지원하는 버전이 없었으면 미관측으로 표시합니다.</p></details>
         </Panel>
-      </div>}
+      </>}
 
-      {tab === 'versions' && <Panel title="버전별 사용 현황" subtitle="기간 중 업데이트한 설치본은 여러 버전에 포함될 수 있습니다. 모든 버전을 표시합니다.">
-        <VersionStrip data={data} />
-        <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>앱 버전</th><th>활성 설치</th><th>활동 분</th><th>상세 조회</th></tr></thead><tbody>{data.versions.map(v => <tr key={v.key}><td><strong>{v.key}</strong></td><td>{n(v.installs)}대</td><td>{n(v.minutes)}분</td><td>{versionValid(v.key) && <button className={styles.button} onClick={() => { state.setVersion(v.key); setTab('overview'); }} {...state.intent(days, v.key)}>이 버전 보기 <ArrowUpRight size={14} /></button>}</td></tr>)}</tbody></table></div>
-        {!data.versions.length && <Empty>활동이 관측된 버전이 없습니다.</Empty>}
-      </Panel>}
-
-      {tab === 'site' && <SiteTab data={data} />}
-
-      {tab === 'quality' && <div className={styles.twoColumns}>
-        <Panel title="수집과 갱신" subtitle="연결 상태와 실제 이벤트 기록을 구분해서 확인합니다.">
-          <dl className={styles.stateList}><Status label="조회 연결" value="PostHog 응답 확인" /><Status label="집계 조건" value="운영 배포본 · 내부/테스트 계정 제외" /><Status label="마지막 이벤트 발생" value={time(s!.lastEvent)} /><Status label="집계 기준 시각" value={time(data.calculatedAt)} /><Status label="마지막 조회 시각" value={time(data.queriedAt)} /><Status label="세부 도구 지원 설치" value={`${n(s!.supportedInstalls)} / 활성 ${n(s!.active)}대`} /><Status label="기록 없는 날짜" value={`${missingDays} / ${days}일`} /></dl>
-          <p className={styles.definitions}>이벤트가 없는 날짜를 이용자가 0명이었던 날로 단정하지 않습니다. 전송 지연·앱 미사용·수집 누락의 가능성이 있습니다. 연결 성공만으로 모든 설치본의 수집 상태를 확인할 수는 없습니다.</p>
-        </Panel>
-        <Panel title="앱 오류" subtitle="오류 원문 없이 코드와 영향 범위만 확인합니다.">
-          {data.errors.length ? <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>오류 코드</th><th>영향 설치</th><th>발생 횟수</th></tr></thead><tbody>{data.errors.map(e => <tr key={e.code}><td className="break-all">{e.code}</td><td>{n(e.installs)}대</td><td>{n(e.count)}회</td></tr>)}</tbody></table></div> : <Empty>{observed ? '선택 기간에 수집된 앱 오류가 없습니다.' : '관측 데이터가 없어 오류 상태를 판단할 수 없습니다.'}</Empty>}
-          <div className={`${styles.coverage} ${styles.coverageAfter}`}><Info size={15} /><span>미분류 도구 <strong>{n(data.tools.find(t => t.key === 'other')?.minutes ?? 0)}분</strong> · 도구별 상세 집계에서 확인</span></div>
-        </Panel>
-      </div>}
+      {tab === 'audience' && <AudienceTab data={data} {...retry} />}
+      {tab === 'versions' && <ReleaseTab data={data} strip={<VersionStrip data={data} />} onSelectVersion={v => { state.setVersion(v); setTab('overview'); }} intent={v => state.intent(days, v)} {...retry} />}
+      {tab === 'site' && <SiteTab data={data} {...retry} />}
+      {tab === 'quality' && <QualityTab data={data} missingDays={missingDays} {...retry} />}
       </div>
     </div>}
 
@@ -177,27 +185,9 @@ export default function TidyStatsDashboard() {
 }
 
 function ToolIcon({ id }: { id: string }) {
-  const Icon = id.startsWith('timer') ? Timer : ({ dice: Dice5, vote: Vote, thermometer: Volume2, seating: Armchair, meal: Utensils, tiny_note: StickyNote, tidy_task: ListTodo, clock: Clock3 }[id] ?? Layers3);
+  const Icon = id.startsWith('timer') ? Timer : ({ dice: Dice5, picker_group: Users, dday: CalendarHeart, vote: Vote, thermometer: Volume2, seating: Armchair, meal: Utensils, tiny_note: StickyNote, tidy_task: ListTodo, clock: Clock3 }[id] ?? Layers3);
   return <span className={styles.toolIcon}><Icon size={17} /></span>;
 }
-/**
- * 차트는 화면에서 가장 무거운 부분이라 조회 상태가 바뀔 때마다 다시 그리지 않는다.
- * React Query가 같은 값의 배열을 그대로 재사용하므로 자동 갱신 결과가 같으면 건너뛴다.
- */
-const DailyChart = memo(function DailyChart({ daily, metric, days }: { daily: Daily[]; metric: 'active' | 'minutes'; days: number }) {
-  const reduced = !!useReducedMotion();
-  const unit = metric === 'active' ? '대' : '분';
-  return <div className={styles.chart} aria-label={metric === 'active' ? '일별 활성 설치 수 추이' : '일별 활동 분 추이'}>
-    <ResponsiveContainer width="100%" height="100%"><LineChart data={daily} margin={{ top: 16, right: 12, bottom: 4, left: 0 }}>
-      <CartesianGrid stroke="var(--ts-line)" strokeDasharray="3 4" vertical={false} />
-      <XAxis dataKey="date" tickFormatter={shortDay} tick={chartTick} tickLine={false} axisLine={false} minTickGap={24} dy={8} height={32} />
-      <YAxis allowDecimals={false} tickFormatter={v => n(Number(v))} tick={chartTick} tickLine={false} axisLine={false} width={44} />
-      <Tooltip labelFormatter={v => `${day(String(v))} · 한국 시간`} formatter={value => [`${n(Number(value))}${unit}`, metric === 'active' ? '활성 설치' : '활동 분']} cursor={{ stroke: 'var(--ts-line)', strokeWidth: 1.5 }} contentStyle={{ background: 'var(--ts-paper)', color: 'var(--ts-ink)', borderRadius: 10, border: '1px solid var(--ts-line)', fontSize: 13, padding: '8px 12px', boxShadow: 'var(--ct-shadow-popover)' }} labelStyle={{ color: 'var(--ts-sub)', marginBottom: 2 }} itemStyle={{ color: 'var(--ts-ink)', fontWeight: 600, padding: 0 }} />
-      <Line type="linear" dataKey={metric} stroke="var(--ts-chart)" strokeWidth={2.5} dot={{ r: days === 90 ? 2 : 3.5, fill: 'var(--ts-paper)', strokeWidth: 2 }} activeDot={{ r: 5.5, strokeWidth: 0, fill: 'var(--ts-chart)' }} connectNulls={false}
-        isAnimationActive={!reduced} animationDuration={550} animationEasing="ease-out" />
-    </LineChart></ResponsiveContainer>
-  </div>;
-});
 const CORE_EXCLUDED = new Set(['other', 'settings', 'toolkit', 'meal_search', 'meal_settings']);
 function ToolRanking({ tools, limit, coreOnly = false }: { tools: Breakdown[]; limit?: number; coreOnly?: boolean }) {
   const rows = useMemo(() => tools.filter(t => !coreOnly || !CORE_EXCLUDED.has(t.key))
@@ -212,5 +202,5 @@ function VersionStrip({ data }: { data: StatsData }) {
   return <><div className={styles.versionStrip} aria-label="버전별 활동 분 비중">{data.versions.map((v, i) => <span key={v.key} style={{ width: `${v.minutes / total * 100}%`, background: versionColors[i % versionColors.length] }} title={`${v.key}: ${Math.round(v.minutes / total * 100)}% · ${n(v.minutes)}분`} />)}</div><div className={styles.versionLegend}>{data.versions.map((v, i) => <span key={v.key}><i style={{ background: versionColors[i % versionColors.length] }} />{v.key} <strong>{Math.round(v.minutes / total * 100)}%</strong></span>)}</div></>;
 }
 function DailyTable({ data }: { data: StatsData }) {
-  return <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>날짜</th><th>활성 설치</th><th>처음 관측</th><th>활동 분</th></tr></thead><tbody>{data.daily.map(d => <tr key={d.date}><td>{day(d.date)}</td><td>{n(d.active)}</td><td>{n(d.firstSeen)}</td><td>{d.events ? n(d.minutes) : <span className={styles.muted}>기록 없음</span>}</td></tr>)}</tbody></table></div>;
+  return <div className={`${styles.tableWrap} ${styles.tableScroll}`}><table className={styles.table}><thead><tr><th>날짜</th><th>활성 설치</th><th>처음 관측</th><th>활동 분</th><th>세션</th><th>오류 횟수</th></tr></thead><tbody>{[...data.daily].reverse().map(d => <tr key={d.date}><td>{day(d.date)}</td><td>{n(d.active)}</td><td>{n(d.firstSeen)}</td><td>{d.events ? n(d.minutes) : <span className={styles.muted}>기록 없음</span>}</td><td>{n(d.sessions)}</td><td>{n(d.errors)}</td></tr>)}</tbody></table></div>;
 }
